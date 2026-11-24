@@ -1,58 +1,49 @@
+import { DataTable, TableCard } from '@/components/data-table';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
 import { scoreInterpretationUrl } from '@/features/prediction-insights/api';
 import { AiInterpretation } from '@/features/prediction-insights/components/ai-interpretation';
+import { AnswerCard } from '@/features/prediction-insights/components/answer-card';
 import {
     BreakdownDialog,
     BreakdownSection,
 } from '@/features/prediction-insights/components/breakdown-dialog';
 import { ContextGate } from '@/features/prediction-insights/components/context-gate';
-import { ContributionLedger } from '@/features/prediction-insights/components/contribution-ledger';
+import { LevelHistory } from '@/features/prediction-insights/components/level-history';
+import { LevelScale } from '@/features/prediction-insights/components/level-scale';
 import { NextSteps } from '@/features/prediction-insights/components/next-steps';
 import { OtherPredictions } from '@/features/prediction-insights/components/other-predictions';
-import { PeerComparison } from '@/features/prediction-insights/components/peer-comparison';
+import { PointsTable } from '@/features/prediction-insights/components/points-table';
+import { ReasonList } from '@/features/prediction-insights/components/reason-list';
 import { RecordPanels } from '@/features/prediction-insights/components/record-panels';
-import { ScoreHeadline } from '@/features/prediction-insights/components/score-headline';
-import { ScoreTrend } from '@/features/prediction-insights/components/score-trend';
-import { VerdictCard } from '@/features/prediction-insights/components/verdict-card';
-import { peerGroups, sinceLastRun } from '@/features/prediction-insights/lib';
-import type { PredictionContext } from '@/features/prediction-insights/types';
+import { formatPoints, formatShare } from '@/features/prediction-insights/lib';
 import { usePredictionContext } from '@/features/prediction-insights/use-prediction-context';
 import type { PredictionContextState } from '@/features/prediction-insights/use-prediction-context';
-import { cn } from '@/lib/utils';
-import { attritionSteps, attritionVerdict } from '../brief';
+import { attritionSteps, attritionVerdict, whatCouldHelp } from '../brief';
+import { INPUT_FIELDS, TIER_MEANINGS } from '../constants';
 import {
-    confidenceLabel,
-    formatConfidence,
-    INPUT_FIELDS,
-    scoreBarTone,
-    scoreTone,
-    TIER_DESCRIPTIONS,
-    TIER_LABELS,
-} from '../constants';
-import {
-    ledgerSteps,
-    RISK_GROUPS,
-    riskSummary,
-    riskThresholds,
+    hasReasons,
+    plainReasons,
+    pointsRows,
+    riskLevels,
+    shownScore,
 } from '../explain';
+import { notableSigns, readSigns, SIGN_STRENGTHS } from '../signs';
 import type { RiskRun, RiskScore } from '../types';
-import { BehaviouralIndicators } from './behavioural-indicators';
-import { FactorList } from './factor-list';
+import { HelpList } from './help-list';
 import { RiskBadge } from './risk-badge';
-import { ScenarioList } from './scenario-list';
-import { SurveyEvidence } from './survey-evidence';
-
-const TIER_FILL = Object.fromEntries(
-    RISK_GROUPS.map((g) => [g.key, g.svgFill]),
-);
+import { SignList } from './sign-list';
 
 /**
- * One person's attrition risk as a decision brief (ADR 0099). Summary: the score,
- * the read once their other predictions and record are weighed in, next steps tied
- * to the reasons, and where they stand among their peers. Reasons: the walk from a
- * typical employee's score and what the survey shows. What would lower it: the
- * model's score with a change HR can make. Record: their trend across runs and the
- * record around the model's inputs, as far as the viewer may see it.
+ * One person's attrition risk in plain words (ADR 0108). Summary: the answer, why, what
+ * to do and what could help. Their record: their own history, signs and attendance.
+ * How we got this: the same score as a sum, for whoever wants to check it.
  */
 export function EmployeeDetailDialog({
     score,
@@ -69,7 +60,7 @@ export function EmployeeDetailDialog({
     return (
         <BreakdownDialog
             person={employee}
-            description={`Attrition-risk breakdown for ${employee?.full_name ?? 'this employee'}`}
+            description={`Attrition risk of ${employee?.full_name ?? 'this employee'}`}
             onOpenChange={onOpenChange}
             tabs={
                 score && employee
@@ -86,25 +77,20 @@ export function EmployeeDetailDialog({
                               ),
                           },
                           {
-                              key: 'reasons',
-                              label: 'Reasons',
-                              content: <Reasons score={score} run={run} />,
-                          },
-                          {
-                              key: 'what-if',
-                              label: 'What would lower it',
-                              content: <WhatIf score={score} run={run} />,
-                          },
-                          {
                               key: 'record',
-                              label: 'Record',
+                              label: 'Their record',
                               content: (
-                                  <ContextGate state={state} lines={4}>
-                                      {(ctx) => (
-                                          <Record run={run} context={ctx} />
-                                      )}
-                                  </ContextGate>
+                                  <Record
+                                      score={score}
+                                      run={run}
+                                      state={state}
+                                  />
                               ),
+                          },
+                          {
+                              key: 'working',
+                              label: 'How we got this',
+                              content: <Working score={score} run={run} />,
                           },
                       ]
                     : []
@@ -123,59 +109,78 @@ function Summary({
     state: PredictionContextState;
 }) {
     const employee = score.employee!;
-    const thresholds = riskThresholds(run);
     const settled = state.status !== 'loading';
     const context = state.context;
+    // A sign the score counts is among the reasons already.
+    const signs = notableSigns(score).filter(
+        (sign) => sign.reading.read === 'none',
+    );
+    const help = score.tier === 'low' ? [] : whatCouldHelp(score, run);
 
     return (
         <>
-            <ScoreHeadline
-                value={score.score}
-                unit="/ 100 flight risk"
-                tone={scoreTone(score.score)}
-                fill={scoreBarTone(score.score)}
+            <AnswerCard
+                verdict={settled ? attritionVerdict(score, run, context) : null}
+                meaning={TIER_MEANINGS[score.tier]}
                 badge={<RiskBadge tier={score.tier} />}
-                guides={thresholds}
-                moved={context ? sinceLastRun(context.history) : null}
-                upIsGood={false}
-            >
-                {TIER_DESCRIPTIONS[score.tier]}.{' '}
-                {run.reference
-                    ? `A typical employee scores ${Math.round(run.reference.baseline)}.`
-                    : ''}
-            </ScoreHeadline>
-
-            {settled ? (
-                <VerdictCard verdict={attritionVerdict(score, run, context)} />
-            ) : (
-                <Skeleton className="h-28 w-full rounded-xl" />
-            )}
-
-            <AiInterpretation
-                key={score.id}
-                url={scoreInterpretationUrl('attrition', score.id)}
-                saved={score.interpretation}
-                intro="Have AI read this score’s breakdown and the record you can see, and explain in plain words why the system scored them this way. It never sees their name or pay."
-                action="Explain this score"
-                pending="Reading the breakdown and the record…"
-                upIsGood={false}
+                score={`Risk score ${shownScore(score, run)} / 100`}
+                scale={
+                    <LevelScale
+                        levels={riskLevels(run)}
+                        current={score.tier}
+                        value={score.score}
+                        person={employee}
+                        noun="risk of leaving"
+                    />
+                }
             />
 
-            <BreakdownSection title="Suggested next steps">
+            <BreakdownSection title="Why">
+                <ReasonList
+                    reasons={plainReasons(score, run)}
+                    raisesTitle="What makes leaving more likely"
+                    lowersTitle="What makes staying more likely"
+                    empty={
+                        hasReasons(score)
+                            ? 'Nothing on their record sets them apart from a typical employee.'
+                            : 'These results are from before reasons were kept. Run a new assessment to see them.'
+                    }
+                />
+                {signs.length > 0 && (
+                    <div className="mt-2 flex flex-col gap-1.5">
+                        <h4 className="text-sm text-muted-foreground">
+                            {score.tier === 'low'
+                                ? 'Not part of the score, but good to know'
+                                : 'Also worth asking about, though not part of the score'}
+                        </h4>
+                        <SignList signs={signs} />
+                    </div>
+                )}
+            </BreakdownSection>
+
+            <BreakdownSection
+                title={score.tier === 'low' ? 'If you have time' : 'What to do'}
+            >
                 {settled ? (
                     <NextSteps
-                        steps={attritionSteps(score, context, employee.id)}
+                        steps={attritionSteps(score, run, context, employee.id)}
                     />
                 ) : (
                     <Skeleton className="h-32 w-full rounded-xl" />
                 )}
             </BreakdownSection>
 
-            {context && Object.keys(context.signals).length > 0 && (
+            {help.length > 0 && !context?.offboarding && (
                 <BreakdownSection
-                    title="Their other predictions"
-                    description="A risk weighs differently for someone who is also ready for promotion, or forecast to exceed expectations."
+                    title="What could help"
+                    description="What the result would be if one thing on their record changed. It is a guide, not a promise."
                 >
+                    <HelpList changes={help} current={score.tier} />
+                </BreakdownSection>
+            )}
+
+            {context && Object.keys(context.signals).length > 0 && (
+                <BreakdownSection title="Their other results">
                     <OtherPredictions
                         signals={context.signals}
                         employeeId={employee.id}
@@ -183,268 +188,240 @@ function Summary({
                 </BreakdownSection>
             )}
 
-            <BreakdownSection
-                title="Compared with"
-                description="Everyone's risk in this run, their department and their position."
-            >
-                <PeerComparison
-                    groups={peerGroups(run.scores, employee)}
-                    value={score.score}
-                    name={employee.full_name}
-                    noun="risk"
-                />
-            </BreakdownSection>
-        </>
-    );
-}
-
-function Reasons({ score, run }: { score: RiskScore; run: RiskRun }) {
-    const employee = score.employee!;
-    const thresholds = riskThresholds(run);
-    const evidence = run.reference?.evidence ?? null;
-    const readings = score.explanation?.indicators ?? [];
-    const definitions = run.reference?.indicators ?? [];
-
-    return (
-        <>
-            {score.explanation ? (
-                <BreakdownSection
-                    title={`Why ${Math.round(score.score)}`}
-                    description={riskSummary(score)}
-                >
-                    <ContributionLedger
-                        label={`How ${employee.full_name}'s risk adds up from a typical employee's`}
-                        start={{
-                            label: 'A typical employee',
-                            detail: 'Every input at its usual value',
-                            value: score.explanation.baseline,
-                        }}
-                        steps={ledgerSteps(score)}
-                        end={{
-                            label: employee.full_name,
-                            value: score.score,
-                            fill: scoreBarTone(score.score),
-                        }}
-                        guides={thresholds}
-                    />
-                    <p className="text-xs text-muted-foreground">
-                        Each reason is the risk points that input adds to or
-                        takes from a typical employee’s score, shared fairly
-                        where inputs work together, so they add up to this
-                        score.
-                    </p>
-                </BreakdownSection>
-            ) : (
-                score.factors.length > 0 && (
-                    <BreakdownSection
-                        title="What moves this score"
-                        description="This run is from before scores were broken down into points. Run a new assessment to see the full breakdown."
-                    >
-                        <FactorList factors={score.factors} />
-                    </BreakdownSection>
-                )
-            )}
-
-            {readings.length > 0 && definitions.length > 0 && (
-                <BreakdownSection
-                    title="Emotional factors"
-                    description="Behaviour that research reads as a sign of how someone feels about their work. They indicate a feeling; they do not measure it — the model never sees how anyone feels."
-                >
-                    <BehaviouralIndicators
-                        readings={readings}
-                        definitions={definitions}
-                        noun={
-                            evidence?.source === 'own_records'
-                                ? 'in your records'
-                                : 'surveyed'
-                        }
-                    />
-                </BreakdownSection>
-            )}
-
-            {evidence && (
-                <BreakdownSection
-                    title="What the data shows"
-                    description={
-                        evidence.source === 'survey'
-                            ? `How often people left at each answer, among the ${evidence.people} people surveyed that the model learned from (${Math.round((evidence.overall_rate ?? 0) * 100)}% left overall).`
-                            : `How often people left at each value, among the ${evidence.people} people in your own records that your model learned from.`
-                    }
-                >
-                    <SurveyEvidence
-                        factors={score.factors}
-                        evidence={evidence}
-                    />
-                </BreakdownSection>
-            )}
-
-            <BreakdownSection
-                title="What it was read from"
-                aside={`${confidenceLabel(score.confidence)} · ${formatConfidence(score.confidence)} of the inputs on record`}
-            >
-                <FeatureGrid features={score.features} />
-                <p className="text-xs text-muted-foreground">
-                    A risk score is a prompt for a conversation, not a verdict.
-                    It reflects patterns among people who did and did not resign
-                    — it cannot see why this person might, and no demographic or
-                    protected attribute is used. An input not on record is read
-                    as typical, so it never counts as a reason.
-                </p>
-            </BreakdownSection>
-        </>
-    );
-}
-
-function WhatIf({ score, run }: { score: RiskScore; run: RiskRun }) {
-    const scenarios = score.explanation?.scenarios ?? [];
-    const best = [...scenarios].sort((a, b) => a.score - b.score)[0];
-
-    return (
-        <>
-            <BreakdownSection
-                title="What would lower it"
-                description={
-                    scenarios.length === 0
-                        ? undefined
-                        : best && best.score < score.score - 0.5
-                          ? `What the model would score if one thing on their record changed. The biggest drop is ${Math.round(score.score - best.score)} points.`
-                          : 'What the model would score if one thing on their record changed. None of these would lower it.'
-                }
-            >
-                {scenarios.length > 0 ? (
-                    <>
-                        <ScenarioList
-                            score={score}
-                            guides={riskThresholds(run)}
-                        />
-                        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-                            <span className="flex items-center gap-1.5">
-                                <span className="size-2.5 rounded-full border-2 border-foreground/60 bg-card" />
-                                Today
-                            </span>
-                            <span className="flex items-center gap-1.5">
-                                <span className="size-2.5 rounded-full bg-foreground" />
-                                With the change
-                            </span>
-                        </p>
-                    </>
-                ) : (
-                    <p className="rounded-xl border border-dashed border-sidebar-border/70 px-4 py-5 text-sm text-muted-foreground dark:border-sidebar-border">
-                        {score.explanation
-                            ? 'None of the changes the model can weigh — a promotion, regular employment, a raise into the next pay band — applies to this record, or the inputs they change are not on record.'
-                            : 'This run is from before scenarios were scored. Run a new assessment to see what would lower this score.'}
-                    </p>
-                )}
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                    These show what the model weighs, not what will happen. A
-                    promotion or a raise works through a person, not a formula,
-                    and the data the model learned from links them with leaving
-                    in ways that are not always the obvious ones.
-                </p>
-            </BreakdownSection>
-
-            <BreakdownSection
-                title="What the model cannot see"
-                description="Ask about these in the conversation; they are often the real reason."
-            >
-                <ul className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
-                    {[
-                        'How they get on with their manager and team',
-                        'Workload and hours beyond recorded overtime',
-                        'Whether the work still interests them',
-                        'Offers or approaches from elsewhere',
-                        'What is happening outside work',
-                        'How they feel about their pay next to their peers',
-                    ].map((item) => (
-                        <li key={item} className="flex items-start gap-2">
-                            <span
-                                aria-hidden
-                                className="mt-2 size-1 shrink-0 rounded-full bg-muted-foreground"
-                            />
-                            {item}
-                        </li>
-                    ))}
-                </ul>
-            </BreakdownSection>
+            <AiInterpretation
+                key={score.id}
+                url={scoreInterpretationUrl('attrition', score.id)}
+                saved={score.interpretation}
+                intro="Want it explained another way? AI can read this result and the record you can see, and write a short explanation. It never sees their name or pay."
+                action="Explain this score"
+                pending="Reading the result and the record…"
+                upIsGood={false}
+            />
         </>
     );
 }
 
 function Record({
+    score,
     run,
-    context,
+    state,
 }: {
+    score: RiskScore;
     run: RiskRun;
-    context: PredictionContext;
+    state: PredictionContextState;
 }) {
+    const signs = readSigns(score);
+
+    return (
+        <>
+            {signs.length > 0 && (
+                <BreakdownSection
+                    title="Signs of how they may be feeling"
+                    description="Read from work records and their team’s check-in results, never their own answers. Treat these as things to ask about."
+                >
+                    <SignList signs={signs} />
+                </BreakdownSection>
+            )}
+
+            <ContextGate state={state} lines={4}>
+                {(context) => (
+                    <>
+                        <BreakdownSection title="Their earlier results">
+                            <LevelHistory
+                                points={context.history}
+                                levels={riskLevels(run)}
+                            />
+                        </BreakdownSection>
+                        <RecordPanels context={context} />
+                    </>
+                )}
+            </ContextGate>
+        </>
+    );
+}
+
+/** How each recorded input is read, where that is not simply "as it is". */
+const READ_AS: Record<string, string> = {
+    overtime_hours_90d: 'Not used in the score',
+    absences_90d: 'Read together with late arrivals',
+    lates_90d: 'Read together with absences',
+};
+
+function Working({ score, run }: { score: RiskScore; run: RiskRun }) {
+    const employee = score.employee!;
+    const evidence = run.reference?.evidence ?? null;
+
     return (
         <>
             <BreakdownSection
-                title="Over time"
-                description="Their risk in each assessment they were part of."
+                title={`How the score reached ${shownScore(score, run)}`}
+                description="Everyone starts from a typical employee’s score. Each thing on the record then adds points (leaving is more likely) or takes points away (staying is more likely)."
             >
-                <ScoreTrend
-                    points={context.history}
-                    guides={riskThresholds(run)}
-                    tierFill={(tier) =>
-                        TIER_FILL[tier] ?? 'fill-muted-foreground'
-                    }
-                    tierLabels={TIER_LABELS}
-                    noun="Risk"
-                />
+                {score.explanation ? (
+                    <PointsTable
+                        start={{
+                            label: 'A typical employee',
+                            value: score.explanation.baseline,
+                        }}
+                        rows={pointsRows(score)}
+                        end={{ label: employee.full_name, value: score.score }}
+                    />
+                ) : (
+                    <p className="text-sm text-muted-foreground">
+                        These results are from before scores were broken down.
+                        Run a new assessment to see how the score adds up.
+                    </p>
+                )}
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                    A score of {shownScore(score, run)} is not a{' '}
+                    {shownScore(score, run)}% chance of leaving. It says how
+                    closely the record matches people who resigned: under{' '}
+                    {Math.round(riskLevels(run)[0].to)} is Stable, and{' '}
+                    {Math.round(riskLevels(run)[2].from)} or more is High risk.
+                </p>
             </BreakdownSection>
-            <RecordPanels context={context} />
+
+            <BreakdownSection
+                title="What it looked at"
+                aside={`${formatShare(score.confidence)} of the inputs on record`}
+            >
+                <TableCard>
+                    <DataTable>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>Information</TableHead>
+                                <TableHead>On their record</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {INPUT_FIELDS.map((field) => {
+                                const value = score.features[field.key];
+
+                                return (
+                                    <TableRow key={field.key}>
+                                        <TableCell className="text-sm whitespace-normal">
+                                            {field.label}
+                                            {READ_AS[field.key] && (
+                                                <span className="block text-xs text-muted-foreground">
+                                                    {READ_AS[field.key]}
+                                                </span>
+                                            )}
+                                        </TableCell>
+                                        <TableCell className="text-sm whitespace-normal">
+                                            {value === undefined ||
+                                            value === null ? (
+                                                <span className="text-muted-foreground">
+                                                    Not on record, so it never
+                                                    counts as a reason
+                                                </span>
+                                            ) : (
+                                                field.format(value)
+                                            )}
+                                        </TableCell>
+                                    </TableRow>
+                                );
+                            })}
+                        </TableBody>
+                    </DataTable>
+                </TableCard>
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                    Age, gender and anything else about who a person is are
+                    never used.
+                </p>
+            </BreakdownSection>
+
+            <SignsCounted score={score} run={run} />
+
+            <BreakdownSection title="Where this comes from">
+                <p className="text-sm leading-relaxed text-foreground/80">
+                    {evidence === null
+                        ? 'The system learned from past records of people who resigned and people who stayed.'
+                        : evidence.source === 'survey'
+                          ? `The system learned from a survey of ${evidence.people} workers at other employers, ${evidence.left} of whom had resigned. Your people may be different, so use this to decide who to talk to first.`
+                          : `The system learned from your own records of ${evidence.people} people, ${evidence.left} of whom resigned.`}{' '}
+                    It cannot see their workload, how they get on with their
+                    manager and team, job offers, or what is happening at home.
+                </p>
+            </BreakdownSection>
         </>
     );
 }
 
 /**
- * How the model reads each recorded input, where that is not simply "as it is":
- * overtime not at all (its leave rate is flat across bands), absences and lateness
- * together, as withdrawal (ADR 0101).
+ * The behavioural indicators by their official names, and whether each counts in the
+ * score (ADR 0101): what was tested and left out is shown with the reason, not hidden.
  */
-const READ_AS: Record<string, string> = {
-    overtime_hours_90d: 'Not used by the model',
-    absences_90d: 'Read with lateness, as withdrawal',
-    lates_90d: 'Read with absences, as withdrawal',
-};
+function SignsCounted({ score, run }: { score: RiskScore; run: RiskRun }) {
+    const definitions = run.reference?.indicators ?? [];
+    const signs = readSigns(score).filter((sign) =>
+        definitions.some((d) => d.key === sign.key),
+    );
 
-function FeatureGrid({
-    features,
-}: {
-    features: Record<string, number | string>;
-}) {
+    if (signs.length === 0) {
+        return null;
+    }
+
     return (
-        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {INPUT_FIELDS.map((field) => {
-                const value = features[field.key];
-                const recorded = value !== undefined && value !== null;
+        <BreakdownSection
+            title="Which signs count in the score"
+            description="Signs of how someone may be feeling, by the name research gives them."
+        >
+            <TableCard>
+                <DataTable>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Sign</TableHead>
+                            <TableHead className="hidden sm:table-cell">
+                                Level
+                            </TableHead>
+                            <TableHead>In the score?</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {signs.map((sign) => {
+                            const definition = definitions.find(
+                                (d) => d.key === sign.key,
+                            )!;
+                            const points = sign.reading.points;
 
-                return (
-                    <div
-                        key={field.key}
-                        className="flex flex-col gap-0.5 rounded-lg border border-sidebar-border/60 bg-card/40 px-3 py-2 dark:border-sidebar-border"
-                    >
-                        <dt className="text-[11px] text-muted-foreground">
-                            {field.label}
-                        </dt>
-                        <dd
-                            className={cn(
-                                'text-sm font-medium tabular-nums',
-                                !recorded &&
-                                    'font-normal text-muted-foreground italic',
-                            )}
-                        >
-                            {recorded ? field.format(value) : 'Not on record'}
-                        </dd>
-                        {READ_AS[field.key] && (
-                            <span className="text-[10px] text-muted-foreground">
-                                {READ_AS[field.key]}
-                            </span>
-                        )}
-                    </div>
-                );
-            })}
-        </dl>
+                            return (
+                                <TableRow key={sign.key}>
+                                    <TableCell className="align-top text-sm whitespace-normal">
+                                        {definition.label}
+                                        <span className="block text-xs text-muted-foreground">
+                                            {sign.label}
+                                        </span>
+                                        <span className="block text-xs text-muted-foreground sm:hidden">
+                                            {sign.reading.level}
+                                        </span>
+                                    </TableCell>
+                                    <TableCell className="hidden align-top text-sm whitespace-normal sm:table-cell">
+                                        {sign.reading.level}
+                                        <span className="block text-xs text-muted-foreground">
+                                            {SIGN_STRENGTHS[sign.strength]}
+                                        </span>
+                                    </TableCell>
+                                    <TableCell className="align-top text-sm whitespace-normal">
+                                        {sign.reading.read === 'none' ? (
+                                            <>
+                                                No
+                                                <span className="block text-xs leading-relaxed text-muted-foreground">
+                                                    {definition.own_records &&
+                                                    run.scored_by === 'general'
+                                                        ? 'Only a model of your own can use this.'
+                                                        : definition.not_read}
+                                                </span>
+                                            </>
+                                        ) : (
+                                            `Yes${points !== null && Math.abs(points) >= 0.5 ? `, ${formatPoints(points)} points` : ', no effect here'}`
+                                        )}
+                                    </TableCell>
+                                </TableRow>
+                            );
+                        })}
+                    </TableBody>
+                </DataTable>
+            </TableCard>
+        </BreakdownSection>
     );
 }

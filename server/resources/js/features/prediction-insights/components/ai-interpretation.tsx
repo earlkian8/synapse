@@ -1,11 +1,20 @@
-import { AlertCircle, Check, RefreshCw, Sparkles, Info, X } from 'lucide-react';
+import {
+    AlertCircle,
+    ArrowDown,
+    ArrowUp,
+    Check,
+    Info,
+    RefreshCw,
+    Sparkles,
+    X,
+} from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { requestInterpretation } from '../api';
-import { formatPoints } from '../lib';
+import { POLARITY } from '../lib';
 import type {
     Interpretation,
     InterpretationReason,
@@ -23,14 +32,14 @@ const written = new Map<string, InterpretationResult>();
  * A plain-language reading an LLM writes on request (ADR 0106) — of one person's
  * prediction, or of a model check — set as an annotation beside the numbers it
  * explains. Everything but the sentences comes from the stored result: which
- * reasons there are, their points, whether a check was met.
+ * reasons there are, which way each pushes, whether a check was met.
  *
  * Mount it with a `key` per result, so another person or model starts fresh.
  */
 export function AiInterpretation({
     url,
     saved,
-    title = 'In plain words',
+    title = 'Explained by AI',
     intro,
     action,
     pending,
@@ -232,26 +241,22 @@ function ReasonRow({
         reason.effect === null
             ? null
             : (reason.effect === 'raises') === upIsGood;
+    const ink = POLARITY[good ? 'favourable' : 'unfavourable'].ink;
 
     return (
         <li className="flex flex-col gap-0.5 py-2 first:pt-0 last:pb-0">
             <div className="flex items-baseline justify-between gap-3">
                 <span className="text-sm font-medium">{reason.label}</span>
-                {reason.points !== null ? (
-                    <span
-                        className={cn(
-                            'shrink-0 text-sm font-semibold tabular-nums',
-                            good
-                                ? 'text-teal-700 dark:text-teal-400'
-                                : 'text-rose-700 dark:text-rose-400',
+                {reason.effect !== null ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                        {reason.effect === 'raises' ? (
+                            <ArrowUp className={cn('size-3.5', ink)} />
+                        ) : (
+                            <ArrowDown className={cn('size-3.5', ink)} />
                         )}
-                    >
-                        {formatPoints(reason.points, 1)}
-                        <span className="sr-only">
-                            {' '}
-                            points, {reason.effect}{' '}
-                            {good ? '(in their favour)' : '(against)'}
-                        </span>
+                        {reason.effect === 'raises'
+                            ? 'Pushes it up'
+                            : 'Brings it down'}
                     </span>
                 ) : reason.met !== undefined && reason.met !== null ? (
                     <span

@@ -179,6 +179,7 @@ commit history rather than repeating them.
 - [0092 — Kiosks for people without a phone: a paired device and a PIN of their own](./decisions/0092-kiosks-for-people-without-a-phone-a-paired-device-and-a-pin-of-their-own.md) (supersedes the kiosk half of 0054)
 - [0093 — The app ships through EAS, as com.synapsehr.app](./decisions/0093-the-app-ships-through-eas-as-com-synapsehr-app.md)
 - [0096 — People report problems to the SYNAPSE team](./decisions/0096-people-report-problems-to-the-synapse-team.md)
+- [0108 — The predictive screens in plain words](./decisions/0108-the-predictive-screens-in-plain-words.md)
 
 ### Changelog
 - [2026-06-10 — Profile photos, email verification & toast styling](./changelog/2026-06-10-01-user-profile-photos-verification-toasts.md)

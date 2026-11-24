@@ -1,123 +1,81 @@
-import type { LedgerStep } from '@/features/prediction-insights/components/contribution-ledger';
-import { formatPoints, joinWords } from '@/features/prediction-insights/lib';
-import type { ChartGroup } from '@/features/prediction-insights/lib';
-import { INPUT_FIELDS, TIER_LABELS } from './constants';
+import {
+    capitalise,
+    comparedShares,
+    count,
+    wholeScore,
+    yearsInWords,
+} from '@/features/prediction-insights/lib';
 import type {
-    FactorGroup,
-    RiskFactor,
-    RiskRun,
-    RiskScore,
-    RiskTier,
-} from './types';
+    Level,
+    PlainReason,
+    PointsRow,
+} from '@/features/prediction-insights/types';
+import { INPUT_FIELDS, RISK_GROUPS } from './constants';
+import { notableSigns } from './signs';
+import type { RiskFactor, RiskRun, RiskScore, RiskTier } from './types';
 
 const FIELDS = Object.fromEntries(INPUT_FIELDS.map((f) => [f.key, f]));
 
-/**
- * Reasons that are not inputs: behavioural indicators the model builds from them
- * (ADR 0101). Withdrawal is absences and lateness read together.
- */
-const INDICATOR_REASONS: Record<string, string> = {
-    withdrawal: 'Withdrawal',
+/** Withdrawal's levels, least to most (synapse_ml.attrition.indicators). */
+const WITHDRAWAL_LEVELS = ['None', 'Low', 'Moderate', 'High'];
+
+/** A level of withdrawal as an amount of absence and lateness. */
+const WITHDRAWAL_AMOUNTS: Record<string, string> = {
+    None: 'none',
+    Low: 'a few',
+    Moderate: 'some',
+    High: 'many',
 };
 
-/** What kind of fact each group of reasons is, as the page names it. */
-export const GROUP_LABELS: Record<FactorGroup, string> = {
-    structural: 'Structural',
-    compensation: 'Compensation',
-    career: 'Career',
-    emotional: 'Emotional indicator',
-};
+/** Fewer people than this behind a rate, and it is not quoted as evidence. */
+const FEW = 10;
 
-/** Whether a reason is an indicator built from several inputs (its value is a level). */
-export function isIndicator(factor: Pick<RiskFactor, 'feature'>): boolean {
-    return factor.feature in INDICATOR_REASONS;
-}
+/** The points from which an effect is called big, and medium. */
+const BIG = 12;
+const MEDIUM = 5;
 
-/** The inputs an indicator was read from, as the page shows them ("7 days absent, late 6 times"). */
-export function componentsPhrase(
-    components: Record<string, number | string> | null | undefined,
-): string | null {
-    if (!components) {
-        return null;
-    }
-
-    const parts: string[] = [];
-
-    if (components.absences_90d !== undefined) {
-        const days = Math.round(Number(components.absences_90d));
-        parts.push(
-            days === 0
-                ? 'never absent'
-                : `${formatInput('absences_90d', days)} absent`,
-        );
-    }
-
-    if (components.lates_90d !== undefined) {
-        const times = Math.round(Number(components.lates_90d));
-        parts.push(
-            times === 0
-                ? 'never late'
-                : `late ${formatInput('lates_90d', times)}`,
-        );
-    }
-
-    if (components.overtime_hours_90d !== undefined) {
-        parts.push(
-            `${formatInput('overtime_hours_90d', components.overtime_hours_90d)} overtime`,
-        );
-    }
-
-    return parts.length > 0 ? parts.join(', ') : null;
-}
-
-/** The tiers as chart groups, Stable → High risk. */
-export const RISK_GROUPS: readonly ChartGroup<RiskTier>[] = [
-    {
-        key: 'low',
-        label: TIER_LABELS.low,
-        fill: 'bg-emerald-500',
-        svgFill: 'fill-emerald-500',
-    },
-    {
-        key: 'medium',
-        label: TIER_LABELS.medium,
-        fill: 'bg-amber-500',
-        svgFill: 'fill-amber-500',
-    },
-    {
-        key: 'high',
-        label: TIER_LABELS.high,
-        fill: 'bg-rose-500',
-        svgFill: 'fill-rose-500',
-    },
-];
-
-/** Where the tiers begin on the 0–100 scale (the service's cuts: 0.33 / 0.66). */
-export function riskThresholds(
-    run: RiskRun,
-): { value: number; label: string }[] {
+/** The tiers on the 0–100 scale (the service's cuts: 33 / 66). */
+export function riskLevels(run: RiskRun): Level<RiskTier>[] {
     const tiers = run.reference?.tiers ?? { medium_from: 33, high_from: 66 };
+    const bounds: Record<RiskTier, [number, number]> = {
+        low: [0, tiers.medium_from],
+        medium: [tiers.medium_from, tiers.high_from],
+        high: [tiers.high_from, 100],
+    };
 
-    return [
-        { value: tiers.medium_from, label: TIER_LABELS.medium },
-        { value: tiers.high_from, label: TIER_LABELS.high },
-    ];
+    return [...RISK_GROUPS].reverse().map(({ key, label, fill }) => ({
+        key,
+        label,
+        fill,
+        from: bounds[key][0],
+        to: bounds[key][1],
+    }));
 }
 
-/** An input's label as the page names it ("Since last promotion"). */
-export function inputLabel(
-    factor: Pick<RiskFactor, 'feature' | 'label'>,
-): string {
-    return (
-        FIELDS[factor.feature]?.label ??
-        INDICATOR_REASONS[factor.feature] ??
-        factor.label
+/** The score as the page writes it: whole, unless that would change its tier. */
+export function shownScore(score: RiskScore, run: RiskRun): string {
+    return wholeScore(
+        score.score,
+        riskLevels(run).map((level) => level.from),
     );
 }
 
-/** A recorded value as the page shows it ("8 mos", "₱22,076", "Never"). */
+/** An input's label as the page names it ("Time since last promotion"). */
+export function inputLabel(
+    factor: Pick<RiskFactor, 'feature' | 'label'>,
+): string {
+    return factor.feature === 'withdrawal'
+        ? 'Absences and late arrivals'
+        : (FIELDS[factor.feature]?.label ?? factor.label);
+}
+
+/** A recorded value as the page shows it ("8 months", "₱22,076", "Never"). */
 export function formatInput(feature: string, value: number | string): string {
     return FIELDS[feature]?.format(value) ?? String(value);
+}
+
+function lowerFirst(text: string): string {
+    return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
 /** The risk points a factor adds (+) or takes away (−). */
@@ -125,89 +83,31 @@ export function factorPoints(factor: RiskFactor): number {
     return factor.impact * 100;
 }
 
-/**
- * The employee's value against the typical one, in the survey's own bands for
- * numbers ("8 mos · typical 3–5 yrs") and as recorded for answers ("Yes · typical
- * never").
- */
-export function factorDetail(factor: RiskFactor): string | undefined {
-    if (factor.value === undefined) {
-        return undefined;
+/** "absent 2 days and late 6 times", "not absent or late at all". */
+export function attendancePhrase(
+    components: Record<string, number | string> | null | undefined,
+): string | null {
+    const absences = components?.absences_90d;
+    const lates = components?.lates_90d;
+
+    if (absences === undefined && lates === undefined) {
+        return null;
     }
 
-    if (isIndicator(factor)) {
-        const read = componentsPhrase(factor.components);
-        const level = `${factor.value} ${INDICATOR_REASONS[factor.feature]!.toLowerCase()}`;
+    const days = Math.round(Number(absences ?? 0));
+    const times = Math.round(Number(lates ?? 0));
 
-        return [
-            read ? `${level}: ${read}` : level,
-            factor.typical !== undefined
-                ? `typical ${String(factor.typical).toLowerCase()}`
-                : null,
-        ]
-            .filter(Boolean)
-            .join(' · ');
+    if (days === 0 && times === 0) {
+        return 'not absent or late at all';
     }
 
-    const own = formatInput(factor.feature, factor.value);
-    const numeric = !['employment_type', 'ever_promoted'].includes(
-        factor.feature,
-    );
-    const typical = numeric
-        ? factor.typical_band
-        : factor.typical !== undefined
-          ? formatInput(factor.feature, factor.typical).toLowerCase()
-          : null;
-
-    return typical ? `${own} · typical ${typical}` : own;
-}
-
-/**
- * A reason in a sentence: what about the employee's record it is. Someone never
- * promoted has their whole tenure counted as the wait (the survey's own
- * substitution), so that wait is worded as time here without a promotion.
- */
-export function reasonPhrase(
-    factor: RiskFactor,
-    features: Record<string, number | string> = {},
-): string {
-    const value = factor.value;
-
-    if (value === undefined) {
-        return inputLabel(factor).toLowerCase();
+    if (days === 0) {
+        return `never absent, but late ${count(times, 'time')}`;
     }
 
-    switch (factor.feature) {
-        case 'tenure_years':
-            return `a tenure of ${formatInput('tenure_years', value)}`;
-        case 'years_since_promotion':
-            return neverPromoted(features)
-                ? `${formatInput('years_since_promotion', value)} here without a promotion`
-                : `${formatInput('years_since_promotion', value)} since the last promotion`;
-        case 'ever_promoted':
-            return Number(value) > 0
-                ? 'having been promoted here before'
-                : 'never having been promoted here';
-        case 'monthly_salary':
-            return 'their pay';
-        case 'absences_90d':
-            return Number(value) === 0
-                ? 'no absences in 90 days'
-                : `${formatInput('absences_90d', value)} absent in 90 days`;
-        case 'lates_90d':
-            return Number(value) === 0
-                ? 'no late arrivals in 90 days'
-                : `${formatInput('lates_90d', value).replace('time', 'late arrival')} in 90 days`;
-        case 'employment_type':
-            return `${formatInput('employment_type', value).toLowerCase()} employment`;
-        case 'withdrawal': {
-            const read = componentsPhrase(factor.components);
-
-            return `${String(value).toLowerCase()} withdrawal${read ? ` (${read} in 90 days)` : ''}`;
-        }
-        default:
-            return inputLabel(factor).toLowerCase();
-    }
+    return times === 0
+        ? `absent ${count(days, 'day')}, but never late`
+        : `absent ${count(days, 'day')} and late ${count(times, 'time')}`;
 }
 
 /** Whether the record says this person was never promoted here. */
@@ -220,64 +120,252 @@ export function neverPromoted(
     );
 }
 
-/** The reasons as ledger rows, strongest first (a push up is bad news here). */
-export function ledgerSteps(score: RiskScore): LedgerStep[] {
-    return score.factors.map((factor) => ({
-        key: factor.feature,
-        label: inputLabel(factor),
-        detail:
-            factor.group === 'emotional'
-                ? [GROUP_LABELS.emotional, factorDetail(factor)]
-                      .filter(Boolean)
-                      .join(' · ')
-                : factorDetail(factor),
-        points: factorPoints(factor),
-        favourable: factorPoints(factor) < 0,
-    }));
+/**
+ * What on the record a reason is, as a sentence about the person. Someone never
+ * promoted has their whole tenure counted as the wait (the survey's own
+ * substitution), so that wait is worded as time here without a promotion.
+ */
+export function reasonText(
+    factor: RiskFactor,
+    features: Record<string, number | string> = {},
+): string {
+    const value = factor.value;
+
+    if (value === undefined) {
+        return inputLabel(factor);
+    }
+
+    const n = Number(value);
+
+    switch (factor.feature) {
+        case 'tenure_years':
+            return `They have been with the company for ${n < 1 ? 'only ' : ''}${yearsInWords(value)}`;
+        case 'years_since_promotion':
+            if (!neverPromoted(features)) {
+                return `They were last promoted ${yearsInWords(value)} ago`;
+            }
+
+            return n < 1
+                ? 'They are new here, so they have not been promoted yet'
+                : `They have been here ${yearsInWords(value)} without a promotion`;
+        case 'ever_promoted':
+            return n > 0
+                ? 'They have been promoted here before'
+                : 'They have never been promoted here';
+        case 'monthly_salary':
+            return `Their pay is ${formatInput('monthly_salary', value)} a month`;
+        case 'employment_type':
+            return (
+                {
+                    regular: 'They are a regular employee',
+                    probationary: 'They are still on probation',
+                    part_time: 'They work part-time',
+                    contractual: 'They are on a contract',
+                }[String(value)] ?? `Employment type: ${value}`
+            );
+        case 'withdrawal':
+            return `They were ${attendancePhrase(factor.components) ?? `${WITHDRAWAL_AMOUNTS[String(value)] ?? value} absent or late`} in the last 3 months`;
+        case 'absences_90d':
+            return n === 0
+                ? 'They were never absent in the last 3 months'
+                : `They were absent ${formatInput('absences_90d', value)} in the last 3 months`;
+        case 'lates_90d':
+            return n === 0
+                ? 'They were never late in the last 3 months'
+                : `They were late ${formatInput('lates_90d', value)} in the last 3 months`;
+        case 'team_mood':
+            return `Their team’s mood is ${n.toFixed(1)} out of 5`;
+        case 'team_engagement':
+            return `Their team’s energy for work is ${n.toFixed(1)} out of 6`;
+        case 'team_leave_thoughts':
+            return `${Math.round(n * 100)}% of their team often think of leaving`;
+        case 'months_since_recognition':
+            return n < 1
+                ? 'They were recognised this month'
+                : `They were last recognised ${yearsInWords(n / 12)} ago, or never`;
+        case 'leave_days_365d':
+            return n === 0
+                ? 'They took no leave in the last 12 months'
+                : `They took ${count(n, 'day')} of leave in the last 12 months`;
+        default:
+            return inputLabel(factor);
+    }
 }
 
 /**
- * The score in one or two plain sentences: where it sits against a typical
- * employee, what pushes it up most, and what holds it down.
+ * Why a reason should not be acted on by itself, when that is so. The system reads
+ * facts together, so one of them can count in a direction that looks wrong on its own
+ * ("never absent" raising risk). Saying so is honest, and it is what keeps a reader
+ * from treating good attendance as a problem.
  */
-export function riskSummary(score: RiskScore): string | null {
-    if (score.explanation === null) {
-        return null;
+export function cautionFor(factor: RiskFactor): string | undefined {
+    const rest =
+        'The system counted it together with the rest of their record, so do not act on it alone.';
+
+    if (factor.feature === 'withdrawal') {
+        const own = WITHDRAWAL_LEVELS.indexOf(String(factor.value));
+        const usual = WITHDRAWAL_LEVELS.indexOf(String(factor.typical));
+
+        if (factor.impact > 0 && own === 0) {
+            return `This looks odd, because good attendance is a good thing. ${rest}`;
+        }
+
+        if (factor.impact < 0 && own > usual) {
+            return `This looks odd, because being absent or late is not a good sign. ${rest}`;
+        }
+
+        if (own === usual) {
+            return `This is about what is usual. ${rest}`;
+        }
     }
 
-    const baseline = Math.round(score.explanation.baseline);
-    const up = score.factors.filter((f) => f.impact > 0).slice(0, 2);
-    const down = score.factors.find((f) => f.impact < 0);
-    const named = (f: RiskFactor) =>
-        `${reasonPhrase(f, score.features)} (${formatPoints(factorPoints(f))})`;
-
-    let sentence = `${Math.round(score.score)} against ${baseline} for a typical employee`;
-
-    if (up.length > 0) {
-        sentence += ` — raised most by ${joinWords(up.map(named))}`;
-    } else if (score.factors.length === 0) {
-        sentence += ' — nothing on record sets this person apart';
+    if (factor.evidence?.consistent === false) {
+        return `This looks odd, because by itself it points the other way. ${rest}`;
     }
 
-    sentence += '.';
-
-    if (down) {
-        const held = named(down);
-        sentence += ` ${held.charAt(0).toUpperCase()}${held.slice(1)} ${up.length > 0 ? 'holds it down' : 'lowers it'}.`;
-    }
-
-    return sentence;
+    return factor.evidence?.consistent === null
+        ? `By itself this makes little difference. ${rest}`
+        : undefined;
 }
 
-/** For the list: the strongest reason pushing risk up, with its points. */
-export function strongestReason(score: RiskScore): string | null {
-    const top = score.factors.find((f) => f.direction === 'up');
+/**
+ * Whether a reason would surprise a reader who sees only it: good news that raises
+ * the risk (a promotion, regular employment). The data backs it and the breakdown
+ * shows the figures, but one line in a list is not the place to meet it.
+ */
+function surprising(factor: RiskFactor): boolean {
+    const below =
+        factor.value !== undefined &&
+        factor.typical !== undefined &&
+        Number(factor.value) < Number(factor.typical);
 
-    if (!top) {
-        return null;
+    switch (factor.feature) {
+        case 'ever_promoted':
+            return Number(factor.value) > 0;
+        case 'years_since_promotion':
+            return below;
+        case 'employment_type':
+            return factor.value === 'regular';
+        case 'monthly_salary':
+            return !below;
+        default:
+            return false;
+    }
+}
+
+/** How often people with the same record left, when the data backs the reason. */
+export function evidenceFor(
+    factor: RiskFactor,
+    run: Pick<RiskRun, 'reference'>,
+): string | undefined {
+    const e = factor.evidence;
+
+    if (
+        !e ||
+        e.consistent !== true ||
+        e.people < FEW ||
+        e.typical_rate === null
+    ) {
+        return undefined;
     }
 
-    return score.explanation
-        ? `${inputLabel(top)} ${formatPoints(factorPoints(top))}`
-        : `${inputLabel(top)} ↑`;
+    const [own, usual] = comparedShares(e.rate, e.typical_rate);
+    const where =
+        run.reference?.evidence?.source === 'own_records'
+            ? 'In your own records'
+            : 'In the survey behind these results';
+
+    return `${where}, ${own} like this left, against ${usual} with the usual record.`;
+}
+
+/** Whether a run kept its reasons at all (the oldest ones kept only the score). */
+export function hasReasons(score: RiskScore): boolean {
+    return score.explanation !== null || score.factors.length > 0;
+}
+
+/** The reasons as sentences, strongest first (a push up is bad news here). */
+export function plainReasons(
+    score: RiskScore,
+    run: Pick<RiskRun, 'reference'>,
+): PlainReason[] {
+    return score.factors.map((factor) => {
+        const points = Math.abs(factorPoints(factor));
+        const caution = cautionFor(factor);
+
+        return {
+            key: factor.feature,
+            text: `${reasonText(factor, score.features)}.`,
+            effect: factor.impact > 0 ? 'raises' : 'lowers',
+            favourable: factor.impact < 0,
+            strength: points >= BIG ? 3 : points >= MEDIUM ? 2 : 1,
+            evidence: caution ? undefined : evidenceFor(factor, run),
+            caution,
+        };
+    });
+}
+
+/** The reasons that raise the risk and make sense to act on, strongest first. */
+export function actionableReasons(score: RiskScore): RiskFactor[] {
+    return score.factors.filter(
+        (f) => f.impact > 0 && cautionFor(f) === undefined,
+    );
+}
+
+/** The reasons as rows of the "How we got this" table. */
+export function pointsRows(score: RiskScore): PointsRow[] {
+    return score.factors.map((factor) => {
+        const indicator = factor.feature === 'withdrawal';
+        const e = factor.evidence;
+
+        return {
+            key: factor.feature,
+            label: inputLabel(factor),
+            value: indicator
+                ? capitalise(
+                      attendancePhrase(factor.components) ??
+                          String(factor.value ?? '—'),
+                  )
+                : factor.value === undefined
+                  ? '—'
+                  : formatInput(factor.feature, factor.value),
+            usual: indicator
+                ? (WITHDRAWAL_AMOUNTS[String(factor.typical)] ?? null)
+                : ['employment_type', 'ever_promoted'].includes(factor.feature)
+                  ? factor.typical === undefined
+                      ? null
+                      : formatInput(factor.feature, factor.typical)
+                  : (factor.typical_band ?? null),
+            points: factorPoints(factor),
+            favourable: factor.impact < 0,
+            note: e
+                ? `${Math.round(e.rate * 100)}% of the ${e.people} people like this left${e.typical_rate === null ? '' : `, against ${Math.round(e.typical_rate * 100)}% with the usual record`}.`
+                : null,
+        };
+    });
+}
+
+/**
+ * The one sentence a person's row in the list carries: the strongest reason that makes
+ * sense by itself, else the clearest sign on their record. Someone settled needs none.
+ * Pay is named but never its amount, which belongs to the breakdown.
+ */
+export function mainReason(score: RiskScore): string {
+    if (score.tier === 'low' || !hasReasons(score)) {
+        return '';
+    }
+
+    const top = actionableReasons(score).find((f) => !surprising(f));
+
+    if (top) {
+        return top.feature === 'monthly_salary'
+            ? 'Their pay is on the low side.'
+            : `${reasonText(top, score.features)}.`;
+    }
+
+    const sign = notableSigns(score)[0];
+
+    // A sign is not part of the score, so it is never worded as the reason for it.
+    return sign
+        ? `Worth asking about: ${lowerFirst(sign.detail)}.`
+        : 'No single thing stands out. Ask how they are doing.';
 }

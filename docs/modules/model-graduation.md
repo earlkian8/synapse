@@ -8,58 +8,53 @@ model**, trained on this organisation's records. See
 
 ## What a reader sees
 
-**On the page**, a one-line **Model graduation** strip sits beneath each surface's
-header. It carries a pill (*Using the general model* / *Using your own model*), one dash
-per requirement with "3 of 5 requirements met", and one sentence: whose model is scoring
-the page and, while the general model is, the single thing furthest from ready ("Furthest
-to go: promotions on record — 86 more promotions."). When only a requirement that fills on
-its own is left, such as the prediction service being down, it says "Still needed" and
-names that one instead. The strip is tinted, and its button
-turns primary, only when a decision is waiting (the gate is open, or a trained model
-awaits a decision — passed or not). The button opens the modal on the tab that decision needs, and the
-requirement count opens it on *Requirements*.
+**On the page**, a strip titled **Where these results come from** sits at the foot of
+each surface ([ADR 0108](../decisions/0108-the-predictive-screens-in-plain-words.md)). It
+carries a pill (*Using the general model* / *Using your own model*) and one or two
+sentences: where the results come from and, while the general model is in use, what is
+still needed ("Still needed: 86 more promotions."). Only while a trained model awaits a
+decision — passed or not — does it move to the top of the page, tinted, with *Review and
+decide*. Otherwise its button reads *Train your own model*, *See your model* or *See
+what's needed*.
 
-**The modal** is the whole story, one question per tab. The header names the page and
-repeats whose model is scoring, the requirement count and the examples on record. The footer is pinned and
-holds **Train on our records**, so the action is in view on every tab. The button is
-locked until every requirement is met, and secondary while a model that already passed
-is waiting to be switched to.
+**The modal** is the whole story, one question per tab. Its header repeats the strip's
+sentences and names the page and model graduation. The footer is pinned and holds **Train
+on our records**, so the action is in view on every tab. The button is locked until
+everything needed is done, and secondary while a trained model waits for a decision.
 
 1. **Overview**:
-   - **Next step**: the one thing to do now, with a button to the tab that does it. That
-     is reviewing a model that passed, deciding on one that did not (*Review and
-     decide*), training once the gate opens, or the requirement
-     furthest to go, with its shortfall, what to do and the projection at the
+   - **Next step**: the one thing to do now, with a button to the tab that does it:
+     reviewing a trained model, training once everything needed is done, or the
+     requirement needed most, with its shortfall, what to do and the projection at the
      organisation's recent pace.
-   - **Where this page is**: *General model* → *Collecting your history* → *Your own
-     model*, with "You are here". The step into the last carries a lock until graduation.
-   - **What is model graduation?**, in four short points: every score comes from a model;
-     graduating means learning from your own records; it is tested before you decide
-     (recommended only if it proves better, but still yours to choose); nothing changes
-     until someone switches.
-2. **Requirements**: one table.
-   - A header row per group (*Enough history*, *History that can be trusted*, *The
-     system*), then a row per requirement.
-   - Each row has a status icon and label (never colour alone), its one-line summary,
-     progress ("14 of 100") with a meter, and **Still needed** in words ("86 more
-     promotions").
-   - The actionable requirement furthest from met is marked *Furthest to go*.
+   - **Where this page is**: *General model* → *Collecting your records* → *Your own
+     model*, with "You are here". The step into the last carries a lock until everything
+     needed is done.
+   - **How it works**, in four short points: a model learns from past examples; yours
+     would learn from your own people; it is tested before you decide; nothing changes
+     until you switch.
+2. **What's needed**: one checklist, without meters.
+   - A header row per group (*Enough records*, *Records it can rely on*, *The system*),
+     then a row per requirement.
+   - Each row has a status icon and label (never colour alone), its one-line summary, what
+     there is so far ("14 of 100 needed", "150 (100 needed)"), and **Still needed** in
+     words ("86 more promotions").
+   - The actionable requirement furthest from met is marked *Needed most*.
    - A row opens the requirement in place, with a way back: its standing, **What you can
-     do** (or *This fills on its own* for counts that follow from others), when it might
-     be met, **Why this number**, **What is counted**, and records that exist but can't
-     count yet.
-3. **Your own model**: the model in use (with *Switch back*); a model that passed its
-   check (with *Switch to this model* and *Keep the general model*); a model that did
-   not pass (with *Keep the general model* and *Use this model anyway* —
+     do** (or *This fills on its own*), when you might have it, **Why this many**, **What
+     is counted**, and records that exist but can't count yet.
+3. **Your model**: the model in use (with *Switch back*); a model that passed its check
+   (with *Switch to this model* and *Keep the general model*); a model that did not pass
+   (with *Keep the general model* and *Use this model anyway* —
    [ADR 0107](../decisions/0107-a-model-that-did-not-pass-can-still-be-chosen.md)); or a
-   check that kept no model, and why. Each check is shown as a small table of your model,
-   the general model and knowing nothing, with the findings in plain words, and can be
-   explained by AI (*Explain this result*, [ADR 0106](../decisions/0106-ai-explains-each-prediction-in-plain-words.md)):
-   what each part of the check showed — met or not, from the stored comparison — and
-   what switching or keeping the current model would mean. Below that is whether
-   training is unlocked.
-4. **Data used**: one table of every field a score draws on or could, with how many
-   active employees' records carry it. It is grouped into *Used in every score*,
+   check that kept no model, and why. Each check is said in sentences ("In 100 repeated
+   tests on your own people, your model did better than the general one 64 times. It is
+   recommended when it does so at least 90 times."), with the comparison table and the
+   findings behind **See the numbers**, and can be explained by AI (*Explain this result*,
+   [ADR 0106](../decisions/0106-ai-explains-each-prediction-in-plain-words.md)). Below that
+   is whether training is available.
+4. **Information used**: one table of everything a result draws on or could, with how many
+   active employees have it on record. It is grouped into *Used in every result*,
    *Kept for your own model* (attrition: signals the general model can't read, stored
    with every score for the organisation's own model, which keeps them only if they
    help — [ADR 0102](../decisions/0102-confidential-mood-check-ins-and-what-only-your-records-hold.md)),
@@ -76,7 +71,7 @@ Every number is counted from the organisation's records each time the page loads
 | Stage | Label | When |
 |---|---|---|
 | `provisional` | General model | Nothing the surface's own model would learn from is recorded yet (no completed appraisals; for attrition, no stored risk scores). |
-| `collecting` | Collecting your history | That history has started; the general model still scores. |
+| `collecting` | Collecting your records | That history has started; the general model still scores. |
 | `graduated` | Your own model | Someone switched the surface to a model trained on the organisation's records — one that passed its check, or (knowingly) one that did not. |
 
 ## The lifecycle
@@ -99,7 +94,7 @@ Every number is counted from the organisation's records each time the page loads
    without it the switch is refused with a warning, and the activity log of a switch
    with it ends "though it did not pass its check".
    From the next run the assessor asks the service for that model, and the run records
-   `local_model_id`; the run line reads "scored by your own model".
+   `local_model_id`; the run line reads "using your own model".
    **Keep the current model** (`POST analytics/<surface>/graduation/{localModel}/dismiss`,
    after a confirmation) — the `ready` model is `retired`: the decision is recorded and
    the page stops asking. Training again offers a fresh one.
@@ -203,10 +198,11 @@ invented promotion is never given to someone with an appraisal history.
   [Deployment](../deployment.md));
   `model/api`: `POST /train/{model}`, and `variant` on `POST /predict/{model}`.
 - **Frontend** — `resources/js/features/model-graduation/`:
-  - `GraduationPanel`: the strip on the page, and the switch confirmations.
+  - `GraduationStrip` and `GraduationDialogs`: the strip on the page, and the modal with
+    the switch confirmations — apart, so an open modal outlives the strip moving.
   - `GraduationDialog`: the modal, its tabs and the footer's train button.
-  - `graduation-summary`: the pill, the one-line and full headlines, and the dashes.
-  - `RequirementsTable`, `RequirementDetail`, `TrainingPanel` (with the check as a
-    table), `FieldCoverageTable`, `StageRail` and `ScoredBy`.
+  - `graduation-summary`: the pill, and where the results come from in a sentence or two.
+  - `RequirementsTable`, `RequirementDetail`, `TrainingPanel` (with the check in
+    sentences, its figures behind a disclosure), `FieldCoverageTable`, `StageRail` and `ScoredBy`.
   - Plumbing: `use-graduation.ts`, `api.ts`, `routes.ts`.
 - **Tables** — [model-graduation tables](../database/model-graduation-tables.md).

@@ -186,14 +186,21 @@ final class PredictionInterpreter
         Rules:
         - Write plainly, for a busy HR officer: only what they need to know to act. No
           jargon: never say Shapley, SHAP, feature, weight, calibration, AUC, probability
-          distribution. Say "the system", "a typical employee", "points".
+          distribution, tier, baseline, flight risk, attrition driver. Say "the system",
+          "most people", "a typical employee". Short sentences, everyday words.
+        - Do not quote points or scores: the page shows them elsewhere. Say how much a
+          reason matters — "the biggest reason", "a smaller reason" — and give facts the
+          reader knows: months, days, appraisal percentages. Give a share as people out
+          of ten ("about 3 in 10"), never as a decimal or a multiple.
+        - If a reason looks odd by itself (good attendance raising the risk), say so and
+          say not to act on it alone.
         - Never explain how the system was built: do not mention training, models, the
           survey or dataset it learned from, how many people were in it, or statistical
           ideas such as "patterns, not causes". Where the digest gives leave rates, say
           "among people with a similar record".
         - "headline": at most 12 words — the conclusion and its main reason.
         - "summary": 2-3 sentences — what the result means in practice and the one or
-          two reasons that matter most, with their numbers.
+          two reasons that matter most.
         - "reasons": one entry per tagged reason you can explain, at most 5. "ref" is the
           tag exactly as given. "text" is 1-2 sentences on why that fact moves the result
           this way: their value against the typical one and, when given, how often people
@@ -216,7 +223,7 @@ final class PredictionInterpreter
           or events; what the digest does not say is unknown.
         - The employee is not named: call them "this employee" or "they".
         - Pay is withheld from you. Never guess its amount, level or direction; you may
-          only say that pay is among the reasons shown in the Reasons tab.
+          only say that pay is among the reasons shown under "Why".
         - Behavioural indicators are behaviour read as a sign of a feeling. Never claim
           to know how the person feels.
 

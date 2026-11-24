@@ -10,14 +10,11 @@ import type { LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import {
-    completion,
     formatProgress,
     formatShortfall,
     GROUP_COPY,
-    STATUS_BARS,
     STATUS_LABELS,
     STATUS_STYLES,
-    STATUS_TRACKS,
 } from '../constants';
 import type { Requirement } from '../types';
 import { StatusIcon } from './requirements-table';
@@ -45,7 +42,7 @@ export function RequirementDetail({
                     onClick={onBack}
                 >
                     <ArrowLeft className="size-4" />
-                    All requirements
+                    Everything needed
                 </Button>
             </div>
 
@@ -81,13 +78,13 @@ export function RequirementDetail({
                 {requirement.outlook && (
                     <Note
                         icon={Hourglass}
-                        label="When it might be met"
+                        label="When you might have it"
                         body={requirement.outlook}
                     />
                 )}
                 <Note
                     icon={Ruler}
-                    label="Why this number"
+                    label="Why this many"
                     body={requirement.basis}
                 />
                 <Note
@@ -108,7 +105,6 @@ export function RequirementDetail({
 }
 
 function Standing({ requirement }: { requirement: Requirement }) {
-    const percent = completion(requirement.current, requirement.required);
     const shortfall = formatShortfall(requirement);
 
     return (
@@ -127,27 +123,10 @@ function Standing({ requirement }: { requirement: Requirement }) {
                 </span>
             </div>
 
-            {requirement.format !== 'check' && (
-                <div
-                    className={cn(
-                        'mt-2 h-2 overflow-hidden rounded-full',
-                        STATUS_TRACKS[requirement.status],
-                    )}
-                >
-                    <div
-                        className={cn(
-                            'h-full rounded-full',
-                            STATUS_BARS[requirement.status],
-                        )}
-                        style={{ width: `${Math.max(percent, 2)}%` }}
-                    />
-                </div>
-            )}
-
-            <p className="mt-2 text-xs text-muted-foreground">
+            <p className="mt-2 text-sm text-muted-foreground">
                 {shortfall
                     ? `Still needed: ${shortfall}.`
-                    : 'Met — this no longer holds training back.'}
+                    : 'Done. You have enough.'}
             </p>
         </div>
     );

@@ -10,21 +10,18 @@ import {
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import {
-    completion,
-    FIELD_STATE_BARS,
     FIELD_STATE_HINTS,
     FIELD_STATE_LABELS,
     FIELD_STATE_ORDER,
     FIELD_STATE_STYLES,
-    FIELD_STATE_TRACKS,
 } from '../constants';
 import type { FieldCoverage, FieldState } from '../types';
 
 /**
- * Every field a score draws on — or could — with how many of your records carry
- * it, as one table grouped by whether the field reaches the score at all: a
- * field the system does not record cannot be fixed by data entry, and a field
- * that is recorded but left out always says why.
+ * Every piece of information a result draws on — or could — with how many people have
+ * it on record, as one table grouped by whether it reaches the result at all: what
+ * the system does not record cannot be fixed by data entry, and what is recorded but
+ * left out always says why.
  */
 export function FieldCoverageTable({
     fields,
@@ -35,15 +32,15 @@ export function FieldCoverageTable({
 }) {
     return (
         <TableCard
-            title="What the scores are based on"
+            title="Information used"
             count={fields.length}
-            description={`How many of your ${employees.toLocaleString()} active employees’ records carry each field.`}
+            description={`How many of your ${employees.toLocaleString()} active employees have each one on record.`}
         >
             <DataTable>
                 <TableHeader>
                     <TableRow>
-                        <TableHead>Field</TableHead>
-                        <TableHead className="w-48">Records</TableHead>
+                        <TableHead>Information</TableHead>
+                        <TableHead className="w-32">On record</TableHead>
                         <TableHead>What it means</TableHead>
                     </TableRow>
                 </TableHeader>
@@ -91,8 +88,6 @@ export function FieldCoverageTable({
 }
 
 function FieldRow({ field }: { field: FieldCoverage }) {
-    const percent = completion(field.covered, field.total);
-
     return (
         <TableRow>
             <TableCell className="whitespace-normal">
@@ -107,37 +102,21 @@ function FieldRow({ field }: { field: FieldCoverage }) {
                         None yet
                     </span>
                 ) : (
-                    <>
-                        <p className="text-sm tabular-nums">
-                            <span
-                                className={cn(
-                                    'font-medium',
-                                    field.state === 'missing' &&
-                                        'text-muted-foreground',
-                                )}
-                            >
-                                {field.covered.toLocaleString()}
-                            </span>
-                            <span className="text-muted-foreground">
-                                {' '}
-                                of {field.total.toLocaleString()} · {percent}%
-                            </span>
-                        </p>
-                        <div
+                    <p className="text-sm tabular-nums">
+                        <span
                             className={cn(
-                                'mt-1.5 h-1.5 overflow-hidden rounded-full',
-                                FIELD_STATE_TRACKS[field.state],
+                                'font-medium',
+                                field.state === 'missing' &&
+                                    'text-muted-foreground',
                             )}
                         >
-                            <div
-                                className={cn(
-                                    'h-full rounded-full',
-                                    FIELD_STATE_BARS[field.state],
-                                )}
-                                style={{ width: `${percent}%` }}
-                            />
-                        </div>
-                    </>
+                            {field.covered.toLocaleString()}
+                        </span>
+                        <span className="text-muted-foreground">
+                            {' '}
+                            of {field.total.toLocaleString()}
+                        </span>
+                    </p>
                 )}
             </TableCell>
             <TableCell className="min-w-56 whitespace-normal">

@@ -20,39 +20,35 @@ schema. The model and the way records reach it are specified by
 
 ## Surfaces
 
-- **`/analytics/performance-forecast`** — the overview: headline metric cards
-  (forecasted, exceeding, average rating, average confidence), the **target period**
-  being forecast, a **How this forecast did** card once that period's appraisals are
-  completed, a **Not forecast** list (employees with no completed appraisal before the
-  period, each with the reason), then the **ranked roster** — every forecast employee by
-  predicted rating, with their band, the likely range and the movement vs. their last
-  appraisal. The workforce view is the **Performance Forecast report** in
-  [Reports](./reports.md), linked as "Workforce summary" ([ADR 0099](../decisions/0099-each-breakdown-is-a-decision-brief.md)).
-  Search by employee, filter by band, and pick a past run from the history
-  selector. HR can **run a new forecast** or **delete** a historical one.
-  `?person=<employee id>` opens that person's breakdown.
-- **The breakdown** is a decision brief in four tabs ([ADR 0099](../decisions/0099-each-breakdown-is-a-decision-brief.md)):
-  - *Summary*: the predicted rating, the range four in five next ratings land in, the
-    band and the **chance of every band**, the actual result once there is one; a
-    **verdict** (Plan support now / On track / Expected to exceed) that names an edge the
-    rating could tip over, reads it beside readiness and flight risk, and notes when a
-    forecast pulls toward the middle; **next steps** for the cycle (goals, coaching on the
-    weakest appraisal section, a mid-cycle check-in, stretch work); their other
-    predictions; and how they compare with the run, their department and position.
-  - Under the verdict, **In plain words**: on request (*Explain this forecast*) an LLM reads
-    the breakdown and the record the viewer may see and explains why the system scored
-    them this way — a headline, the main reasons (the latest appraisal, the history and how sure it is), how the record reads beside
-    it, what to confirm before acting, and what to do ([ADR 0106](../decisions/0106-ai-explains-each-prediction-in-plain-words.md)).
-    It never sees the person's name or leave types; it is saved on the result and shown
-    again only to viewers who may see everything it read. The dialog's header names the
-    person but no longer links to their profile.
-  - *Reasons*: the latest appraisal placed on the model's own curve of expected next
-    ratings ([ADR 0098](../decisions/0098-the-predictive-screens-say-why.md)), that appraisal by section, and what the forecast was read from.
-  - *Track record*: this person's earlier forecasts with their ranges against what each
-    period actually gave, and the **trajectory chart** (completed appraisals → the
-    forecast with its range).
-  - *Record*: attendance, employment, leave, training and awards, as far as the viewer
+- **`/analytics/performance-forecast`** — three group tiles (*Below target: plan support
+  early*, *On track*, *Exceeds*), each with its count and filtering to its people; a
+  search; then the people under their group, whoever needs help first, each with a
+  sentence ("Last appraisal 56, next expected 58, likely between 50 and 66",
+  [ADR 0108](../decisions/0108-the-predictive-screens-in-plain-words.md)). The line above
+  names the **target period**. At the foot, **How this forecast did** in sentences, and who
+  was **not forecast** (no completed appraisal before the period, with the reason). HR can
+  **run a new forecast**, choose an earlier one or **delete** one from the ⋯ menu. The
+  workforce view is the **Performance Forecast report** in [Reports](./reports.md), linked
+  as "Full report". `?person=<employee id>` opens that person's breakdown.
+- **The breakdown** is three tabs ([ADR 0108](../decisions/0108-the-predictive-screens-in-plain-words.md)):
+  - *Summary*: the **answer** — a verdict (Plan support now / On track / Expected to
+    exceed) as a sentence that reads the forecast beside readiness and flight risk, the most
+    likely result and its range, the person standing on the Below–On track–Exceeds scale
+    with that range under them, and **ten people** split by how their next result would
+    land; the actual result once there is one. **Why**: one sentence on the latest appraisal
+    and what usually follows one like it, over **their appraisals** as columns ending in the
+    expected one with its range. **What to do** (goals, the weakest appraisal part, a
+    halfway check-in, more responsibility). **Their other results**. Last, **Explain this
+    forecast**, the AI reading of
+    [ADR 0106](../decisions/0106-ai-explains-each-prediction-in-plain-words.md): it never
+    sees the person's name or leave types, and is shown again only to viewers who may see
+    everything it read.
+  - *Their record*: earlier forecasts for them against what they got, the latest appraisal
+    part by part, attendance, employment, leave, training and awards, as far as the viewer
     may see them.
+  - *How we got this*: the one record it reads, the exact chance of the group and what the
+    range means (four in five similar cases), where the groups begin, any note about a value
+    held at the model's trained range, and what the system learned from.
 
 ## How a forecast works
 
@@ -83,7 +79,7 @@ checks the viewed run against them: the average miss, how many actual ratings la
 inside their forecast range (the promise: about four in five), and how often the band was
 right against what the confidence said to expect. The page withholds a verdict below 20
 checked forecasts, and says plainly when ratings here move more than the reference's.
-Each employee's dialog shows their actual result on the trajectory.
+Each employee's dialog marks their actual result on the expected column.
 
 If the inference service is unreachable, the action degrades gracefully — a plain
 "temporarily unavailable, try again shortly" toast, no run recorded — and the page
@@ -97,7 +93,7 @@ which are logged server-side instead. This is an HR screen, not a model dashboar
 
 ## Where these scores come from (model graduation)
 
-The page embeds the **model graduation** panel beneath its header (see
+The page carries the **model graduation** strip at its foot (see
 [Model graduation](./model-graduation.md) and
 [ADR 0046](../decisions/0046-model-graduation-trains-on-the-organisations-own-records.md)).
 

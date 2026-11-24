@@ -177,7 +177,7 @@ class AttritionGraduation implements GraduationSurface
     {
         $total = $counts->active();
         $tracked = $counts->attendanceTracked();
-        $attendance = 'Counted from the daily attendance records. Anyone with no attendance tracked in the window has theirs estimated rather than read, which lowers their confidence.';
+        $attendance = 'Counted from the daily attendance records. For anyone with none in that time, the usual figure is used, and their result says so.';
 
         return [
             ['key' => 'employment_type', 'label' => 'Employment type', 'source' => 'Employee record', 'state' => 'supplied',

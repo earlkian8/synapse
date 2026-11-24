@@ -1,39 +1,27 @@
 /**
- * Shared arithmetic and wording for the predictive screens' explanations and charts
- * (Attrition Risk, Promotion Readiness, Performance Forecast — ADR 0098).
+ * Shared wording for the predictive screens (Attrition Risk, Promotion Readiness,
+ * Performance Forecast — ADRs 0098, 0108). Everything here is worded for someone who
+ * has never met a model: a share is "about 3 in 10", a wait is "2 years and 7
+ * months", an effect is "big".
  */
 
 /**
- * The two directions a reason can push a score, and how each is drawn. Teal is the
+ * The two directions a reason can push a result, and how each is drawn. Teal is the
  * favourable side, rose the unfavourable one: a pair checked for colour-blind
  * separation (deuteranopia ΔE 10) in light and dark mode, which the app's
- * emerald/rose tier pair is not. Text never wears these — they colour marks only,
- * and every mark also carries a signed number and an arrow.
+ * emerald/rose tier pair is not. They colour marks only, never text, and every mark
+ * also carries an arrow and a word.
  */
 export const POLARITY = {
     favourable: {
         fill: 'bg-teal-600',
-        svgFill: 'fill-teal-600',
-        svgStroke: 'stroke-teal-600',
+        ink: 'text-teal-600 dark:text-teal-500',
     },
     unfavourable: {
         fill: 'bg-rose-600 dark:bg-rose-500',
-        svgFill: 'fill-rose-600 dark:fill-rose-500',
-        svgStroke: 'stroke-rose-600 dark:stroke-rose-500',
+        ink: 'text-rose-600 dark:text-rose-500',
     },
 } as const;
-
-export type Polarity = keyof typeof POLARITY;
-
-/** A group of marks that share a colour (a tier, a band) — in display order. */
-export type ChartGroup<K extends string = string> = {
-    key: K;
-    label: string;
-    /** Tailwind background class for HTML marks. */
-    fill: string;
-    /** Tailwind fill class for SVG marks. */
-    svgFill: string;
-};
 
 /** A signed number of points, e.g. "+14", "−3", "+0.5". */
 export function formatPoints(points: number, digits = 0): string {
@@ -51,18 +39,92 @@ export function formatShare(share: number): string {
     return `${Math.round(share * 100)}%`;
 }
 
-/** "3 people" / "1 person". */
-export function people(count: number): string {
-    return `${count.toLocaleString()} ${count === 1 ? 'person' : 'people'}`;
-}
-
-/** Join a list as prose: "a", "a and b", "a, b and c". */
-export function joinWords(words: string[]): string {
-    if (words.length <= 1) {
-        return words[0] ?? '';
+/**
+ * A 0–1 share as people picture it: "about 3 in 10". Counting people is read more
+ * reliably than a percentage, and it says out loud that the figure is rough.
+ */
+export function outOfTen(share: number): string {
+    if (share < 0.05) {
+        return 'fewer than 1 in 20';
     }
 
-    return `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+    if (share >= 0.95) {
+        return 'almost 10 in 10';
+    }
+
+    return `about ${Math.round(share * 10)} in 10`;
+}
+
+/**
+ * Two shares of people worded so they can be compared: both out of ten, or both as
+ * percentages when they would round to the same count and the difference be lost.
+ * The first is ready for its verb ("about 3 in 10 people", "34% of people").
+ */
+export function comparedShares(own: number, usual: number): [string, string] {
+    return Math.round(own * 10) === Math.round(usual * 10)
+        ? [`${formatShare(own)} of people`, formatShare(usual)]
+        : [`${outOfTen(own)} people`, outOfTen(usual)];
+}
+
+/**
+ * Whole people out of ten for shares that sum to one or less: each gets its whole
+ * part, and any left to hand out go to the largest remainders, so three shares of a
+ * whole always make exactly ten.
+ */
+export function wholePeople(shares: number[]): number[] {
+    const raw = shares.map((s) => Math.max(0, s) * 10);
+    const counts = raw.map(Math.floor);
+    const total = Math.min(10, Math.round(raw.reduce((a, b) => a + b, 0)));
+    const byRemainder = raw
+        .map((r, i) => ({ i, rest: r - Math.floor(r) }))
+        .sort((a, b) => b.rest - a.rest);
+    let left = total - counts.reduce((a, b) => a + b, 0);
+
+    for (const { i } of byRemainder) {
+        if (left <= 0) {
+            break;
+        }
+
+        counts[i] += 1;
+        left -= 1;
+    }
+
+    return counts;
+}
+
+/** "2 years and 7 months", "8 months", "less than a month". */
+export function yearsInWords(value: number | string): string {
+    const months = Math.max(0, Math.round(Number(value) * 12));
+    const y = Math.floor(months / 12);
+    const m = months % 12;
+    const parts = [
+        y > 0 ? `${y} ${y === 1 ? 'year' : 'years'}` : '',
+        m > 0 ? `${m} ${m === 1 ? 'month' : 'months'}` : '',
+    ].filter(Boolean);
+
+    return parts.length > 0 ? parts.join(' and ') : 'less than a month';
+}
+
+/**
+ * A score as a whole number — with a decimal when rounding alone would carry it into
+ * the next group ("59.6", not "60", for someone below a target that starts at 60).
+ */
+export function wholeScore(value: number, cuts: number[]): string {
+    const rounded = Math.round(value);
+
+    return cuts.some((cut) => value < cut && rounded >= cut)
+        ? (Math.floor(value * 10) / 10).toFixed(1)
+        : String(rounded);
+}
+
+/** "1 day" / "3 days". */
+export function count(n: number, one: string, many = `${one}s`): string {
+    return `${n.toLocaleString()} ${n === 1 ? one : many}`;
+}
+
+/** The same text with a capital first letter. */
+export function capitalise(text: string): string {
+    return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /**
@@ -91,39 +153,28 @@ export function shortDate(iso: string | null): string {
     });
 }
 
-/** When a result was produced, e.g. "as of Oct 3". */
-export function formatWhen(iso: string | null): string {
-    return iso ? `as of ${shortDate(iso)}` : '';
-}
-
-/** The middle value of a list (0 for an empty one). */
-export function median(values: number[]): number {
-    if (values.length === 0) {
-        return 0;
-    }
-
-    const sorted = [...values].sort((a, b) => a - b);
-    const mid = Math.floor(sorted.length / 2);
-
-    return sorted.length % 2
-        ? sorted[mid]
-        : (sorted[mid - 1] + sorted[mid]) / 2;
+/**
+ * The result before today's in a person's history (oldest first), when there is one.
+ */
+export function previousCheck<H>(history: H[]): H | null {
+    return history.length < 2 ? null : history[history.length - 2];
 }
 
 /**
- * How a score moved since the person's previous run, when there is one: the points
- * and the date of that run.
+ * Where today's group stands against the previous check, as a note — null when there
+ * is no earlier check or the group is the same. A move of a few points inside a group
+ * is not news: nobody could act on it.
  */
-export function sinceLastRun(
-    history: { score: number; at: string | null }[],
-): { points: number; since: string | null } | null {
-    if (history.length < 2) {
-        return null;
-    }
+export function levelChange(
+    history: { tier: string; at: string | null }[],
+    current: string,
+    labels: Record<string, string>,
+): string | null {
+    const before = previousCheck(history);
 
-    const [previous, latest] = history.slice(-2);
-
-    return { points: latest.score - previous.score, since: previous.at };
+    return before === null || before.tier === current
+        ? null
+        : `This has changed. At the check before (${shortDate(before.at)}) it was ${labels[before.tier] ?? before.tier}.`;
 }
 
 /**
@@ -190,49 +241,40 @@ export function chanceWords(p: number): string {
 
     const n = Math.round(1 / p);
 
-    return p >= 0.6 ? `about ${Math.round(p * 100)}%` : `about 1 in ${n}`;
+    return p >= 0.6 ? outOfTen(p) : `about 1 in ${n}`;
 }
 
-/**
- * The groups a person is compared in, from everyone in the same run: the whole run,
- * their department and their position (each left out when the person has none).
- */
-export function peerGroups(
-    rows: {
-        score: number;
-        employee: { department: string | null; position: string | null } | null;
-    }[],
-    person: { department: string | null; position: string | null },
-): { key: string; label: string; scores: number[] }[] {
-    const groups = [
-        {
-            key: 'all',
-            label: 'Everyone in this run',
-            scores: rows.map((r) => r.score),
-        },
-    ];
-
-    if (person.department) {
-        groups.push({
-            key: 'department',
-            label: person.department,
-            scores: rows
-                .filter((r) => r.employee?.department === person.department)
-                .map((r) => r.score),
-        });
+/** How long ago, as people say it: "just now", "3 hours ago", "Sep 15, 2025". */
+export function formatRelative(iso: string | null): string {
+    if (!iso) {
+        return '—';
     }
 
-    if (person.position) {
-        groups.push({
-            key: 'position',
-            label: person.position,
-            scores: rows
-                .filter((r) => r.employee?.position === person.position)
-                .map((r) => r.score),
-        });
+    const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
+
+    if (minutes < 1) {
+        return 'just now';
     }
 
-    return groups;
+    if (minutes < 60) {
+        return `${count(minutes, 'minute')} ago`;
+    }
+
+    const hours = Math.round(minutes / 60);
+
+    if (hours < 24) {
+        return `${count(hours, 'hour')} ago`;
+    }
+
+    const days = Math.round(hours / 24);
+
+    return days < 30
+        ? `${count(days, 'day')} ago`
+        : new Date(iso).toLocaleDateString(undefined, {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+          });
 }
 
 /** Whole days since an ISO time (0 for a missing one). */

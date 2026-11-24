@@ -17,7 +17,7 @@ export function ScoredBy({
 
     return (
         <>
-            {' · scored by '}
+            {', using '}
             <span className="font-medium text-foreground">
                 {scoredBy === 'own' ? 'your own model' : 'the general model'}
             </span>

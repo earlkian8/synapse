@@ -92,6 +92,50 @@ export type PredictionContext = {
     awards: { type: string; awarded_on: string | null }[] | null;
 };
 
+/**
+ * One of the three groups a result can fall in, as it is drawn (ADR 0108): where it
+ * sits on the 0–100 scale, and its colour. Colour is never the only signal — the
+ * group's name is always beside it.
+ */
+export type Level<K extends string = string> = {
+    key: K;
+    label: string;
+    from: number;
+    to: number;
+    /** Background class for its marks. */
+    fill: string;
+};
+
+/**
+ * One reason behind a result, in a sentence anyone can read (ADR 0108). Its points
+ * stay in the "How we got this" table; here they are a size: big, medium, small.
+ */
+export type PlainReason = {
+    key: string;
+    text: string;
+    /** Whether it pushes the result up or brings it down. */
+    effect: 'raises' | 'lowers';
+    /** Whether that is good news for the person. */
+    favourable: boolean;
+    strength: 1 | 2 | 3;
+    /** How often people with the same record had that outcome. */
+    evidence?: string;
+    /** Why it should not be acted on by itself, when it reads as odd. */
+    caution?: string;
+};
+
+/** One row of the "How we got this" table. */
+export type PointsRow = {
+    key: string;
+    label: string;
+    /** What is on this person's record, and what is usual. */
+    value: string;
+    usual?: string | null;
+    points: number;
+    favourable: boolean;
+    note?: string | null;
+};
+
 /** One suggested next step, and the reason on record behind it. */
 export type NextStep = {
     key: string;

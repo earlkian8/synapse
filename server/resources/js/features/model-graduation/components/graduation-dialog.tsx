@@ -29,10 +29,10 @@ import { formatProgress, formatShortfall, MODEL_COPY } from '../constants';
 import type { Graduation, Requirement } from '../types';
 import { FieldCoverageTable } from './field-coverage';
 import {
-    awaitsDecision,
-    Headline,
+    decisionWaits,
     nextRequirement,
     StagePill,
+    stageLine,
 } from './graduation-summary';
 import { RequirementDetail } from './requirement-detail';
 import { RequirementsTable } from './requirements-table';
@@ -49,19 +49,19 @@ export type GraduationView = {
 
 /** The tab a reader lands on: the decision when one waits, else the overview. */
 export function landingTab(graduation: Graduation): GraduationTab {
-    return awaitsDecision(graduation) ? 'model' : 'overview';
+    return decisionWaits(graduation) ? 'model' : 'overview';
 }
 
 /**
- * Model graduation in full, as a centred modal (ADR 0046). The page keeps a
- * one-line strip; everything a reader might need sits here, one question per
- * tab:
+ * Where the results come from — model graduation — in full, as a centred modal
+ * (ADRs 0046, 0108). The page keeps a short strip; everything a reader might need
+ * sits here, one question per tab:
  *
- *  - Overview      — what graduation is, where this page is, and the next step;
- *  - Requirements  — every requirement as a table, each opening in full;
- *  - Your model    — the model in use, one waiting for a decision (passed its
- *                    check or not — ADR 0107), a check that kept no model;
- *  - Data used     — the fields the scores read, and how complete they are.
+ *  - Overview          — what this is about, where this page is, and the next step;
+ *  - What’s needed     — a checklist, each row opening in full;
+ *  - Your model        — the model in use, one waiting for a decision (passed its
+ *                        check or not — ADR 0107), a check that kept no model;
+ *  - Information used  — what the results read, and how complete it is.
  *
  * Training starts from the footer, so it is in view whichever tab is open.
  */
@@ -94,15 +94,11 @@ export function GraduationDialog({
         { value: 'overview', label: 'Overview' },
         {
             value: 'requirements',
-            label: 'Requirements',
-            aside: `${graduation.met_count}/${graduation.total_count}`,
+            label: 'What’s needed',
+            aside: `${graduation.met_count} of ${graduation.total_count}`,
         },
         { value: 'model', label: 'Your model' },
-        {
-            value: 'data',
-            label: 'Data used',
-            aside: String(graduation.fields.length),
-        },
+        { value: 'data', label: 'Information used' },
     ];
 
     const go = (next: GraduationTab) =>
@@ -120,19 +116,13 @@ export function GraduationDialog({
                             <GraduationCap />
                         </ModalIcon>
                     }
-                    title="Model graduation"
-                    description={<Headline graduation={graduation} />}
+                    title="Where these results come from"
+                    description={stageLine(graduation)}
                     meta={
                         <>
-                            <span className="text-xs font-medium">
-                                {copy.page}
-                            </span>
                             <StagePill graduation={graduation} />
-                            <span className="text-xs text-muted-foreground tabular-nums">
-                                {graduation.met_count} of{' '}
-                                {graduation.total_count} requirements met ·{' '}
-                                {graduation.examples.toLocaleString()} examples
-                                on record
+                            <span className="text-xs text-muted-foreground">
+                                {copy.page}, model graduation
                             </span>
                         </>
                     }
@@ -159,9 +149,9 @@ export function GraduationDialog({
                         ) : (
                             <div className="flex flex-col gap-3">
                                 <p className="text-sm text-muted-foreground">
-                                    Training unlocks once every requirement is
-                                    met. Open one to see what to do about it,
-                                    and why its threshold is that number.
+                                    You can train your own model once all of
+                                    these are done. Open one to see what to do
+                                    about it.
                                 </p>
                                 <RequirementsTable
                                     requirements={graduation.requirements}
@@ -196,7 +186,7 @@ export function GraduationDialog({
 
                 <ModalFooter className="justify-between">
                     <p className="text-xs text-muted-foreground">
-                        Counted from your records each time this page loads.
+                        Counted from your records each time you open this page.
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
                         <Button variant="outline" size="sm" onClick={onClose}>
@@ -240,7 +230,9 @@ function TrainButton({
             disabled={!gate_open || training}
             variant={primary ? 'default' : 'outline'}
             title={
-                gate_open ? undefined : 'Unlocks when every requirement is met'
+                gate_open
+                    ? undefined
+                    : 'Available once everything needed is done'
             }
         >
             {training ? (
@@ -250,7 +242,7 @@ function TrainButton({
             ) : (
                 <Lock className="size-3.5" />
             )}
-            {training ? 'Training and checking…' : 'Train on our records'}
+            {training ? 'Training and testing…' : 'Train on our records'}
         </Button>
     );
 }
@@ -351,10 +343,13 @@ function Overview({
             <NextStep graduation={graduation} onGo={onGo} />
 
             <ModalSection title="Where this page is">
-                <StageRail stage={graduation.stage} />
+                <StageRail
+                    stage={graduation.stage}
+                    gateOpen={graduation.gate_open}
+                />
             </ModalSection>
 
-            <ModalSection title="What is model graduation?">
+            <ModalSection title="How it works">
                 <Explainer
                     general={copy.general}
                     learnsFrom={copy.learnsFrom}
@@ -386,8 +381,8 @@ function NextStep({
     if (graduation.latest?.status === 'ready' && !graduation.latest.passed) {
         step = {
             icon: CircleAlert,
-            title: 'Your new model didn’t pass its check — the choice is yours',
-            body: `It wasn’t reliably more accurate than ${graduation.active ? 'your model in use' : 'the general model'} on your own people. See why, then keep the current model or use yours anyway.`,
+            title: 'Your new model didn’t pass its check. The choice is yours',
+            body: `It was not clearly better than ${graduation.active ? 'your model in use' : 'the general model'} for your own people. See why, then keep the current one or use yours anyway.`,
             action: 'Review and decide',
             tab: 'model',
             emphasis: true,
@@ -395,9 +390,9 @@ function NextStep({
     } else if (graduation.latest?.status === 'ready') {
         step = {
             icon: Sparkles,
-            title: 'A model trained on your records is ready',
-            body: 'It passed its check against the general model on your own people. Review the result, then switch to it — or keep the general model.',
-            action: 'Review the new model',
+            title: 'Your own model is ready',
+            body: 'It did better than the general model for your own people. Look at the result, then switch to it or keep the general model.',
+            action: 'Review and decide',
             tab: 'model',
             emphasis: true,
         };
@@ -413,9 +408,9 @@ function NextStep({
     } else if (graduation.gate_open) {
         step = {
             icon: FlaskConical,
-            title: 'Every requirement is met',
-            body: 'Your records can now train a model of your own. It is checked against the general model on your people, and you decide whether to use it.',
-            action: 'Train your own model',
+            title: 'You have everything you need',
+            body: 'Choose “Train on our records” below. Your model is then tested against the general one, and you decide whether to use it. Nothing changes until you do.',
+            action: 'What training does',
             tab: 'model',
             emphasis: true,
         };
@@ -425,17 +420,16 @@ function NextStep({
         step = {
             icon: ArrowRight,
             title: next
-                ? `${next.key === graduation.binding_key ? 'Furthest to go' : 'Still needed'}: ${next.label}`
-                : 'Some requirements are still to meet',
+                ? `${next.key === graduation.binding_key ? 'Needed most' : 'Still needed'}: ${next.label}`
+                : 'Some things are still needed',
             body: next ? (
                 <>
                     {formatProgress(next)}
                     {shortfall && (
                         <>
-                            {' '}
-                            —{' '}
+                            {', '}
                             <span className="font-medium text-foreground">
-                                {shortfall}
+                                {shortfall.toLowerCase()}
                             </span>
                         </>
                     )}
@@ -445,9 +439,9 @@ function NextStep({
                     )}
                 </>
             ) : (
-                'Open the requirements to see what is still missing.'
+                'Open the checklist to see what is missing.'
             ),
-            action: 'See every requirement',
+            action: 'See the checklist',
             tab: 'requirements',
             emphasis: false,
         };
@@ -469,13 +463,13 @@ function NextStep({
             </span>
             <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">{step.title}</p>
-                <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">
                     {step.body}
                 </p>
             </div>
             <Button
                 size="sm"
-                variant={step.emphasis ? 'default' : 'outline'}
+                variant={decisionWaits(graduation) ? 'default' : 'outline'}
                 className="shrink-0"
                 onClick={() => onGo(step.tab)}
             >
@@ -486,7 +480,7 @@ function NextStep({
     );
 }
 
-/** What "graduation" means, in four short points. */
+/** What graduation means, in four short points. */
 function Explainer({
     general,
     learnsFrom,
@@ -497,39 +491,34 @@ function Explainer({
     const points: { icon: LucideIcon; title: string; body: string }[] = [
         {
             icon: BookOpen,
-            title: 'Every score comes from a model',
-            body: `A model is a pattern learned from past examples. The one used today learned from ${general} — not from your people.`,
+            title: 'A model learns from past examples',
+            body: `The general one learned from ${general}. It has never seen your people.`,
         },
         {
             icon: GraduationCap,
-            title: 'Graduating means learning from your own records',
-            body: `Once your organisation has recorded enough of its own history, the system can train a model on ${learnsFrom}.`,
+            title: 'Yours would learn from your own people',
+            body: `With enough records, it can learn ${learnsFrom}.`,
         },
         {
             icon: Scale,
             title: 'It is tested before you decide',
-            body: 'The new model is tested on your own people against the general one. It is recommended only if it is clearly more accurate — if not, you can still choose it, knowingly.',
+            body: 'It is compared with the general one on your own people, and recommended only if it is clearly better.',
         },
         {
             icon: ShieldCheck,
-            title: 'Nothing changes until someone switches',
-            body: 'Switching is a deliberate choice by someone who manages this page, and it can be undone at any time.',
+            title: 'Nothing changes until you switch',
+            body: 'Switching is a choice made by someone who manages this page, and can be undone at any time.',
         },
     ];
 
     return (
-        <ul className="grid gap-2.5 sm:grid-cols-2">
+        <ul className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
             {points.map(({ icon: Icon, title, body }) => (
-                <li
-                    key={title}
-                    className="flex gap-3 rounded-xl bg-muted/40 px-3 py-2.5"
-                >
-                    <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-card text-teal-700 dark:text-[#0ABFBF]">
-                        <Icon className="size-3.5" />
-                    </span>
+                <li key={title} className="flex gap-3">
+                    <Icon className="mt-0.5 size-4 shrink-0 text-teal-700 dark:text-[#0ABFBF]" />
                     <div className="min-w-0">
                         <p className="text-sm font-medium">{title}</p>
-                        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                        <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">
                             {body}
                         </p>
                     </div>

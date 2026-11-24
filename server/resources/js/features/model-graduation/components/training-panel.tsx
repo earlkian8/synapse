@@ -1,5 +1,6 @@
 import {
     BadgeCheck,
+    ChevronDown,
     CircleAlert,
     FlaskConical,
     Lock,
@@ -11,6 +12,11 @@ import type { ReactNode } from 'react';
 import { DataTable, TableCard } from '@/components/data-table';
 import { Button } from '@/components/ui/button';
 import {
+    Collapsible,
+    CollapsibleContent,
+    CollapsibleTrigger,
+} from '@/components/ui/collapsible';
+import {
     TableBody,
     TableCell,
     TableHead,
@@ -19,7 +25,12 @@ import {
 } from '@/components/ui/table';
 import { AiInterpretation } from '@/features/prediction-insights/components/ai-interpretation';
 import { cn } from '@/lib/utils';
-import { COMPARISON_COPY, formatDate, MODEL_COPY } from '../constants';
+import {
+    COMPARISON_COPY,
+    comparisonInWords,
+    formatDate,
+    MODEL_COPY,
+} from '../constants';
 import { graduationRoutes } from '../routes';
 import type {
     Comparison,
@@ -55,15 +66,14 @@ export function TrainingPanel({
     const current = active ? 'your model in use' : 'the general model';
     const Current = active ? 'Your model in use' : 'The general model';
     const by = (model: LocalModelSummary) =>
-        `Trained on ${formatDate(model.trained_at)}${model.trained_by ? ` by ${model.trained_by}` : ''} · ${model.examples.toLocaleString()} examples.`;
+        `Trained on ${formatDate(model.trained_at)}${model.trained_by ? ` by ${model.trained_by}` : ''}, from ${model.examples.toLocaleString()} examples.`;
 
     return (
         <div className="flex flex-col gap-3">
             {!active && !latest && (
                 <p className="text-sm text-muted-foreground">
-                    No model has been trained on your records yet — every{' '}
-                    {scores.replace(/s$/, '')} on this page comes from the
-                    general model.
+                    No model has been trained on your records yet. These{' '}
+                    {scores} come from the general model.
                 </p>
             )}
 
@@ -75,9 +85,9 @@ export function TrainingPanel({
                     title={
                         active.passed
                             ? 'Your own model is in use'
-                            : 'Your own model is in use — it didn’t pass its check'
+                            : 'Your own model is in use, though it didn’t pass its check'
                     }
-                    meta={`Switched on ${formatDate(active.activated_at)}${active.activated_by ? ` by ${active.activated_by}` : ''} · trained on ${active.examples.toLocaleString()} examples from your records${active.passed ? '' : '. It was chosen knowing it wasn’t reliably more accurate than the general model'}`}
+                    meta={`Switched on ${formatDate(active.activated_at)}${active.activated_by ? ` by ${active.activated_by}` : ''}. It learned from ${active.examples.toLocaleString()} examples in your records.${active.passed ? '' : ' It was chosen knowing it was not clearly better than the general model.'}`}
                     model={active}
                 >
                     {canManage && (
@@ -94,7 +104,7 @@ export function TrainingPanel({
                     surface={graduation.model}
                     tone="ready"
                     icon={Sparkles}
-                    title="A model trained on your records passed its check"
+                    title="Your own model passed its check"
                     meta={`${by(latest)} Nothing changes until someone switches to it.`}
                     model={latest}
                 >
@@ -124,7 +134,7 @@ export function TrainingPanel({
                     surface={graduation.model}
                     tone="failed"
                     icon={CircleAlert}
-                    title="Your new model didn’t pass its check — you can still choose it"
+                    title="Your new model didn’t pass its check. You can still choose it"
                     meta={`${by(latest)} ${Current} stays in use unless you switch. Read why it fell short before deciding.`}
                     model={latest}
                 >
@@ -154,8 +164,8 @@ export function TrainingPanel({
                     surface={graduation.model}
                     tone="failed"
                     icon={CircleAlert}
-                    title="The last model trained on your records didn’t pass its check"
-                    meta={`${by(latest)} No model could be kept from it, so there is nothing to switch to — ${current} stays in use. Try again once more history is recorded.`}
+                    title="The last model trained on your records could not be used"
+                    meta={`${by(latest)} No model could be kept from it, so ${current} stays in use. Try again once you have more records.`}
                     model={latest}
                 />
             )}
@@ -187,13 +197,13 @@ export function TrainingPanel({
                         {gate_open
                             ? active
                                 ? 'You can train a newer model on your records'
-                                : 'Your records are ready — you can train your own model'
-                            : `Training unlocks when every requirement is met — ${remaining} still to go`}
+                                : 'You have enough records to train your own model'
+                            : `You can train your own model once everything needed is done (${remaining} to go)`}
                     </p>
-                    <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                    <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">
                         {gate_open
-                            ? `The system builds a model from your records, then tests it against the general model on your own people. It is recommended only if it is clearly more accurate — but the choice is yours either way, and your ${scores} don’t change until someone switches to it.`
-                            : 'Until then the general model keeps scoring, and a model trained on too little history would only look confident.'}
+                            ? `The system learns from your records, then tests what it learned against the general model on your own people. It is recommended only if it is clearly better. The choice is yours either way, and your ${scores} don’t change until someone switches.`
+                            : 'Until then the general model stays in use. One that learned from too few records would look sure and be wrong.'}
                         {canManage
                             ? gate_open
                                 ? ' Start it with “Train on our records” below.'
@@ -256,28 +266,19 @@ function ResultCard({
                 </span>
                 <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium">{title}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
+                    <p className="mt-0.5 text-sm text-muted-foreground">
                         {meta}
                     </p>
                 </div>
             </div>
 
-            {model.comparison && (
-                <ComparisonTable comparison={model.comparison} />
-            )}
-
-            {model.findings.length > 0 && (
-                <ul className="mt-3 flex flex-col gap-1.5 text-sm text-muted-foreground">
-                    {model.findings.map((finding) => (
-                        <li key={finding} className="flex gap-2">
-                            <span
-                                className="mt-2 size-1 shrink-0 rounded-full bg-muted-foreground/60"
-                                aria-hidden="true"
-                            />
-                            <span>{finding}</span>
-                        </li>
-                    ))}
-                </ul>
+            {model.comparison ? (
+                <CheckInWords
+                    comparison={model.comparison}
+                    findings={model.findings}
+                />
+            ) : (
+                <Findings findings={model.findings} />
             )}
 
             {model.comparison && (
@@ -290,7 +291,7 @@ function ResultCard({
                         )}
                         saved={model.interpretation}
                         title="What this check means"
-                        intro="Have AI explain this check in plain words: what each part showed, and what switching or keeping the current model would mean. Only the check’s figures are sent — no one’s record."
+                        intro="AI can explain what this check showed, and what switching or keeping the current model would mean. Only the check’s figures are sent, never anyone’s record."
                         action="Explain this result"
                         pending="Reading the check…"
                         contextLabel="What deciding means"
@@ -304,6 +305,60 @@ function ResultCard({
                 <div className="mt-4 flex flex-wrap gap-2">{children}</div>
             )}
         </div>
+    );
+}
+
+/**
+ * The check in two or three sentences (ADR 0108), with its exact figures and findings
+ * behind "See the numbers" for whoever wants to check them.
+ */
+function CheckInWords({
+    comparison,
+    findings,
+}: {
+    comparison: Comparison;
+    findings: string[];
+}) {
+    const lines = comparisonInWords(comparison);
+
+    return (
+        <div className="mt-3 flex flex-col gap-2">
+            {lines.map((line) => (
+                <p key={line} className="text-sm leading-relaxed">
+                    {line}
+                </p>
+            ))}
+            <Collapsible>
+                <CollapsibleTrigger className="group inline-flex items-center gap-1 rounded-sm text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+                    See the numbers
+                    <ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" />
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                    <ComparisonTable comparison={comparison} />
+                    <Findings findings={findings} />
+                </CollapsibleContent>
+            </Collapsible>
+        </div>
+    );
+}
+
+function Findings({ findings }: { findings: string[] }) {
+    if (findings.length === 0) {
+        return null;
+    }
+
+    return (
+        <ul className="mt-3 flex flex-col gap-1.5 text-sm text-muted-foreground">
+            {findings.map((finding) => (
+                <li key={finding} className="flex gap-2">
+                    <span
+                        className="mt-2 size-1 shrink-0 rounded-full bg-muted-foreground/60"
+                        aria-hidden="true"
+                    />
+                    <span>{finding}</span>
+                </li>
+            ))}
+        </ul>
     );
 }
 

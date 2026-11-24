@@ -24,7 +24,14 @@ function positionFor(stage: Stage, active: Stage): Position {
  * The step into "your own model" carries a lock until the surface has graduated:
  * that lock is the requirements tab, and the rail says so.
  */
-export function StageRail({ stage }: { stage: Stage }) {
+export function StageRail({
+    stage,
+    gateOpen,
+}: {
+    stage: Stage;
+    /** Everything needed is done: the way to one's own model is open. */
+    gateOpen: boolean;
+}) {
     const lastIndex = STAGE_ORDER.length - 1;
 
     return (
@@ -37,7 +44,11 @@ export function StageRail({ stage }: { stage: Stage }) {
                     position={positionFor(item, stage)}
                     isLast={index === lastIndex}
                     /* The step into the last stage is the gate. */
-                    gated={index === lastIndex - 1 && stage !== 'graduated'}
+                    gated={
+                        index === lastIndex - 1 &&
+                        stage !== 'graduated' &&
+                        !gateOpen
+                    }
                 />
             ))}
         </ol>
@@ -86,7 +97,7 @@ function StageNode({
                         </span>
                     )}
                 </p>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                     {copy.description}
                 </p>
             </div>
@@ -110,11 +121,11 @@ function Connector({ done, gated }: { done: boolean; gated: boolean }) {
             {gated && (
                 <span
                     className="absolute top-1/2 left-1/2 flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-sidebar-border/70 bg-card text-muted-foreground dark:border-sidebar-border"
-                    title="Unlocks when every requirement is met"
+                    title="Available once everything needed is done"
                 >
                     <Lock className="size-2.5" />
                     <span className="sr-only">
-                        Unlocks when every requirement is met
+                        Available once everything needed is done
                     </span>
                 </span>
             )}

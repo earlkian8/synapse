@@ -18,42 +18,38 @@ The model and the way records reach it are specified by
 
 ## Surfaces
 
-- **`/analytics/promotion-readiness`** — the overview: headline metric cards
-  (assessed, promotion-ready, developing, average readiness); the workforce view is the
-  **Promotion Readiness report** in [Reports](./reports.md), linked as "Workforce
-  summary" ([ADR 0099](../decisions/0099-each-breakdown-is-a-decision-brief.md)); then a **Not assessed**
-  list — the active employees the model declined, each with the reason (no appraisal on
-  record, or one still in draft) and what would include them — then the **ranked
-  roster**: every assessed employee by readiness score, with their tier, whether the
-  score rests on one appraisal or two, and their strongest reason in points. Search by
-  employee, filter by tier, and pick a past run from the history selector. HR can **run
-  a new assessment** or **delete** a historical one. `?person=<employee id>` opens that
+- **`/analytics/promotion-readiness`** — three group tiles (*High readiness: ready to
+  consider*, *Medium: getting there*, *Low: not yet*), each with its count and filtering
+  to its people; a search; then the people under their group, most ready first, each with
+  their appraisals in a sentence ("Latest appraisal 75%, up 12 from the one before",
+  [ADR 0108](../decisions/0108-the-predictive-screens-in-plain-words.md)). At the foot, who
+  was **not assessed** — the active employees the model declined, with the reason and what
+  would include them. HR can **run a new assessment**, choose an earlier one or **delete**
+  one from the ⋯ menu. The workforce view is the **Promotion Readiness report** in
+  [Reports](./reports.md), linked as "Full report". `?person=<employee id>` opens that
   person's breakdown.
-- **The breakdown** is a decision brief in four tabs ([ADR 0099](../decisions/0099-each-breakdown-is-a-decision-brief.md)):
-  - *Summary*: the score and its move since the previous run, what the probability
-    means ("12 % of people with this record were promoted within a year — 1.2× the
-    average"); a **verdict** (Ready to put forward / Developing / Not yet) that reads
-    readiness beside flight risk and the forecast, including the rough chance the
-    forecast gives of reaching the next tier; **next steps** (put them forward, move
-    quickly when flight risk is high, a goal for the next appraisal, the weakest
-    appraisal section to develop, revisit after a second appraisal); their other
-    predictions; and how they compare with the run, their department and position.
-  - Under the verdict, **In plain words**: on request (*Explain this score*) an LLM reads
-    the breakdown and the record the viewer may see and explains why the system scored
-    them this way — a headline, the main reasons (each with its readiness points, from the stored result), how the record reads beside
-    it, what to confirm before acting, and what to do ([ADR 0106](../decisions/0106-ai-explains-each-prediction-in-plain-words.md)).
-    It never sees the person's name, pay or leave types; it is saved on the result and shown
-    again only to viewers who may see everything it read. The dialog's header names the
-    person but no longer links to their profile.
-  - *Reasons*: the **basis** (one appraisal or two), the ledger from a typical record's
-    score ([ADR 0098](../decisions/0098-the-predictive-screens-say-why.md)), the **appraisal map** with this person picked out (a dot opens
-    another person), and the appraisals it was built from, with any note about a value
-    held at the model's trained range.
-  - *Next appraisal*: readiness at every rating the next appraisal could give, where
-    Medium and High start, what repeating the latest rating would give, and the
-    performance forecast's likely range drawn on it.
-  - *Record*: their readiness in every run, appraisals by section, and the rest of the
-    record the viewer may see.
+- **The breakdown** is three tabs ([ADR 0108](../decisions/0108-the-predictive-screens-in-plain-words.md)):
+  - *Summary*: the **answer** — a verdict (Ready to put forward / Developing / Not yet)
+    as a sentence that reads readiness beside flight risk, the person standing on the
+    Low–Medium–High scale, and **ten people** with as many coloured as were promoted from
+    a record like theirs, against the usual; notes on the rough chance the forecast gives
+    of reaching the next group, a single appraisal, a changed group, an old run. **Why**:
+    the change between appraisals and the latest one as sentences with their size and what
+    is usual. **Their appraisals** as columns, with the result needed next, and what each
+    next result would make them, the same result again included, in whole percentages.
+    **What to do** (put them forward, do not wait when they could leave, a goal, the weakest
+    appraisal part, look again after a second appraisal). **Their other results**. Last,
+    **Explain this score**, the AI reading of
+    [ADR 0106](../decisions/0106-ai-explains-each-prediction-in-plain-words.md): it never
+    sees the person's name, pay or leave types, and is shown again only to viewers who may
+    see everything it read.
+  - *Their record*: their earlier results as a dot per check in a row per group, the latest
+    appraisal part by part, and the rest of the record the viewer may see.
+  - *How we got this*: the score as a sum from a typical record's
+    ([ADR 0098](../decisions/0098-the-predictive-screens-say-why.md)), where the groups
+    begin, the exact share promoted against the usual one, whether it rests on one appraisal
+    or two, any note about a value held at the model's trained range, and what the system
+    learned from.
 
 ## How an assessment works
 
@@ -93,10 +89,10 @@ which are logged server-side instead. This is an HR screen, not a model dashboar
 
 ## Where these scores come from (model graduation)
 
-The page embeds the **model graduation** panel beneath its header (see
+The page carries the **model graduation** strip at its foot (see
 [Model graduation](./model-graduation.md) and
 [ADR 0046](../decisions/0046-model-graduation-trains-on-the-organisations-own-records.md)):
-one sentence on whose data is behind the scores, and — expanded — what graduation is,
+whose data is behind the scores, and — in its modal — how it works,
 where this page is, a checklist of what is still needed and what to do about it, and the
 controls to train, check and switch to a model of the organisation's own.
 

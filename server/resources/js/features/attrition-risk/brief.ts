@@ -1,10 +1,4 @@
-import {
-    daysSince,
-    formatPoints,
-    formatShare,
-    shortDate,
-    sinceLastRun,
-} from '@/features/prediction-insights/lib';
+import { daysSince, levelChange } from '@/features/prediction-insights/lib';
 import { SURFACES } from '@/features/prediction-insights/surfaces';
 import type {
     NextStep,
@@ -12,24 +6,35 @@ import type {
     Verdict,
 } from '@/features/prediction-insights/types';
 import { personHref } from '@/features/prediction-insights/use-prediction-context';
-import { formatInput, neverPromoted, reasonPhrase } from './explain';
-import type { RiskFactor, RiskRun, RiskScenario, RiskScore } from './types';
+import { TIER_LABELS } from './constants';
+import {
+    actionableReasons,
+    evidenceFor,
+    formatInput,
+    neverPromoted,
+    reasonText,
+} from './explain';
+import { notableSigns } from './signs';
+import type {
+    RiskFactor,
+    RiskRun,
+    RiskScenario,
+    RiskScore,
+    RiskTier,
+} from './types';
 
 /**
- * The decision brief on one person's attrition risk (ADR 0099): how urgent it is
- * once their other predictions and record are read beside it, what to do next and
- * why, and what the model would score with a change HR can make. Plain rules over
- * what is on record — no model call, and nothing said that the record does not show.
+ * The decision brief on one person's attrition risk (ADRs 0099, 0108): how urgent it
+ * is once their other results and record are read beside it, what to do next and why,
+ * and what could help. Plain rules over what is on record — no model call, and nothing
+ * said that the record does not show.
  */
-
-/** Withdrawal's levels, least to most (synapse_ml.attrition.indicators). */
-const WITHDRAWAL_LEVELS = ['None', 'Low', 'Moderate', 'High'] as const;
 
 /** A run older than this is flagged as possibly out of date. */
 const STALE_DAYS = 60;
 
-/** Moves smaller than this between runs are not called out. */
-const NOTABLE_MOVE = 5;
+/** A change of fewer points than this is called no real difference. */
+const REAL_CHANGE = 5;
 
 const EXIT_NOUNS: Record<string, string> = {
     resignation: 'A resignation',
@@ -49,27 +54,7 @@ function strength(
         return 'strong';
     }
 
-    if (forecast?.tier === 'below') {
-        return 'weak';
-    }
-
-    return 'unknown';
-}
-
-/** The share who left in a band, as a clause, when the data agrees with the model. */
-function evidenceClause(factor: RiskFactor): string {
-    const e = factor.evidence;
-
-    if (!e || e.consistent === false || !factor.band) {
-        return '';
-    }
-
-    const typical =
-        e.typical_rate !== null && factor.typical_band
-            ? `, against ${formatShare(e.typical_rate)} at “${factor.typical_band}”`
-            : '';
-
-    return ` In the data the model learned from, ${formatShare(e.rate)} of people at “${factor.band}” left${typical}.`;
+    return forecast?.tier === 'below' ? 'weak' : 'unknown';
 }
 
 export function attritionVerdict(
@@ -78,73 +63,56 @@ export function attritionVerdict(
     context: PredictionContext | null,
 ): Verdict {
     if (context?.offboarding) {
-        const exit = context.offboarding;
-
         return {
             tone: 'closed',
             label: 'Exit in progress',
-            headline: `${EXIT_NOUNS[exit.type] ?? 'An exit'} is already under way${exit.last_working_day ? `, with a last day of ${shortDate(exit.last_working_day)}` : ''}. The score no longer predicts anything here; the exit interview is where to learn why.`,
+            headline: `${EXIT_NOUNS[context.offboarding.type] ?? 'An exit'} is already in progress, so this result no longer matters. The exit interview is where to learn why.`,
             notes: [],
         };
     }
 
     const value = strength(context);
-    const forecast = context?.signals.performance;
-    const readiness = context?.signals.promotion;
-    const strongWhy =
-        forecast?.tier === 'exceeds'
-            ? 'forecast to exceed expectations'
-            : `promotion readiness ${SURFACES.promotion.labels[readiness?.tier ?? ''] ?? ''}`.trim();
-
-    const read: Record<RiskScore['tier'], Omit<Verdict, 'notes'>> = {
+    const read: Record<RiskTier, Omit<Verdict, 'notes'>> = {
         high: {
             tone: 'urgent',
             label: 'Act now',
             headline:
                 value === 'strong'
-                    ? `Likely to leave, and a strong performer (${strongWhy}): a loss the team would feel. Talk with them this week.`
+                    ? 'They may be thinking of leaving, and they are one of your stronger performers. Talk with them this week.'
                     : value === 'weak'
-                      ? 'Likely to leave, with a forecast below target. Weigh a retention effort alongside a conversation about performance.'
-                      : 'Likely to leave. A conversation this week can surface what is behind it before a decision is made.',
+                      ? 'They may be thinking of leaving, and their work may be slipping too. Talk with them this week about both.'
+                      : 'They may be thinking of leaving. Talk with them this week.',
         },
         medium: {
             tone: 'watch',
             label: 'Check in soon',
             headline:
                 value === 'strong'
-                    ? `Some risk of leaving, and a strong performer (${strongWhy}). Worth a check-in in the next few weeks.`
-                    : 'Some risk of leaving. A check-in in the next few weeks can catch a concern early.',
+                    ? 'They are one of your stronger performers, and there are some signs they could leave. Check in with them in the next few weeks.'
+                    : 'There are some signs they could leave. Check in with them in the next few weeks.',
         },
         low: {
             tone: 'calm',
             label: 'No action needed',
             headline:
                 value === 'strong'
-                    ? `Settled for now, and a strong performer (${strongWhy}). Keep recognising the work.`
-                    : 'Settled for now. Nothing on record points to leaving soon.',
+                    ? 'They look settled, and they are one of your stronger performers. Keep recognising their work.'
+                    : 'They look settled. There is nothing urgent here.',
         },
     };
 
     const notes: string[] = [];
-    const moved = context ? sinceLastRun(context.history) : null;
+    const changed = context
+        ? levelChange(context.history, score.tier, TIER_LABELS)
+        : null;
 
-    if (moved && Math.abs(moved.points) >= NOTABLE_MOVE) {
-        notes.push(
-            `${moved.points > 0 ? 'Up' : 'Down'} ${Math.round(Math.abs(moved.points))} points since the run of ${shortDate(moved.since)}.`,
-        );
-    }
-
-    const top = score.factors.find((f) => f.impact > 0);
-
-    if (top && score.explanation) {
-        notes.push(
-            `Raised most by ${reasonPhrase(top, score.features)}, ${formatPoints(top.impact * 100)} points.`,
-        );
+    if (changed) {
+        notes.push(changed);
     }
 
     if (score.confidence < 0.75) {
         notes.push(
-            `Read with care: ${Math.round(score.confidence * 8)} of the 8 inputs are on record. The rest are taken as typical, so they are never a reason.`,
+            `Be careful with this one: only ${Math.round(score.confidence * 8)} of the 8 things the system looks at are on their record.`,
         );
     }
 
@@ -152,20 +120,177 @@ export function attritionVerdict(
 
     if (age > STALE_DAYS) {
         notes.push(
-            `This assessment is ${age} days old. Run a new one for a current read.`,
+            `This result is ${age} days old. Run a new assessment to bring it up to date.`,
         );
     }
 
     return { ...read[score.tier], notes };
 }
 
+/** What to ask about, and what to do, for each reason worth acting on. */
+function stepFor(
+    factor: RiskFactor,
+    score: RiskScore,
+    run: RiskRun,
+    context: PredictionContext | null,
+    employeeId: number,
+): { step: NextStep; prompt: string } | null {
+    const { value, typical } = factor;
+    const below =
+        value !== undefined &&
+        typical !== undefined &&
+        Number(value) < Number(typical);
+    const evidence = evidenceFor(factor, run);
+    const because = `${reasonText(factor, score.features)}.${evidence ? ` ${evidence}` : ''}`;
+
+    switch (factor.feature) {
+        case 'years_since_promotion':
+        case 'ever_promoted': {
+            const never = neverPromoted(score.features);
+            const wait = Number(score.features.years_since_promotion ?? 0);
+
+            // Never promoted and new: the wait is just their tenure so far.
+            if (never && wait < 1) {
+                return {
+                    step: {
+                        key: 'settling',
+                        title: 'Ask how they are settling in',
+                        because,
+                    },
+                    prompt: 'Is the job what you expected when you joined?',
+                };
+            }
+
+            // Promoted, and more recently than usual: the new role is the question.
+            if (!never && factor.feature === 'years_since_promotion' && below) {
+                return {
+                    step: {
+                        key: 'new-role',
+                        title: 'Ask how the role has been since their promotion',
+                        because,
+                    },
+                    prompt: 'How is the role compared with what you expected?',
+                };
+            }
+
+            const readiness = context?.signals.promotion;
+
+            return {
+                step: {
+                    key: 'career',
+                    title: 'Talk about their next step here',
+                    because,
+                    link: readiness
+                        ? {
+                              href: personHref('promotion', employeeId),
+                              label: `See their promotion readiness (${SURFACES.promotion.labels[readiness.tier] ?? readiness.tier})`,
+                          }
+                        : undefined,
+                },
+                prompt: 'Where do you want to be in a year, and do you see a way there here?',
+            };
+        }
+
+        case 'monthly_salary':
+            return {
+                step: {
+                    key: 'pay',
+                    title: 'Check that their pay is fair for the role',
+                    because,
+                },
+                prompt: 'Do you feel fairly paid for the work you do?',
+            };
+
+        case 'tenure_years':
+            return below
+                ? {
+                      step: {
+                          key: 'settling',
+                          title: 'Ask how they are settling in',
+                          because,
+                      },
+                      prompt: 'Is the job what you expected when you joined?',
+                  }
+                : {
+                      step: {
+                          key: 'growth',
+                          title: 'Ask what would keep them growing here',
+                          because,
+                      },
+                      prompt: 'What would make the next few years here worth staying for?',
+                  };
+
+        case 'employment_type':
+            if (value === 'probationary' || value === 'contractual') {
+                return {
+                    step: {
+                        key: 'regular',
+                        title: 'Talk about becoming a regular employee',
+                        because,
+                    },
+                    prompt: 'What would a regular position change for you?',
+                };
+            }
+
+            return value === 'part_time'
+                ? {
+                      step: {
+                          key: 'arrangement',
+                          title: 'Ask whether part-time still suits them',
+                          because,
+                      },
+                      prompt: 'Do your hours still work for you?',
+                  }
+                : null;
+
+        case 'withdrawal':
+        case 'absences_90d':
+        case 'lates_90d':
+            return {
+                step: {
+                    key: 'attendance',
+                    title: 'Ask what is behind the absences and late arrivals',
+                    because: `${because} There can be many ordinary reasons, so ask before assuming.`,
+                },
+                prompt: 'Is anything making it hard to be at work right now?',
+            };
+
+        default:
+            return null;
+    }
+}
+
+/** What to ask about a clear sign the result itself does not rest on. */
+const SIGN_STEPS: Record<string, { title: string; prompt: string }> = {
+    recognition_gap: {
+        title: 'Recognise their work',
+        prompt: 'Do you feel your work is noticed?',
+    },
+    rest: {
+        title: 'Encourage them to take time off',
+        prompt: 'When did you last have a proper break?',
+    },
+    workload_strain: {
+        title: 'Look at their workload',
+        prompt: 'Is your workload manageable?',
+    },
+    effort_reward: {
+        title: 'Look at their workload and what they get for it',
+        prompt: 'Does what you get back feel fair for what you put in?',
+    },
+    team_mood: {
+        title: 'Ask how things are in their team',
+        prompt: 'How are things in the team lately?',
+    },
+};
+
 /**
- * What to do next, strongest reason first. Each step names the reason on record
- * behind it; a reason the data itself does not back (the model reads it through
- * the person's other answers) prompts no step of its own.
+ * What to do next, most useful first: talk, then the reasons worth acting on, then the
+ * clear signs on record. A reason that looks odd by itself never prompts a step.
  */
 export function attritionSteps(
     score: RiskScore,
+    run: RiskRun,
     context: PredictionContext | null,
     employeeId: number,
 ): NextStep[] {
@@ -175,7 +300,7 @@ export function attritionSteps(
                 key: 'exit-interview',
                 title: 'Hold the exit interview',
                 because:
-                    'Why they are leaving is the most direct evidence there is, for this person and for whoever is at risk next.',
+                    'Why they are leaving is the best clue to who might be next.',
                 link: { href: '/offboarding', label: 'Open Offboarding' },
             },
         ];
@@ -183,235 +308,115 @@ export function attritionSteps(
 
     const steps: NextStep[] = [];
     const prompts: string[] = [];
-    // Two reasons can call for the same step: the second adds its reason to it.
-    const add = (step: NextStep) => {
-        const same = steps.find((s) => s.key === step.key);
-
-        if (same) {
-            same.because = `${same.because} ${step.because}`;
-        } else {
+    const add = (step: NextStep, prompt: string) => {
+        if (!steps.some((s) => s.key === step.key)) {
             steps.push(step);
+            prompts.push(prompt);
         }
     };
 
-    for (const factor of score.factors.filter((f) => f.impact > 0)) {
-        const points = `${formatPoints(factor.impact * 100)} points`;
-        const value = factor.value;
-        const typical = factor.typical;
-        const below =
-            value !== undefined &&
-            typical !== undefined &&
-            Number(value) < Number(typical);
-        const evidence = evidenceClause(factor);
+    for (const factor of actionableReasons(score)) {
+        const found = stepFor(factor, score, run, context, employeeId);
 
-        switch (factor.feature) {
-            case 'years_since_promotion':
-            case 'ever_promoted': {
-                const never = neverPromoted(score.features);
-                const wait = Number(score.features.years_since_promotion ?? 0);
-                // Never promoted and new: the wait is just their tenure so far.
-                const settling = never && wait < 1;
-                // Promoted, and recently: the new role is the question.
-                const recent =
-                    !never &&
-                    factor.feature === 'years_since_promotion' &&
-                    below;
-                const what =
-                    factor.feature === 'ever_promoted'
-                        ? 'Never having been promoted here'
-                        : never
-                          ? `${formatInput('years_since_promotion', wait)} here without a promotion`
-                          : `${formatInput('years_since_promotion', value ?? 0)} since the last promotion`;
-
-                if (settling) {
-                    add({
-                        key: 'settling',
-                        title: 'Check in on how they are settling in',
-                        because: `${what} adds ${points}.${evidence}`,
-                    });
-                    prompts.push(
-                        'Is the job what you expected when you joined?',
-                    );
-                } else if (recent) {
-                    add({
-                        key: 'new-role',
-                        title: 'Check in on how the new role is going',
-                        because: `Promoted ${formatInput('years_since_promotion', value!)} ago, which adds ${points}.${evidence}`,
-                    });
-                    prompts.push(
-                        'How is the new role compared with what you expected?',
-                    );
-                } else {
-                    const readiness = context?.signals.promotion;
-                    add({
-                        key: 'career',
-                        title: 'Talk about their next step',
-                        because: `${what} adds ${points}.${evidence}${readiness ? ` Their promotion readiness is ${SURFACES.promotion.labels[readiness.tier] ?? readiness.tier} (${Math.round(readiness.score)}).` : ''}`,
-                        link: readiness
-                            ? {
-                                  href: personHref('promotion', employeeId),
-                                  label: 'See their promotion readiness',
-                              }
-                            : undefined,
-                    });
-                    prompts.push(
-                        'Where do you want to be in a year, and do you see a way there here?',
-                    );
-                }
-
-                break;
-            }
-
-            case 'monthly_salary':
-                add({
-                    key: 'pay',
-                    title: 'Review their pay against the role',
-                    because: `Their pay adds ${points}.${evidence}`,
-                });
-                prompts.push('Do you feel fairly paid for the work you do?');
-                break;
-
-            case 'tenure_years':
-                add(
-                    below
-                        ? {
-                              key: 'settling',
-                              title: 'Check in on how they are settling in',
-                              because: `A tenure of ${formatInput('tenure_years', value!)} adds ${points}.${evidence}`,
-                          }
-                        : {
-                              key: 'growth',
-                              title: 'Ask what would keep them growing here',
-                              because: `A tenure of ${value !== undefined ? formatInput('tenure_years', value) : 'this length'} adds ${points}.${evidence}`,
-                          },
-                );
-                prompts.push(
-                    below
-                        ? 'Is the job what you expected when you joined?'
-                        : 'What would make the next few years here worth staying for?',
-                );
-                break;
-
-            case 'employment_type':
-                if (value === 'probationary' || value === 'contractual') {
-                    add({
-                        key: 'regular',
-                        title: 'Discuss a path to regular employment',
-                        because: `${formatInput('employment_type', value)} employment adds ${points}.${evidence}`,
-                    });
-                    prompts.push(
-                        'What would a regular position change for you?',
-                    );
-                } else if (value === 'part_time') {
-                    add({
-                        key: 'arrangement',
-                        title: 'Ask whether part-time still suits them',
-                        because: `Part-time employment adds ${points}.${evidence}`,
-                    });
-                }
-
-                break;
-
-            case 'withdrawal': {
-                // Less withdrawn than typical and still raising risk is the survey's
-                // own pattern, explained under Reasons — not something to act on.
-                const levels = WITHDRAWAL_LEVELS as readonly string[];
-
-                if (
-                    levels.indexOf(String(value)) >
-                    levels.indexOf(String(typical))
-                ) {
-                    const phrase = reasonPhrase(factor, score.features);
-                    add({
-                        key: 'withdrawal',
-                        title: 'Ask what is behind the absences and late arrivals',
-                        because: `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)} adds ${points}. Read together they indicate withdrawal, which often comes before a resignation — a sign to ask about, not a verdict.${evidence}`,
-                    });
-                    prompts.push(
-                        'Is anything making it hard to be at work right now?',
-                    );
-                }
-
-                break;
-            }
-
-            case 'absences_90d':
-            case 'lates_90d':
-                // Fewer than typical and still raising risk is the survey's own
-                // pattern, explained under Reasons — not something to act on.
-                if (!below && value !== undefined && Number(value) > 0) {
-                    const absences = factor.feature === 'absences_90d';
-                    add({
-                        key: factor.feature,
-                        title: absences
-                            ? 'Ask what is behind the recent absences'
-                            : 'Ask what is behind the late arrivals',
-                        because: `${formatInput(factor.feature, value)} ${absences ? 'absent' : 'late'} in the last 90 days adds ${points}.${evidence}`,
-                    });
-                    prompts.push(
-                        'Is anything making it hard to be at work right now?',
-                    );
-                }
-
-                break;
+        if (found) {
+            add(found.step, found.prompt);
         }
     }
 
-    if (score.tier !== 'low') {
-        steps.unshift({
+    for (const sign of notableSigns(score)) {
+        const copy = SIGN_STEPS[sign.key];
+
+        if (copy) {
+            add(
+                {
+                    key: sign.key,
+                    title: copy.title,
+                    because: `${sign.detail}.`,
+                    link:
+                        sign.key === 'recognition_gap'
+                            ? { href: '/awards', label: 'Open Awards' }
+                            : undefined,
+                },
+                copy.prompt,
+            );
+        }
+    }
+
+    if (score.tier === 'low') {
+        return steps.filter((s) => s.key in SIGN_STEPS).slice(0, 2);
+    }
+
+    return [
+        {
             key: 'stay',
-            title: 'Hold a stay conversation',
+            title: 'Have a one-on-one talk',
             because:
-                'Ask before they decide. The model cannot see their workload, their manager, or offers from elsewhere; they can tell you.',
+                'The system cannot see their workload, how they get on with their manager, or other job offers. They can tell you.',
             prompts: [
                 ...new Set([
                     ...prompts,
                     'What would make you think about leaving?',
                 ]),
             ].slice(0, 3),
-        });
-    } else if (context?.awards && context.awards.length === 0) {
-        steps.push({
-            key: 'recognise',
-            title: 'Recognise their work',
-            because:
-                'No award on record in the last two years. Recognition is cheap, and it is easier to keep a settled person settled.',
-            link: { href: '/awards', label: 'Open Awards' },
-        });
-    }
-
-    return steps.slice(0, 4);
+        },
+        ...steps,
+    ].slice(0, 4);
 }
 
-/** A scenario as the page names it, and what it changes. */
-export function scenarioLabel(
-    scenario: RiskScenario,
-    score: RiskScore,
-): { title: string; detail: string } {
+/** A change HR could make, and what the system says it would do. */
+export type Help = {
+    key: string;
+    title: string;
+    /** The group they would be in. */
+    tier: RiskTier;
+    effect: 'helps' | 'no-difference' | 'hurts';
+};
+
+function scenarioTitle(scenario: RiskScenario, score: RiskScore): string {
     switch (scenario.key) {
         case 'promotion':
-            return {
-                title: 'A promotion now',
-                detail:
-                    score.features.ever_promoted !== undefined &&
-                    Number(score.features.ever_promoted) > 0
-                        ? `Since last promotion from ${formatInput('years_since_promotion', score.features.years_since_promotion ?? 0)} to none`
-                        : 'Promoted here for the first time',
-            };
+            return 'A promotion now';
         case 'regular':
-            return {
-                title: 'Regular employment',
-                detail: `From ${formatInput('employment_type', score.features.employment_type ?? '').toLowerCase()}`,
-            };
+            return 'Becoming a regular employee';
         case 'pay_band':
-            return {
-                title: 'A raise into the next pay band',
-                detail: `Monthly pay of ${formatInput('monthly_salary', scenario.changes.monthly_salary)}, the lowest figure the model reads as that band`,
-            };
+            return `A raise to ${formatInput('monthly_salary', scenario.changes.monthly_salary)} a month`;
         default:
-            return {
-                title: 'All of these together',
-                detail: 'Every change above at once',
-            };
+            return score.explanation?.scenarios?.length === 3
+                ? 'Both together'
+                : 'All of these together';
     }
+}
+
+/** What could help, most helpful first (ADR 0099's scenarios, in words). */
+export function whatCouldHelp(score: RiskScore, run: RiskRun): Help[] {
+    const tiers = run.reference?.tiers ?? { medium_from: 33, high_from: 66 };
+    const tierOf = (value: number): RiskTier =>
+        value >= tiers.high_from
+            ? 'high'
+            : value >= tiers.medium_from
+              ? 'medium'
+              : 'low';
+
+    // Single changes first, most helpful first; everything at once comes last.
+    return [...(score.explanation?.scenarios ?? [])]
+        .sort(
+            (a, b) =>
+                Number(a.key === 'together') - Number(b.key === 'together') ||
+                a.score - b.score,
+        )
+        .map((scenario) => {
+            const move = scenario.score - score.score;
+
+            return {
+                key: scenario.key,
+                title: scenarioTitle(scenario, score),
+                tier: tierOf(scenario.score),
+                effect:
+                    move <= -REAL_CHANGE
+                        ? 'helps'
+                        : move >= REAL_CHANGE
+                          ? 'hurts'
+                          : 'no-difference',
+            };
+        });
 }

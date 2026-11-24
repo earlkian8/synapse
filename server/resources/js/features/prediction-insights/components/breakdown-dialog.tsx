@@ -27,10 +27,10 @@ export type BreakdownTab = {
 };
 
 /**
- * The frame every predictive breakdown sits in (ADR 0099): the person, and the
- * breakdown as underline tabs — Summary first, so the
- * decision is the first thing read and the evidence is one tab away. The tabs reset
- * to Summary whenever another person opens.
+ * The frame every predictive breakdown sits in (ADRs 0099, 0108): the person, and
+ * three tabs — Summary (the answer, why, what to do), Their record, and How we
+ * got this — so the first tab is enough by itself and the rest is there for whoever
+ * wants it. The tabs reset to Summary whenever another person opens.
  */
 export function BreakdownDialog({
     person,
@@ -162,8 +162,9 @@ function Frame({
             <div
                 id={`${id}-panel`}
                 role="tabpanel"
+                tabIndex={0}
                 aria-labelledby={`${id}-tab-${current?.key}`}
-                className="flex min-h-[24rem] flex-col gap-6 overflow-y-auto px-5 py-5 sm:px-6"
+                className="flex min-h-[24rem] flex-col gap-7 overflow-y-auto overscroll-contain px-5 py-5 outline-none sm:px-6"
             >
                 {current?.content}
             </div>
@@ -190,7 +191,9 @@ export function BreakdownSection({
         <section className={cn('flex flex-col gap-2.5', className)}>
             <div className="flex flex-col gap-0.5">
                 <div className="flex items-baseline justify-between gap-3">
-                    <h3 className="text-sm font-semibold">{title}</h3>
+                    <h3 className="text-base font-semibold tracking-tight">
+                        {title}
+                    </h3>
                     {aside && (
                         <span className="shrink-0 text-xs text-muted-foreground">
                             {aside}

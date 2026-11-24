@@ -25,17 +25,23 @@ export type UnassessedEmployee = {
 };
 
 /** Why a record was not scored, and what would include it next time. */
-const REASONS: Record<UnassessedReason, { label: string; action: string }> = {
+const REASONS: Record<
+    UnassessedReason,
+    { label: string; inList: string; action: string }
+> = {
     no_appraisal: {
         label: 'No appraisal on record',
+        inList: 'no appraisal on record',
         action: 'Complete an appraisal for them',
     },
     appraisal_in_progress: {
         label: 'Appraisal still in draft',
+        inList: 'an appraisal still in draft',
         action: 'Submit their appraisal',
     },
     none_before_period: {
         label: 'Only appraised in the period being forecast',
+        inList: 'an appraisal only in the period being forecast',
         action: 'Included once a later period is forecast',
     },
 };
@@ -71,24 +77,26 @@ export function UnassessedList({
         <Collapsible
             open={open}
             onOpenChange={setOpen}
-            className="rounded-xl border border-sidebar-border/70 bg-card/60 dark:border-sidebar-border"
+            className="rounded-xl border border-sidebar-border/70 dark:border-sidebar-border"
         >
             <CollapsibleTrigger className="flex w-full items-center gap-3 px-4 py-3 text-left">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-slate-500/10 text-slate-600 dark:text-slate-300">
+                <span className="mt-0.5 shrink-0 self-start text-muted-foreground">
                     <UserX className="size-4" />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col">
                     <span className="text-sm font-medium">
-                        {unassessed.length} not {noun}
+                        {unassessed.length}{' '}
+                        {unassessed.length === 1 ? 'person' : 'people'} not{' '}
+                        {noun}
                     </span>
-                    <span className="truncate text-xs text-muted-foreground">
+                    <span className="text-sm text-muted-foreground">
                         {Object.entries(counts)
                             .map(
                                 ([reason, n]) =>
-                                    `${n} · ${REASONS[reason as UnassessedReason].label.toLowerCase()}`,
+                                    `${n} with ${REASONS[reason as UnassessedReason].inList}`,
                             )
-                            .join('  ·  ')}
-                        {' — nothing is guessed for them'}
+                            .join(', ')}
+                        . Open this to see what to do.
                     </span>
                 </span>
                 <ChevronDown

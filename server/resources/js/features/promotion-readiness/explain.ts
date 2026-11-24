@@ -1,7 +1,10 @@
-import type { LedgerStep } from '@/features/prediction-insights/components/contribution-ledger';
-import { formatPoints } from '@/features/prediction-insights/lib';
-import type { ChartGroup } from '@/features/prediction-insights/lib';
-import { formatChange, TIER_LABELS } from './constants';
+import { capitalise, wholeScore } from '@/features/prediction-insights/lib';
+import type {
+    Level,
+    PlainReason,
+    PointsRow,
+} from '@/features/prediction-insights/types';
+import { formatChange, READINESS_GROUPS, TIER_LABELS } from './constants';
 import type {
     ReadinessFactor,
     ReadinessRun,
@@ -9,43 +12,54 @@ import type {
     ReadinessTier,
 } from './types';
 
-/** The tiers as chart groups, Low → High. */
-export const READINESS_GROUPS: readonly ChartGroup<ReadinessTier>[] = [
-    {
-        key: 'low',
-        label: TIER_LABELS.low,
-        fill: 'bg-slate-400',
-        svgFill: 'fill-slate-400',
-    },
-    {
-        key: 'medium',
-        label: TIER_LABELS.medium,
-        fill: 'bg-amber-500',
-        svgFill: 'fill-amber-500',
-    },
-    {
-        key: 'high',
-        label: TIER_LABELS.high,
-        fill: 'bg-emerald-500',
-        svgFill: 'fill-emerald-500',
-    },
-];
+/** The points from which an effect is called big, and medium. */
+const BIG = 15;
+const MEDIUM = 5;
 
-/** Where the tiers begin on the score scale, when the run says. */
-export function readinessThresholds(
-    run: ReadinessRun,
-): { value: number; label: string }[] {
-    if (!run.reference) {
-        return [];
-    }
+/** Where the tiers begin when a run does not say (from before explanations). */
+const THIRDS = { medium: 100 / 3, high: 200 / 3 };
 
-    return [
-        { value: run.reference.tier_scores.medium, label: TIER_LABELS.medium },
-        { value: run.reference.tier_scores.high, label: TIER_LABELS.high },
-    ];
+/** The tiers on the score scale, Low → High. */
+export function readinessLevels(run: ReadinessRun): Level<ReadinessTier>[] {
+    const cuts = run.reference?.tier_scores ?? THIRDS;
+    const bounds: Record<ReadinessTier, [number, number]> = {
+        low: [0, cuts.medium],
+        medium: [cuts.medium, cuts.high],
+        high: [cuts.high, 100],
+    };
+
+    return [...READINESS_GROUPS].reverse().map(({ key, fill }) => ({
+        key,
+        label: TIER_LABELS[key],
+        fill,
+        from: bounds[key][0],
+        to: bounds[key][1],
+    }));
 }
 
-/** The tier a score on the run's scale falls in (for the outlook). */
+/**
+ * Where to stand someone on the scale: their score, or the middle of their tier on a
+ * run that does not say where the tiers begin.
+ */
+export function placeOnScale(score: ReadinessScore, run: ReadinessRun): number {
+    if (run.reference) {
+        return score.score;
+    }
+
+    const level = readinessLevels(run).find((l) => l.key === score.tier)!;
+
+    return (level.from + level.to) / 2;
+}
+
+/** The score as the page writes it: whole, unless that would change its tier. */
+export function shownScore(score: ReadinessScore, run: ReadinessRun): string {
+    return wholeScore(
+        score.score,
+        run.reference ? Object.values(run.reference.tier_scores) : [],
+    );
+}
+
+/** The tier a score on the run's scale falls in (for the next appraisal). */
 export function tierOfScore(
     run: ReadinessRun,
     score: number,
@@ -61,104 +75,95 @@ export function tierOfScore(
     return score >= run.reference.tier_scores.medium ? 'medium' : 'low';
 }
 
-/** A factor's value as the page writes it: "76.0%" or "+15.0 pts". */
-export function formatFactorValue(
-    feature: ReadinessFactor['feature'],
-    value: number,
-): string {
-    return feature === 'rating_change'
-        ? formatChange(value)
-        : `${value.toFixed(1)}%`;
+/** "Their appraisal went up by 11.6 points since the one before." */
+function changeText(change: number): string {
+    const points = `${Math.abs(change).toFixed(1)} points`;
+
+    if (Math.abs(change) < 0.05) {
+        return 'Their appraisal stayed the same as the one before';
+    }
+
+    return change > 0
+        ? `Their appraisal went up by ${points} since the one before`
+        : `Their appraisal went down by ${points} since the one before`;
 }
 
-/** The reasons as ledger rows, strongest first (a push up is good news here). */
-export function ledgerSteps(score: ReadinessScore): LedgerStep[] {
+/** What on the record a reason is, as a sentence about the person. */
+export function reasonText(factor: ReadinessFactor): string {
+    if (factor.value === undefined) {
+        return factor.label;
+    }
+
+    return factor.feature === 'rating_change'
+        ? changeText(factor.value)
+        : `Their latest appraisal was ${factor.value.toFixed(0)}%`;
+}
+
+function usualText(factor: ReadinessFactor): string | undefined {
+    if (factor.typical === undefined) {
+        return undefined;
+    }
+
+    if (factor.feature === 'rating_latest') {
+        return `The usual is ${factor.typical.toFixed(0)}%.`;
+    }
+
+    const move = factor.typical.toFixed(1).replace(/\.0$/, '');
+
+    return `Most go ${factor.typical >= 0 ? 'up' : 'down'} by about ${move.replace('-', '')} points. Improving from one appraisal to the next matters most.`;
+}
+
+/** The reasons as sentences, strongest first (a push up is good news here). */
+export function plainReasons(score: ReadinessScore): PlainReason[] {
+    return score.factors.map((factor) => {
+        const points = Math.abs(factor.impact);
+
+        return {
+            key: factor.feature,
+            text: `${reasonText(factor)}.`,
+            effect: factor.impact >= 0 ? 'raises' : 'lowers',
+            favourable: factor.impact >= 0,
+            strength: points >= BIG ? 3 : points >= MEDIUM ? 2 : 1,
+            evidence: usualText(factor),
+        };
+    });
+}
+
+/** The reasons as rows of the "How we got this" table. */
+export function pointsRows(score: ReadinessScore): PointsRow[] {
+    const shown = (factor: ReadinessFactor, value: number | undefined) =>
+        value === undefined
+            ? null
+            : factor.feature === 'rating_change'
+              ? formatChange(value)
+              : `${value.toFixed(1)}%`;
+
     return score.factors.map((factor) => ({
         key: factor.feature,
         label: factor.label,
-        detail:
-            factor.value !== undefined && factor.typical !== undefined
-                ? `${formatFactorValue(factor.feature, factor.value)} · typical ${formatFactorValue(factor.feature, factor.typical)}`
-                : undefined,
+        value: shown(factor, factor.value) ?? '—',
+        usual: shown(factor, factor.typical),
         points: factor.impact,
         favourable: factor.impact >= 0,
     }));
 }
 
-/** The typical record a score is measured from, in words. */
-export function typicalRecord(
-    score: ReadinessScore,
-    run: ReadinessRun,
-): string {
-    const typical = run.reference?.typical;
+/** The one sentence a person's row in the list carries: their appraisals, in words. */
+export function mainReason(score: ReadinessScore): string {
+    const { rating_latest: latest, rating_change: change } = score.features;
 
-    if (!typical) {
-        return 'Every input at its usual value';
+    if (latest === undefined) {
+        return 'No appraisal on record.';
     }
 
-    return score.basis === 'two_appraisals'
-        ? `${typical.rating_latest.toFixed(0)}% latest, ${formatChange(typical.rating_change)} on the one before`
-        : `${typical.rating_latest.toFixed(0)}% latest appraisal`;
-}
-
-function phrase(factor: ReadinessFactor): string {
-    if (factor.value === undefined) {
-        return factor.label.toLowerCase();
+    if (change === undefined) {
+        return `Latest appraisal ${latest.toFixed(0)}%. It is their only one so far.`;
     }
 
-    if (factor.feature === 'rating_change') {
-        const points = Math.abs(factor.value).toFixed(1);
+    const moved =
+        Math.abs(change) < 0.5
+            ? 'about the same as the one before'
+            : `${change > 0 ? 'up' : 'down'} ${Math.abs(change).toFixed(0)} from the one before`;
 
-        // "an 8.5-point", "an 11-point", "a 9-point".
-        const article = /^(8|1[18](\.|$))/.test(points) ? 'an' : 'a';
-
-        return factor.value >= 0
-            ? `${article} ${points}-point improvement on the previous appraisal`
-            : `${article} ${points}-point drop from the previous appraisal`;
-    }
-
-    return `a latest appraisal of ${factor.value.toFixed(1)}%`;
-}
-
-/** The score in a sentence or two: against a typical record, and what moved it. */
-export function readinessSummary(score: ReadinessScore): string | null {
-    if (!score.explanation) {
-        return null;
-    }
-
-    const baseline = Math.round(score.explanation.baseline);
-    const [first, second] = score.factors;
-    const named = (f: ReadinessFactor) =>
-        `${phrase(f)} (${formatPoints(f.impact)})`;
-    const history =
-        score.basis === 'two_appraisals'
-            ? 'a typical record with two appraisals'
-            : 'a typical record with one appraisal';
-
-    let sentence = `${Math.round(score.score)} against ${baseline} for ${history}`;
-
-    if (!first) {
-        return `${sentence} — this record is close to typical on every input.`;
-    }
-
-    sentence += ` — ${first.impact >= 0 ? 'raised' : 'lowered'} most by ${named(first)}`;
-
-    if (second) {
-        sentence += `, ${second.impact >= 0 ? 'with' : 'against'} ${named(second)}`;
-    }
-
-    return `${sentence}.`;
-}
-
-/** For the list: the strongest reason, with its points when the run has them. */
-export function strongestReason(score: ReadinessScore): string | null {
-    const top = score.factors[0];
-
-    if (!top) {
-        return null;
-    }
-
-    return score.explanation
-        ? `${top.label} ${formatPoints(top.impact)}`
-        : `${top.label} ${top.direction === 'up' ? '↑' : '↓'}`;
+    return capitalise(`latest appraisal ${latest.toFixed(0)}%, ${moved}.`);
 }

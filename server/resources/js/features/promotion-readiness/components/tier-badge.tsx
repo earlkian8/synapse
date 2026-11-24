@@ -16,7 +16,7 @@ export function TierBadge({
     return (
         <span className={cn(BASE, TIER_STYLES[tier], className)}>
             <span className="size-1.5 rounded-full bg-current opacity-80" />
-            {TIER_LABELS[tier]}
+            {TIER_LABELS[tier]} readiness
         </span>
     );
 }

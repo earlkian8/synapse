@@ -11,51 +11,73 @@ If the prediction service is unavailable, you'll see a message to try again shor
 
 ## Reading the page
 
-The tiles count who was assessed, how many are **High risk** and **At watch**, and the average risk. Below them, the **ranked roster** lists every active employee by risk score, with their tier and the strongest thing pushing their risk up. Search, or filter by tier.
+Everyone is in one of three groups. Each tile says how many people are in it and what to do:
 
-| Tier          | Score          |
-| ------------- | -------------- |
-| **Stable**    | Under 33       |
-| **At watch**  | 33 to under 66 |
-| **High risk** | 66 and over    |
+| Group         | What to do             | What it means                                                    |
+| ------------- | ---------------------- | ---------------------------------------------------------------- |
+| **High risk** | Talk to them this week | Their records look a lot like the records of people who resigned |
+| **At watch**  | Check in when you can  | Some signs, but not strong ones                                  |
+| **Stable**    | Nothing to do now      | Their records look like the records of people who stayed         |
 
-For the whole workforce — how risk is spread, what raises it for the most people, and risk by department — choose **Workforce summary**. It opens the **Attrition Risk** report, which you can filter, print and export.
+Choose a tile to see only that group, and choose it again to see everyone. Under the tiles, people are listed group by group with one sentence each. Start at the top of a group: it lists the most pressing first. **Find someone…** searches by name.
 
-## One person's breakdown
+A sentence that begins **Worth asking about** is something on their record that the score does not count, but that is worth a question.
 
-Click someone to open their breakdown. It has four tabs:
+For the whole workforce, choose **Full report**. It opens the **Attrition Risk** report, which you can filter, print and export.
 
-- **Summary** — their score and how it moved since the last assessment; a plain read of how urgent it is, taking their performance forecast and promotion readiness into account; **suggested next steps**, each with the reason behind it and, for a stay conversation, questions worth asking; their other predictions; and how they compare with everyone, their department and their position.
-- **Reasons** — how their score adds up from a typical employee's, reason by reason; their **emotional factors** (below); what the survey data shows for each reason; and every input with its recorded value, or _Not on record_ where it had to be estimated.
-- **What would lower it** — the score the model would give with a promotion now, regular employment or a raise into the next pay band. Some changes don't lower it, and the page says so. These show what the model weighs, not what will happen.
-- **Record** — their risk in every assessment, attendance by month, appraisals, leave, training and awards. You only see the parts your role lets you open elsewhere.
+## One person
+
+Click someone to open their result. It has three tabs, and the first is enough by itself.
+
+### Summary
+
+- **The answer** — what to do, in a sentence, and where they stand on the scale from Stable to High risk.
+- **Why** — what makes leaving more likely and what makes staying more likely, biggest first. Each says whether its effect is big, medium or small. Some add how often people like this left, as people out of ten.
+- **Also worth asking about** — clear signs on their record that are not part of the score.
+- **What to do** — a one-on-one talk with questions you could ask, then a step for each reason worth acting on.
+- **What could help** — whether a promotion, regular employment or a raise would lower the risk. It is a guide, not a promise, and some changes make little difference.
+- **Their other results** — their promotion readiness and performance forecast.
+
+> [!IMPORTANT]
+> **"This looks odd."** The system reads facts together, so one can count in a way that looks wrong by itself: someone never late can have that counted as a risk. When that happens, the page says so. Don't act on that reason alone.
+
+### Their record
+
+Signs of how they may be feeling, their results at every earlier check, attendance by month, appraisals, leave, training and awards. You only see the parts your role lets you open elsewhere.
+
+### How we got this
+
+For anyone who wants to check it: the score as a sum. It starts from a typical employee's score, adds or takes away points for each thing on the record, and ends at theirs. Below are every piece of information it looked at, which signs count in the score, and where it learned from.
 
 > [!NOTE]
-> **In plain words.** Under the read on the **Summary** tab, **Explain this score** asks AI to read the breakdown and the parts of their record you can see, and explain why the system scored them this way: the main reasons with the points each adds or takes away, how the rest of their record reads beside it, what to confirm before acting, and what to do. It never sees their name, their pay or what kind of leave they took. It is saved, so the next look is instant, and **Write again** refreshes it. AI can make mistakes, so check important details before acting.
+> **Explain this score.** At the end of the **Summary** tab, you can ask AI to explain the result another way: why, how the rest of the record you can see fits with it, what to confirm before acting, and what to do. It never sees their name, their pay or what kind of leave they took. It is saved, so the next look is instant, and **Write again** refreshes it. AI can make mistakes, so check important details before acting.
 
 ## What it looks at
 
-Eight things, taken from your records: employment type, length of service, salary, whether and how long ago they were last promoted, and — over the last 90 days — absences, late arrivals and overtime hours. Nothing about who the person is (age, gender and the like) is ever used.
+Eight things, taken from your records: employment type, time with the company, salary, whether and how long ago they were last promoted, and, over the last three months, absences, late arrivals and overtime hours. Nothing about who the person is (age, gender and the like) is ever used.
 
-Absences and late arrivals are read together, as **withdrawal**, so they make one reason rather than two. Overtime is recorded but the score doesn't use it: in the survey the model learned from, people left at about the same rate whatever their overtime.
+Absences and late arrivals are read together, so they make one reason rather than two. Overtime is on record but the score doesn't use it: in the survey the system learned from, people left about as often whatever their overtime.
 
-Someone with no attendance recorded in the window is assessed without those inputs, and their confidence is lower — SYNAPSE doesn't pretend an empty record is a perfect one.
+Anything not on record never counts as a reason. **How we got this** shows how much was on record.
 
-## Emotional factors
+## Signs of how they may be feeling
 
-SYNAPSE never asks anyone how they feel, and the model never sees it. What it can see is behaviour that research reads as a sign of how someone feels about their work. The **Reasons** tab shows four of these **behavioural indicators** for each person, each with its level and how often people at that level left in the survey data:
+This page never reads what one person answered in a check-in, only their team's result. Beyond that, it can only see work records that may hint at a feeling. Each sign is **no**, **slight**, **clear** or **strong**:
 
-| Indicator | Read from | A sign of | In the score? |
-| --- | --- | --- | --- |
-| **Withdrawal** | Absences and late arrivals, last 90 days | Disengagement — people pulling away from a job often show it in lateness and absence before they resign | Yes |
-| **Career stagnation** | Whether and how long ago they were promoted | Career frustration | Yes, through the promotion record |
-| **Workload strain** | Overtime, last 90 days | Exhaustion (burnout) | No — it didn't help predict who left |
-| **Effort–reward imbalance** | Overtime against pay and time since a promotion | Feeling under-rewarded | No — it didn't help predict who left |
+| Sign                                  | Read from                                       | Its research name       | In the score?                       |
+| ------------------------------------- | ----------------------------------------------- | ----------------------- | ----------------------------------- |
+| **Pulling away from work**            | Absences and late arrivals, last 3 months       | Withdrawal              | Yes                                 |
+| **Feeling stuck in their role**       | Whether and how long ago they were promoted     | Career stagnation       | Yes, through the promotion record   |
+| **Too much work**                     | Overtime, last 3 months                         | Workload strain         | No, it didn't help predict who left |
+| **Working hard for little in return** | Overtime against pay and time since a promotion | Effort–reward imbalance | No, it didn't help predict who left |
+| **Low mood in their team**            | The team's latest check-in result               | Team mood               | Only in a model of your own         |
+| **Not being recognised**              | Time since an award or kudos                    | Recognition gap         | Only in a model of your own         |
+| **Not getting enough rest**           | Leave taken in the last 12 months               | Rest                    | Only in a model of your own         |
 
-An indicator **indicates** a feeling; it doesn't measure it. A high withdrawal level is a reason to ask how someone is doing, not a conclusion about them — there are many ordinary reasons to be late or absent. Indicators the score doesn't use are still shown, because heavy overtime is worth noticing whatever it does to a risk score.
+A sign hints at a feeling. It doesn't prove one: there are many ordinary reasons to be late, absent or short of leave. Ask.
 
 ## How much to trust it
 
-The score is **relative**: a 70 means this person's profile looks much more like people who left than people who stayed. It doesn't mean a 70% chance.
+A score of 70 is **not** a 70% chance of leaving. It means the person's record closely matches people who left. Under 33 is Stable, 33 to under 66 is At watch, and 66 or more is High risk.
 
-Until your company has enough history of its own, the model has learned from survey data about workers at other employers. It does better than chance, but modestly — treat it as a prompt to look, never as a prediction about a particular person. How your company graduates to a model trained on its own departures is explained in [Training a model on your own records](/help/analytics/model-graduation).
+Until your company has enough records of its own, the system has learned from a survey of workers at other employers. It does better than chance, but modestly. Use it to decide who to talk to first, never as a prediction about a particular person. How your company moves to a model trained on its own records is explained in [Training a model on your own records](/help/analytics/model-graduation).

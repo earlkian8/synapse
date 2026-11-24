@@ -16,52 +16,47 @@ design and [attrition-risk tables](../database/attrition-risk-tables.md) for the
 
 ## Surfaces
 
-- **`/analytics/attrition`** — headline cards (assessed, high risk, at watch, average
-  risk), then the **ranked roster**: every active employee by risk score, with their
-  tier and the strongest reason pushing their risk up, in points. Search, filter by tier,
-  and pick a past run from the history selector. HR can **run a new assessment** or
-  **delete** a historical one. The workforce view (how risk is spread, what raises it
-  for the most people, risk by department) is the **Attrition Risk report** in
-  [Reports](./reports.md), linked from the page as "Workforce summary" ([ADR 0099](../decisions/0099-each-breakdown-is-a-decision-brief.md)).
+- **`/analytics/attrition`** — three group tiles (*High risk: talk to them this week*,
+  *At watch: check in when you can*, *Stable: nothing to do now*), each with its count and
+  filtering to its people; a search; then the people under their group, highest first,
+  eight at a time, each with **one sentence** ([ADR 0108](../decisions/0108-the-predictive-screens-in-plain-words.md)).
+  The sentence is the strongest reason that makes sense by itself, else the clearest sign
+  on record ("Worth asking about: no leave taken in the last 12 months"). Pay is never
+  given an amount here. HR can **run a new assessment**, choose an earlier one (a notice
+  says the results are older) or **delete** one from the ⋯ menu. The workforce view is the
+  **Attrition Risk report** in [Reports](./reports.md), linked as "Full report".
   `?person=<employee id>` opens that person's breakdown, which is how the other
   predictive screens link to it.
-- **The breakdown** is a decision brief in four tabs ([ADR 0099](../decisions/0099-each-breakdown-is-a-decision-brief.md)):
-  - *Summary*: the score and its move since the person's previous run; a **verdict**
-    (Act now / Check in soon / No action needed, or Exit in progress when an offboarding
-    case is open) that reads the risk beside their forecast and readiness ("Likely to
-    leave, and a strong performer: a loss the team would feel"), with notes on the
-    strongest reason, inputs not on record and an old run; **suggested next steps**, each
-    naming the reason on record behind it, with a stay conversation and questions built
-    from the person's own reasons; **their other predictions** (readiness and forecast,
-    each opening the person there); and how they **compare with** everyone in the run,
-    their department and their position.
-  - Under the verdict, **In plain words**: on request (*Explain this score*) an LLM reads
-    the breakdown and the record the viewer may see and explains why the system scored
-    them this way — a headline, the main reasons (each with the points it adds or takes, from the stored result; pay is listed with its points but never explained or sent), how the record reads beside
-    it, what to confirm before acting, and what to do ([ADR 0106](../decisions/0106-ai-explains-each-prediction-in-plain-words.md)).
-    It never sees the person's name, pay or leave types; it is saved on the result and shown
-    again only to viewers who may see everything it read. The dialog's header names the
-    person but no longer links to their profile.
-  - *Reasons*: a sentence, then a ledger that walks from a typical employee's score
-    through each reason's points to this score ([ADR 0098](../decisions/0098-the-predictive-screens-say-why.md)); withdrawal is one reason,
-    tagged *Emotional indicator*, with the two counts it was read from; *emotional
-    factors*: the four behavioural indicators of emotional states the record reads on
-    (withdrawal, career stagnation, workload strain, effort–reward imbalance), each with a
-    level meter, what it was read from, whether the score reads it and its points, and
-    the survey's leave rate at that level ([ADR 0101](../decisions/0101-the-attrition-model-reads-withdrawal.md)); *what the data shows*: the
-    leave rate at every answer in the survey the model learned from, with this
-    employee's answer picked out and a note where the survey alone points the other way;
-    and *what it was read from*: every input, "Not on record" where it was estimated,
-    overtime marked as not used by the model, and absences and lateness as read together
-    as withdrawal. Runs from before ADR 0098 show the older
-    factor list.
-  - *What would lower it*: the model's score with a promotion now, regular employment
-    (probationary and contract staff), a raise into the next pay band, and all of them
-    together, sorted by how much each lowers risk; a change that would raise it is shown
-    as such. Then what the model cannot see, to ask about.
-  - *Record*: their risk in every run, attendance by month, appraisals by section,
-    employment and promotions, leave, training and awards, each only for a viewer who
-    may open that module.
+- **The breakdown** is three tabs ([ADR 0108](../decisions/0108-the-predictive-screens-in-plain-words.md)):
+  - *Summary*: the **answer** — a verdict (Act now / Check in soon / No action needed, or
+    Exit in progress) as a sentence that reads the risk beside their forecast and
+    readiness, what the group means, the person standing on the Stable–At watch–High risk
+    scale, the score, and notes (the group changed, few inputs on record, an old run).
+    **Why**: each reason as a sentence, biggest first, with its size (big, medium, small)
+    and, when the data backs it, how often people like this left ("about 3 in 10 …,
+    against about 2 in 10"). A reason that looks wrong by itself says so and says not to
+    act on it alone. Clear signs outside the score follow, labelled as such. **What to
+    do**: a one-on-one talk with questions built from the person's own reasons, then a
+    step per reason worth acting on and per clear sign. **What could help**: a promotion,
+    regular employment, a raise, or all of them, as *would lower the risk*, *little
+    difference* or *would not help*. **Their other results**, each opening the person
+    there. Last, **Explain this score**: on request an LLM explains it
+    ([ADR 0106](../decisions/0106-ai-explains-each-prediction-in-plain-words.md)). It never
+    sees the person's name, pay or leave types; it is saved on the result and shown again
+    only to viewers who may see everything it read.
+  - *Their record*: every **sign of how they may be feeling** (the behavioural indicators
+    of [ADR 0101](../decisions/0101-the-attrition-model-reads-withdrawal.md) and
+    [0102](../decisions/0102-confidential-mood-check-ins-and-what-only-your-records-hold.md),
+    named as feelings, with what each was read from and no, slight, clear or strong sign);
+    their earlier results as a dot per check in a row per group; attendance by month,
+    appraisals, employment and promotions, leave, training and awards, each only for a
+    viewer who may open that module.
+  - *How we got this*: the score as a sum — a typical employee's score, each reason's
+    exact points ([ADR 0098](../decisions/0098-the-predictive-screens-say-why.md)) with the
+    usual value and the leave rate behind it, and the total; every input with its recorded
+    value or "Not on record", and the share on record; which signs count in the score, by
+    their research names, and why the others do not; and what the system learned from.
+    Runs from before ADR 0098 say their reasons were not kept.
 
 ## How an assessment works
 
@@ -141,7 +136,7 @@ survey data lives in the git-ignored `model/data/` (see `model/data/README.md`).
 
 ## Where these scores come from (model graduation)
 
-The page embeds the **model graduation** panel beneath its header (see
+The page carries the **model graduation** strip at its foot (see
 [Model graduation](./model-graduation.md) and
 [ADR 0046](../decisions/0046-model-graduation-trains-on-the-organisations-own-records.md)):
 these scores come from a survey of workers at other employers until the organisation's

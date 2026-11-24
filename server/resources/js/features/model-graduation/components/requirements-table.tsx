@@ -15,23 +15,20 @@ import {
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import {
-    completion,
     formatProgress,
     formatShortfall,
     GROUP_COPY,
     GROUP_ORDER,
-    STATUS_BARS,
     STATUS_LABELS,
     STATUS_STYLES,
-    STATUS_TRACKS,
 } from '../constants';
 import type { Requirement, RequirementStatus } from '../types';
 
 /**
- * Every requirement as one table: a header row per group (groups are
- * categories, not steps — nothing here happens in sequence), then a row per
- * requirement with how far along it is and what is still missing. A row opens
- * the requirement in full: what to do, and why the threshold is that number.
+ * Everything a model of one's own needs, as a checklist: a header row per group
+ * (groups are categories, not steps — nothing here happens in sequence), then a row
+ * per requirement with what there is so far and what is still missing. A row opens
+ * the requirement in full: what to do, and why it needs that many.
  */
 export function RequirementsTable({
     requirements,
@@ -47,8 +44,8 @@ export function RequirementsTable({
             <DataTable>
                 <TableHeader>
                     <TableRow>
-                        <TableHead>Requirement</TableHead>
-                        <TableHead className="w-52">Progress</TableHead>
+                        <TableHead>What is needed</TableHead>
+                        <TableHead className="w-44">So far</TableHead>
                         <TableHead className="w-48">Still needed</TableHead>
                         <TableHead className="w-8" />
                     </TableRow>
@@ -113,8 +110,6 @@ function RequirementRow({
     isBinding: boolean;
     onOpen: () => void;
 }) {
-    const met = requirement.status === 'met';
-    const percent = completion(requirement.current, requirement.required);
     const shortfall = formatShortfall(requirement);
     const opens = rowOpens(onOpen);
 
@@ -132,7 +127,7 @@ function RequirementRow({
                             {requirement.label}
                             {isBinding && (
                                 <span className="ml-2 rounded-full bg-[#0ABFBF]/15 px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-teal-700 dark:text-[#0ABFBF]">
-                                    Furthest to go
+                                    Needed most
                                 </span>
                             )}
                         </p>
@@ -146,29 +141,6 @@ function RequirementRow({
                 <p className="text-sm font-medium tabular-nums">
                     {formatProgress(requirement)}
                 </p>
-                {requirement.format !== 'check' && (
-                    <div
-                        className={cn(
-                            'mt-1.5 h-1.5 overflow-hidden rounded-full',
-                            STATUS_TRACKS[requirement.status],
-                        )}
-                        role="meter"
-                        aria-label={requirement.label}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={percent}
-                    >
-                        <div
-                            className={cn(
-                                'h-full rounded-full',
-                                STATUS_BARS[requirement.status],
-                            )}
-                            style={{
-                                width: `${met ? 100 : Math.max(percent, 2)}%`,
-                            }}
-                        />
-                    </div>
-                )}
             </TableCell>
             <TableCell className="whitespace-normal">
                 {shortfall ? (

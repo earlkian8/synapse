@@ -1,10 +1,10 @@
 import {
+    capitalise,
     chanceOfReaching,
     chanceWords,
     daysSince,
-    formatPoints,
-    shortDate,
-    sinceLastRun,
+    levelChange,
+    outOfTen,
 } from '@/features/prediction-insights/lib';
 import { SURFACES } from '@/features/prediction-insights/surfaces';
 import type {
@@ -14,24 +14,38 @@ import type {
     Verdict,
 } from '@/features/prediction-insights/types';
 import { personHref } from '@/features/prediction-insights/use-prediction-context';
-import { formatLift, REFERENCE_PROMOTION_RATE, TIER_LABELS } from './constants';
-import type { ReadinessRun, ReadinessScore } from './types';
+import { REFERENCE_PROMOTION_RATE, TIER_LABELS } from './constants';
+import { tierOfScore } from './explain';
+import type { ReadinessRun, ReadinessScore, ReadinessTier } from './types';
 
 /**
- * The decision brief on one person's promotion readiness (ADR 0099): what the
- * score means for a promotion decision once their flight risk, their forecast and
- * their appraisals are read beside it, and what to do next. Plain rules over what
- * is on record — no model call.
+ * The decision brief on one person's promotion readiness (ADRs 0099, 0108): what it
+ * means for a promotion decision once their risk of leaving, their forecast and their
+ * appraisals are read beside it, and what to do next. Plain rules over what is on
+ * record — no model call.
  */
 
 const STALE_DAYS = 60;
-const NOTABLE_MOVE = 5;
 
-/** The odds' average for this run: the organisation's own when its model scored. */
+/** The usual promotion rate for this run: the organisation's own when its model scored. */
 export function averageRate(run: ReadinessRun): number {
     return run.scored_by === 'own' && run.base_rate !== null
         ? run.base_rate
         : REFERENCE_PROMOTION_RATE;
+}
+
+/** How often people with a record like theirs were promoted, against the usual rate. */
+export function promotedLikeThem(
+    score: ReadinessScore,
+    run: ReadinessRun,
+): string {
+    const own = run.scored_by === 'own' && run.base_rate !== null;
+    const usual = outOfTen(averageRate(run));
+    const theirs = outOfTen(score.probability);
+
+    return `${theirs} people with appraisals like theirs were promoted ${
+        own ? 'here before their next appraisal' : 'within a year'
+    }${theirs === usual ? ', which is about what is usual.' : `. The usual is ${usual}.`}`;
 }
 
 /**
@@ -59,7 +73,15 @@ export function forecastChance(
     );
 }
 
-/** The next tier up and the next appraisal it starts at, if any. */
+/**
+ * A threshold as a goal people can be given: the whole percentage that reaches it.
+ * Rounded up, so a goal that is met always moves the person.
+ */
+function wholeGoal(from: number | null): number | null {
+    return from === null ? null : Math.ceil(from);
+}
+
+/** The next tier up and the next appraisal (a whole percentage) it takes, if any. */
 export function nextTarget(
     score: ReadinessScore,
 ): { tier: 'medium' | 'high'; from: number } | null {
@@ -69,15 +91,78 @@ export function nextTarget(
         return null;
     }
 
-    if (score.tier === 'medium') {
-        return outlook.high_from === null
-            ? null
-            : { tier: 'high', from: outlook.high_from };
+    const medium = wholeGoal(outlook.medium_from);
+    const high = wholeGoal(outlook.high_from);
+
+    // A result that reaches Medium may reach High at once: then High is the goal.
+    if (high !== null && (score.tier === 'medium' || medium === high)) {
+        return { tier: 'high', from: high };
     }
 
-    return outlook.medium_from === null
+    return score.tier === 'medium' || medium === null
         ? null
-        : { tier: 'medium', from: outlook.medium_from };
+        : { tier: 'medium', from: medium };
+}
+
+/** What each next result would make them, best first, in whole percentages. */
+export function nextResults(
+    score: ReadinessScore,
+    run: ReadinessRun,
+): { when: string; tier: ReadinessTier }[] {
+    const outlook = score.explanation?.outlook;
+
+    if (!outlook) {
+        return [];
+    }
+
+    const high = wholeGoal(outlook.high_from);
+    const medium = wholeGoal(outlook.medium_from);
+    const rows: { when: string; tier: ReadinessTier }[] = [];
+
+    if (high !== null) {
+        rows.push({ when: `${high}% or higher`, tier: 'high' });
+    }
+
+    if (medium !== null && (high === null || medium < high)) {
+        rows.push({
+            when:
+                high === null
+                    ? `${medium}% or higher`
+                    : high - 1 === medium
+                      ? `${medium}%`
+                      : `${medium}% to ${high - 1}%`,
+            tier: 'medium',
+        });
+    }
+
+    const lowest = medium ?? high;
+
+    if (lowest !== null && lowest > 0) {
+        rows.push({ when: `Below ${lowest}%`, tier: 'low' });
+    }
+
+    const tier =
+        outlook.same_again === null
+            ? null
+            : tierOfScore(run, outlook.same_again);
+
+    if (tier !== null && score.features.rating_latest !== undefined) {
+        rows.push({
+            when: `The same again (${score.features.rating_latest.toFixed(0)}%)`,
+            tier,
+        });
+    }
+
+    return rows;
+}
+
+/** Whether the same result again would put them in a lower group than now. */
+export function slipsBack(score: ReadinessScore, run: ReadinessRun): boolean {
+    const same = score.explanation?.outlook?.same_again ?? null;
+    const tier = same === null ? null : tierOfScore(run, same);
+    const order: ReadinessTier[] = ['low', 'medium', 'high'];
+
+    return tier !== null && order.indexOf(tier) < order.indexOf(score.tier);
 }
 
 export function promotionVerdict(
@@ -85,27 +170,23 @@ export function promotionVerdict(
     run: ReadinessRun,
     context: PredictionContext | null,
 ): Verdict {
-    const risk = context?.signals.attrition;
-    const forecast = context?.signals.performance;
-    const notes: string[] = [];
-
     if (context?.offboarding) {
         return {
             tone: 'closed',
             label: 'Exit in progress',
             headline:
-                'They are leaving: an exit is already under way. Readiness stays on record, but there is no promotion decision to make now.',
-            notes,
+                'They are already leaving, so there is no promotion to decide now.',
+            notes: [],
         };
     }
 
+    const risk = context?.signals.attrition;
     const target = nextTarget(score);
-    const chance = forecastChance(forecast, target?.from ?? null);
-    const forecastClause =
-        target && forecast && chance !== null
-            ? ` Their forecast of ${Math.round(forecast.score)} (likely ${Math.round(forecast.low!)}–${Math.round(forecast.high!)}) makes that ${chanceWords(chance)}.`
-            : '';
-
+    const chance = forecastChance(
+        context?.signals.performance,
+        target?.from ?? null,
+    );
+    const notes: string[] = [];
     let read: Omit<Verdict, 'notes'>;
 
     if (score.tier === 'high') {
@@ -114,54 +195,50 @@ export function promotionVerdict(
             label: 'Ready to put forward',
             headline:
                 risk?.tier === 'high'
-                    ? `Promotion odds ${formatLift(score.probability, averageRate(run))} the average — and at high flight risk, so a slow decision has a cost. Bring this to the next review.`
+                    ? 'Their appraisals support a promotion, and they may be thinking of leaving. Decide soon.'
                     : risk?.tier === 'medium'
-                      ? `Promotion odds ${formatLift(score.probability, averageRate(run))} the average, with some flight risk too. A clear conversation about their path is worth having soon.`
-                      : `Promotion odds ${formatLift(score.probability, averageRate(run))} the average. A strong candidate for the next promotion review.`,
+                      ? 'Their appraisals support a promotion. Talk with them about their path soon, as there are some signs they could leave.'
+                      : 'Their appraisals support a promotion. Consider them at the next promotion review.',
         };
     } else if (score.tier === 'medium') {
         read = {
             tone: 'watch',
             label: 'Developing',
             headline: target
-                ? `At or above average odds. The next appraisal decides: ${target.from}% or more reaches High.${forecastClause}`
-                : 'At or above average odds. No single appraisal reaches High from here; it will take more than one strong cycle.',
+                ? `They are getting there. A next appraisal of ${target.from}% or higher would make them ready.`
+                : 'They are getting there, but it will take more than one strong appraisal.',
         };
     } else {
         read = {
             tone: 'calm',
             label: 'Not yet',
             headline: target
-                ? `Below average odds of promotion. A next appraisal of ${target.from}% or more reaches Medium.${forecastClause}`
-                : 'Below average odds of promotion, and no single appraisal reaches Medium from here.',
+                ? `Their appraisals do not point to a promotion yet. A next appraisal of ${target.from}% or higher would move them up to ${TIER_LABELS[target.tier]}.`
+                : 'Their appraisals do not point to a promotion yet, and it will take more than one strong appraisal.',
         };
+    }
+
+    const changed = context
+        ? levelChange(context.history, score.tier, TIER_LABELS)
+        : null;
+
+    if (changed) {
+        notes.push(changed);
+    }
+
+    if (chance !== null) {
+        const words = chanceWords(chance);
+
+        notes.push(
+            words.startsWith('about')
+                ? `Going by their performance forecast, the chance of reaching that is ${words}.`
+                : `Going by their performance forecast, they are ${words} to reach that.`,
+        );
     }
 
     if (score.basis === 'latest_appraisal') {
         notes.push(
-            'Based on one appraisal: the change between two, which the model weighs most, is not known yet.',
-        );
-    }
-
-    const outlook = score.explanation?.outlook;
-
-    if (outlook?.same_again != null && outlook.same_again < score.score - 5) {
-        notes.push(
-            `The same rating again would give ${Math.round(outlook.same_again)}: with no improvement to read, readiness falls.`,
-        );
-    }
-
-    if (score.tier === 'high' && forecast?.tier === 'exceeds') {
-        notes.push(
-            `Forecast to exceed expectations again (${Math.round(forecast.score)}).`,
-        );
-    }
-
-    const moved = context ? sinceLastRun(context.history) : null;
-
-    if (moved && Math.abs(moved.points) >= NOTABLE_MOVE) {
-        notes.push(
-            `${moved.points > 0 ? 'Up' : 'Down'} ${Math.round(Math.abs(moved.points))} points since the run of ${shortDate(moved.since)}.`,
+            'Be careful with this one: it rests on a single appraisal, so the system cannot see whether their work is improving.',
         );
     }
 
@@ -169,7 +246,7 @@ export function promotionVerdict(
 
     if (age > STALE_DAYS) {
         notes.push(
-            `This assessment is ${age} days old. Run a new one after the latest appraisals are completed.`,
+            `This result is ${age} days old. Run a new assessment once the latest appraisals are done.`,
         );
     }
 
@@ -193,7 +270,7 @@ export function promotionSteps(
             ? {
                   key: 'risk',
                   title,
-                  because: `Their attrition risk is ${Math.round(risk.score)} (${SURFACES.attrition.labels[risk.tier] ?? risk.tier}).`,
+                  because: `Their attrition risk is ${SURFACES.attrition.labels[risk.tier] ?? risk.tier}.`,
                   link: {
                       href: personHref('attrition', employeeId),
                       label: 'See their attrition risk',
@@ -205,10 +282,10 @@ export function promotionSteps(
         steps.push({
             key: 'review',
             title: 'Put them forward at the next promotion review',
-            because: `Readiness ${Math.round(score.score)}: promotion odds ${formatLift(score.probability, averageRate(run))} the average among records like theirs.`,
+            because: capitalise(promotedLikeThem(score, run)),
         });
 
-        const quick = riskStep('Move quickly');
+        const quick = riskStep('Do not wait too long');
 
         if (quick) {
             steps.push(quick);
@@ -218,7 +295,7 @@ export function promotionSteps(
             key: 'role',
             title: 'Agree on what the next role would be',
             because:
-                'The record supports a promotion; it cannot see whether a role is open or what the person wants next.',
+                'The system only reads appraisals. It cannot see whether a role is open, or what they want next.',
         });
 
         return steps;
@@ -229,8 +306,8 @@ export function promotionSteps(
     if (target) {
         steps.push({
             key: 'goal',
-            title: `Set a goal for the next appraisal: ${target.from}% or more`,
-            because: `That is where ${TIER_LABELS[target.tier]} starts. The next rating moves readiness more than anything else on record.`,
+            title: `Set a goal for the next appraisal: ${target.from}% or higher`,
+            because: `That is what it takes to reach ${TIER_LABELS[target.tier]}.`,
         });
     }
 
@@ -243,8 +320,8 @@ export function promotionSteps(
     if (latest && lowest && lowest.percent < latest.percent - 3) {
         steps.push({
             key: 'develop',
-            title: `Focus development on ${lowest.name.toLowerCase()}`,
-            because: `Their lowest section in ${latest.period ?? 'the latest appraisal'}: ${Math.round(lowest.percent)}%, against ${Math.round(latest.percent)}% overall.`,
+            title: `Help them improve in “${lowest.name}”`,
+            because: `It was their lowest part of the latest appraisal: ${Math.round(lowest.percent)}%, against ${Math.round(latest.percent)}% overall.`,
             link:
                 context?.training !== null
                     ? { href: '/training', label: 'Find training' }
@@ -253,28 +330,25 @@ export function promotionSteps(
     }
 
     const change = score.features.rating_change;
-    const changeFactor = score.factors.find(
-        (f) => f.feature === 'rating_change',
-    );
 
     if (change !== undefined && change < -2) {
         steps.push({
             key: 'drop',
-            title: 'Ask what changed since the previous appraisal',
-            because: `Down ${Math.abs(change).toFixed(1)} points on the one before${changeFactor && score.explanation ? `, which takes ${formatPoints(changeFactor.impact).replace('−', '')} points off readiness` : ''}.`,
+            title: 'Ask what changed since the appraisal before',
+            because: `Their result went down by ${Math.abs(change).toFixed(1)} points.`,
         });
     }
 
     if (score.basis === 'latest_appraisal') {
         steps.push({
             key: 'revisit',
-            title: 'Revisit after the next appraisal',
+            title: 'Look again after their next appraisal',
             because:
-                'With two appraisals the score reads the change between them, the strongest signal there is.',
+                'With two appraisals the system can see whether their work is improving, which matters most.',
         });
     }
 
-    const mind = riskStep('Keep their flight risk in view');
+    const mind = riskStep('Keep in mind that they could leave');
 
     if (mind) {
         steps.push(mind);

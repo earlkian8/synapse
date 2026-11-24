@@ -1,46 +1,56 @@
-import type { ChartGroup } from '@/features/prediction-insights/lib';
-import { BAND_LABELS } from './constants';
+import { wholeScore } from '@/features/prediction-insights/lib';
+import type { Level } from '@/features/prediction-insights/types';
+import { BAND_GROUPS } from './constants';
 import type { ForecastBand, ForecastRun, ForecastScore } from './types';
 
-/** The bands as chart groups, Below → Exceeds. */
-export const BAND_GROUPS: readonly ChartGroup<ForecastBand>[] = [
-    {
-        key: 'below',
-        label: BAND_LABELS.below,
-        fill: 'bg-amber-500',
-        svgFill: 'fill-amber-500',
-    },
-    {
-        key: 'on_track',
-        label: BAND_LABELS.on_track,
-        fill: 'bg-sky-500',
-        svgFill: 'fill-sky-500',
-    },
-    {
-        key: 'exceeds',
-        label: BAND_LABELS.exceeds,
-        fill: 'bg-emerald-500',
-        svgFill: 'fill-emerald-500',
-    },
-];
+/** The bands on the 0–100 scale, Below → Exceeds. */
+export function bandLevels(run: ForecastRun): Level<ForecastBand>[] {
+    const cuts = run.reference?.bands ?? { below: 60, on_track: 80 };
+    const bounds: Record<ForecastBand, [number, number]> = {
+        below: [0, cuts.below],
+        on_track: [cuts.below, cuts.on_track],
+        exceeds: [cuts.on_track, 100],
+    };
 
-/** Where the bands begin on the 0–100 scale. */
-export function bandThresholds(
-    run: ForecastRun,
-): { value: number; label: string }[] {
-    const bands = run.reference?.bands ?? { below: 60, on_track: 80 };
-
-    return [
-        { value: bands.below, label: BAND_LABELS.on_track },
-        { value: bands.on_track, label: BAND_LABELS.exceeds },
-    ];
+    return [...BAND_GROUPS].reverse().map(({ key, label, fill }) => ({
+        key,
+        label,
+        fill,
+        from: bounds[key][0],
+        to: bounds[key][1],
+    }));
 }
 
-/**
- * The forecast in words: the latest rating it reads, what next ratings after one
- * like it have been, and how far they strayed.
- */
-export function forecastSummary(
+/** The range the next result is likely to land in, when the run gave one. */
+export function rangeOf(
+    score: ForecastScore,
+): { low: number; high: number } | null {
+    return score.predicted_low !== null && score.predicted_high !== null
+        ? { low: score.predicted_low, high: score.predicted_high }
+        : null;
+}
+
+/** The expected result as the page writes it: whole, unless that changes its band. */
+export function shownRating(score: ForecastScore): string {
+    return wholeScore(score.predicted_rating, [60, 80]);
+}
+
+/** "75 and 91". */
+function rangeWords(range: { low: number; high: number }): string {
+    return `${Math.round(range.low)} and ${Math.round(range.high)}`;
+}
+
+/** Where the next appraisal is expected to land, in a sentence. */
+export function expectedResult(score: ForecastScore): string {
+    const range = rangeOf(score);
+
+    return `The most likely result is ${shownRating(score)} out of 100${
+        range ? `, and it will probably land between ${rangeWords(range)}` : ''
+    }.`;
+}
+
+/** Why, in two sentences: the one record it reads, and what usually follows it. */
+export function forecastReason(
     score: ForecastScore,
     scoredBy: 'own' | 'general',
 ): string | null {
@@ -51,18 +61,27 @@ export function forecastSummary(
     }
 
     const drift = score.predicted_rating - latest;
-    const where =
+    const people =
         scoredBy === 'own'
-            ? 'in your organisation'
-            : 'in the reference workforce';
-    const move =
-        Math.abs(drift) < 0.5
-            ? 'about the same'
-            : `${Math.abs(drift).toFixed(1)} points ${drift > 0 ? 'higher' : 'lower'}`;
-    const range =
-        score.predicted_low !== null && score.predicted_high !== null
-            ? ` Four in five landed between ${Math.round(score.predicted_low)} and ${Math.round(score.predicted_high)}.`
-            : '';
+            ? 'people in your organisation'
+            : 'people in past records';
+    const next =
+        Math.abs(drift) < 1
+            ? 'usually got about the same the next time'
+            : `usually got about ${Math.abs(drift).toFixed(0)} ${Math.abs(drift) < 1.5 ? 'point' : 'points'} ${drift > 0 ? 'more' : 'less'} the next time`;
 
-    return `The latest appraisal was ${latest.toFixed(1)}%. ${where.charAt(0).toUpperCase()}${where.slice(1)}, a rating like that was followed by ${Math.round(score.predicted_rating)} on average — ${move}.${range}`;
+    return `Their latest appraisal was ${latest.toFixed(0)}. With a result like that, ${people} ${next}.`;
+}
+
+/** The one sentence a person's row in the list carries. */
+export function mainReason(score: ForecastScore): string {
+    const previous = score.history.at(-1)?.rating;
+    const range = rangeOf(score);
+    const likely = range ? `, likely between ${rangeWords(range)}` : '';
+
+    if (previous === undefined) {
+        return `Expected ${shownRating(score)}${likely}.`;
+    }
+
+    return `Last appraisal ${Math.round(previous)}, next expected ${shownRating(score)}${likely}.`;
 }

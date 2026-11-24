@@ -1,6 +1,7 @@
 import {
+    capitalise,
     daysSince,
-    formatShare,
+    outOfTen,
     shortDate,
 } from '@/features/prediction-insights/lib';
 import { SURFACES } from '@/features/prediction-insights/surfaces';
@@ -10,13 +11,14 @@ import type {
     Verdict,
 } from '@/features/prediction-insights/types';
 import { personHref } from '@/features/prediction-insights/use-prediction-context';
+import { shownRating } from './explain';
 import type { ForecastRun, ForecastScore } from './types';
 
 /**
- * The decision brief on one person's performance forecast (ADR 0099): where the
- * next appraisal is likely to land and how sure that is, once their readiness,
- * flight risk, appraisal sections and earlier forecasts are read beside it, and
- * what to do before the cycle. Plain rules over what is on record — no model call.
+ * The decision brief on one person's performance forecast (ADRs 0099, 0108): where the
+ * next appraisal is likely to land, once their readiness, risk of leaving, appraisal
+ * sections and earlier forecasts are read beside it, and what to do before the cycle.
+ * Plain rules over what is on record — no model call.
  */
 
 const STALE_DAYS = 120;
@@ -25,7 +27,7 @@ const STALE_DAYS = 120;
 const EDGE = 0.2;
 
 /** The latest appraisal's weakest section, when it clearly trails the rest. */
-export function weakestSection(context: PredictionContext | null) {
+function weakestSection(context: PredictionContext | null) {
     const latest = context?.appraisals?.at(-1);
 
     if (!latest || latest.sections.length < 2) {
@@ -41,29 +43,6 @@ export function weakestSection(context: PredictionContext | null) {
         : null;
 }
 
-/** How earlier forecasts for this person did, once their periods were appraised. */
-export function personalTrackRecord(
-    context: PredictionContext | null,
-): { checked: number; inRange: number; meanMiss: number } | null {
-    const checked = (context?.history ?? []).filter(
-        (h) => h.actual != null && h.low != null && h.high != null,
-    );
-
-    if (checked.length === 0) {
-        return null;
-    }
-
-    return {
-        checked: checked.length,
-        inRange: checked.filter(
-            (h) => h.actual! >= h.low! && h.actual! <= h.high!,
-        ).length,
-        meanMiss:
-            checked.reduce((sum, h) => sum + Math.abs(h.actual! - h.score), 0) /
-            checked.length,
-    };
-}
-
 export function forecastVerdict(
     score: ForecastScore,
     run: ForecastRun,
@@ -74,7 +53,7 @@ export function forecastVerdict(
             tone: 'closed',
             label: 'Exit in progress',
             headline:
-                'They are leaving: an exit is already under way, so this forecast is unlikely to be tested by an appraisal.',
+                'They are already leaving, so this appraisal is unlikely to happen.',
             notes: [],
         };
     }
@@ -82,26 +61,25 @@ export function forecastVerdict(
     const chances = score.explanation?.chances ?? null;
     const readiness = context?.signals.promotion;
     const risk = context?.signals.attrition;
-    const sure = formatShare(score.confidence);
     let read: Omit<Verdict, 'notes'>;
 
     if (score.band === 'below') {
         read = {
             tone: 'urgent',
             label: 'Plan support now',
-            headline: `Likely to land below target (${sure} chance). Plan support before the cycle starts, while there is time to change the result.`,
+            headline:
+                'Their next appraisal may fall below target. Plan support before the review starts, while there is time to change it.',
         };
     } else if (score.band === 'exceeds') {
         read = {
             tone: 'positive',
             label: 'Expected to exceed',
-            headline: `Expected to exceed expectations (${sure} chance).${
+            headline:
                 readiness?.tier === 'high'
-                    ? ' Promotion readiness is High too: worth a look at the next review.'
+                    ? 'They are expected to do very well, and their promotion readiness is High too. Look at both at the next review.'
                     : risk?.tier === 'high'
-                      ? ' Their flight risk is high: a strong performer to keep.'
-                      : ' Worth stretching with more responsibility.'
-            }`,
+                      ? 'They are expected to do very well, and they may be thinking of leaving. They are worth keeping.'
+                      : 'They are expected to do very well in their next appraisal.',
         };
     } else {
         const up = chances?.exceeds ?? 0;
@@ -110,13 +88,12 @@ export function forecastVerdict(
         read = {
             tone: down >= EDGE ? 'watch' : 'calm',
             label: 'On track',
-            headline: `Expected to meet expectations${
+            headline:
                 up >= EDGE
-                    ? `, with a real chance (${formatShare(up)}) of exceeding them.`
+                    ? 'They are expected to meet the target in their next appraisal, and could go above it.'
                     : down >= EDGE
-                      ? ` — but a ${formatShare(down)} chance of slipping below target.`
-                      : '.'
-            }`,
+                      ? 'They are expected to meet the target in their next appraisal, but could fall short of it.'
+                      : 'They are expected to meet the target in their next appraisal.',
         };
     }
 
@@ -125,19 +102,11 @@ export function forecastVerdict(
 
     if (latest !== undefined && latest - score.predicted_rating > 3) {
         notes.push(
-            `Forecasts pull toward the middle: after a rating as high as ${latest.toFixed(1)}%, the next is usually a little lower. It is not a sign of decline.`,
+            'It is expected to be a little lower than last time, which is normal after a high result. It does not mean their work is getting worse.',
         );
     } else if (latest !== undefined && score.predicted_rating - latest > 3) {
         notes.push(
-            `Forecasts pull toward the middle: after a rating as low as ${latest.toFixed(1)}%, the next is usually a little higher.`,
-        );
-    }
-
-    const record = personalTrackRecord(context);
-
-    if (record) {
-        notes.push(
-            `Earlier forecasts for them: ${record.inRange} of ${record.checked} landed in range, ${record.meanMiss.toFixed(1)} points off on average.`,
+            'It is expected to be a little higher than last time, which is normal after a low result.',
         );
     }
 
@@ -145,7 +114,7 @@ export function forecastVerdict(
 
     if (age > STALE_DAYS) {
         notes.push(
-            `This forecast was made ${age} days ago (${shortDate(run.created_at)}).`,
+            `This forecast is ${age} days old (${shortDate(run.created_at)}).`,
         );
     }
 
@@ -164,7 +133,7 @@ export function forecastSteps(
 
     const steps: NextStep[] = [];
     const chances = score.explanation?.chances ?? null;
-    const period = run.target_period?.name ?? 'the next cycle';
+    const period = run.target_period?.name ?? 'the next review';
     const weakest = weakestSection(context);
     const training =
         context?.training !== null && context?.training !== undefined
@@ -175,15 +144,15 @@ export function forecastSteps(
         steps.push({
             key: 'goals',
             title: `Agree on clear goals for ${period}`,
-            because: `Forecast ${Math.round(score.predicted_rating)}, below the 60 where On track starts${chances ? `; a ${formatShare(chances.below)} chance of landing below target` : ''}.`,
+            because: `They are expected to get ${shownRating(score)}, and the target starts at 60.`,
         });
     }
 
     if (weakest && score.band !== 'exceeds') {
         steps.push({
             key: 'develop',
-            title: `Coach on ${weakest.name.toLowerCase()}`,
-            because: `Their lowest section in ${weakest.appraisal.period ?? 'the latest appraisal'}: ${Math.round(weakest.percent)}%, against ${Math.round(weakest.appraisal.percent)}% overall.`,
+            title: `Help them improve in “${weakest.name}”`,
+            because: `It was their lowest part of the latest appraisal: ${Math.round(weakest.percent)}%, against ${Math.round(weakest.appraisal.percent)}% overall.`,
             link: training,
         });
     }
@@ -191,20 +160,17 @@ export function forecastSteps(
     if (score.band === 'below' || (chances?.below ?? 0) >= EDGE) {
         steps.push({
             key: 'checkin',
-            title: 'Schedule a check-in halfway through the cycle',
+            title: 'Check in with them halfway through',
             because:
-                'Halfway is early enough to see whether the support is working before the rating is set.',
+                'Halfway is early enough to see whether the support is working before the result is set.',
         });
     }
 
     if (score.band === 'exceeds' || (chances?.exceeds ?? 0) >= EDGE) {
         steps.push({
             key: 'stretch',
-            title: 'Offer a stretch goal or more responsibility',
-            because:
-                score.band === 'exceeds'
-                    ? `A ${formatShare(score.confidence)} chance of exceeding expectations.`
-                    : `A ${formatShare(chances!.exceeds)} chance of exceeding expectations.`,
+            title: 'Offer them a bigger goal or more responsibility',
+            because: `${capitalise(outOfTen(score.band === 'exceeds' ? score.confidence : chances!.exceeds))} people with a result like theirs go above target next time.`,
         });
     }
 
@@ -214,7 +180,7 @@ export function forecastSteps(
         steps.push({
             key: 'readiness',
             title: 'Look at their promotion readiness',
-            because: `Readiness ${Math.round(readiness.score)} (${SURFACES.promotion.labels[readiness.tier] ?? readiness.tier}).`,
+            because: `It is ${SURFACES.promotion.labels[readiness.tier] ?? readiness.tier}.`,
             link: {
                 href: personHref('promotion', employeeId),
                 label: 'See their promotion readiness',
@@ -227,8 +193,8 @@ export function forecastSteps(
     if (risk && risk.tier !== 'low') {
         steps.push({
             key: 'risk',
-            title: 'Keep their flight risk in view',
-            because: `Their attrition risk is ${Math.round(risk.score)} (${SURFACES.attrition.labels[risk.tier] ?? risk.tier}).`,
+            title: 'Keep in mind that they could leave',
+            because: `Their attrition risk is ${SURFACES.attrition.labels[risk.tier] ?? risk.tier}.`,
             link: {
                 href: personHref('attrition', employeeId),
                 label: 'See their attrition risk',
@@ -237,4 +203,32 @@ export function forecastSteps(
     }
 
     return steps.slice(0, 4);
+}
+
+/** An earlier forecast for them, and what the appraisal actually gave. */
+export type CheckedForecast = {
+    period: string;
+    expected: number;
+    range: { low: number; high: number };
+    actual: number;
+    inRange: boolean;
+};
+
+/** The earlier forecasts for this person that an appraisal has since tested. */
+export function checkedForecasts(
+    context: PredictionContext,
+): CheckedForecast[] {
+    return context.history.flatMap((h) =>
+        h.actual != null && h.low != null && h.high != null
+            ? [
+                  {
+                      period: h.period ?? shortDate(h.at),
+                      expected: h.score,
+                      range: { low: h.low, high: h.high },
+                      actual: h.actual,
+                      inRange: h.actual >= h.low && h.actual <= h.high,
+                  },
+              ]
+            : [],
+    );
 }

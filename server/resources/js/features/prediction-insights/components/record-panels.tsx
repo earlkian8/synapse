@@ -12,8 +12,9 @@ import {
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-import { shortDate } from '../lib';
+import { capitalise, count, shortDate, yearsInWords } from '../lib';
 import type { AttendanceMonth, PredictionContext } from '../types';
+import { AppraisalColumns } from './appraisal-columns';
 
 const OFFBOARDING_TYPES: Record<string, string> = {
     resignation: 'A resignation',
@@ -28,23 +29,6 @@ const EMPLOYMENT_TYPES: Record<string, string> = {
     part_time: 'Part-time',
     contractual: 'Contractual',
 };
-
-/** "2 yrs 3 mos" / "8 mos". */
-export function formatTenure(years: number | null): string {
-    if (years === null) {
-        return '—';
-    }
-
-    const months = Math.round(years * 12);
-    const y = Math.floor(months / 12);
-    const m = months % 12;
-    const parts = [
-        y > 0 ? `${y} ${y === 1 ? 'yr' : 'yrs'}` : '',
-        m > 0 || y === 0 ? `${m} ${m === 1 ? 'mo' : 'mos'}` : '',
-    ];
-
-    return parts.filter(Boolean).join(' ');
-}
 
 /** A case already under way: the prediction is overtaken by events. */
 export function OffboardingNotice({
@@ -118,9 +102,7 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
             {rows.map(([label, value]) => (
                 <div key={label} className="contents">
                     <dt className="text-muted-foreground">{label}</dt>
-                    <dd className="truncate text-right font-medium tabular-nums">
-                        {value}
-                    </dd>
+                    <dd className="text-right font-medium">{value}</dd>
                 </div>
             ))}
         </dl>
@@ -132,118 +114,100 @@ function Quiet({ children }: { children: ReactNode }) {
 }
 
 /**
- * Attendance month by month — absences, late arrivals and overtime, the counts the
- * attrition model reads over 90 days — as three rows of one bar per month, so a
- * change shows. Each row has its own scale and the number under every bar.
+ * Attendance month by month: a sentence for the six months, then one bar per month
+ * for absences and one for late arrivals, each with its number under it, so a change
+ * shows. Both rows share a scale, so two days absent and two lates look alike.
  */
 export function AttendanceMonths({ months }: { months: AttendanceMonth[] }) {
-    const tracked = months.some((m) => m.tracked > 0);
-
-    if (!tracked) {
+    if (!months.some((m) => m.tracked > 0)) {
         return (
             <Panel title="Attendance, last 6 months">
-                <Quiet>
-                    No attendance was tracked for this person in the last six
-                    months.
-                </Quiet>
+                <Quiet>No attendance was recorded in the last 6 months.</Quiet>
             </Panel>
         );
     }
 
-    const rows: {
-        key: keyof AttendanceMonth;
-        label: string;
-        unit: (n: number) => string;
-    }[] = [
+    const tracked = months.filter((m) => m.tracked > 0).length;
+    const total = (key: 'absences' | 'lates' | 'overtime_hours') =>
+        months.reduce((sum, m) => sum + m[key], 0);
+    const absences = total('absences');
+    const lates = total('lates');
+    const overtime = Math.round(total('overtime_hours'));
+    const summary = [
+        absences === 0 ? 'never absent' : `absent ${count(absences, 'day')}`,
+        lates === 0 ? 'never late' : `late ${count(lates, 'time')}`,
+        ...(overtime > 0 ? [`${count(overtime, 'hour')} of overtime`] : []),
+    ].join(', ');
+    const max = Math.max(2, ...months.flatMap((m) => [m.absences, m.lates]));
+    const rows = [
         {
-            key: 'absences',
-            label: 'Absences',
-            unit: (n) => `${n} ${n === 1 ? 'day' : 'days'} absent`,
+            key: 'absences' as const,
+            label: 'Days absent',
+            words: (n: number) => `${count(n, 'day')} absent`,
         },
         {
-            key: 'lates',
-            label: 'Late arrivals',
-            unit: (n) => `${n} late ${n === 1 ? 'arrival' : 'arrivals'}`,
-        },
-        {
-            key: 'overtime_hours',
-            label: 'Overtime (h)',
-            unit: (n) => `${n} h overtime`,
+            key: 'lates' as const,
+            label: 'Times late',
+            words: (n: number) => `late ${count(n, 'time')}`,
         },
     ];
 
     return (
-        <Panel
-            title="Attendance, last 6 months"
-            aside={`${months.reduce((sum, m) => sum + m.worked, 0)} days worked`}
-        >
-            <div className="grid grid-cols-[5.5rem_repeat(6,minmax(0,1fr))] items-end gap-x-1.5 gap-y-1">
-                {rows.map((row) => {
-                    const max = Math.max(
-                        1,
-                        ...months.map((m) => Number(m[row.key])),
-                    );
-
-                    return (
-                        <div key={row.key} className="contents">
-                            <span className="self-center text-xs text-muted-foreground">
-                                {row.label}
-                            </span>
-                            {months.map((m) => {
-                                const value = Number(m[row.key]);
-
-                                return (
-                                    <Tooltip key={m.month}>
-                                        <TooltipTrigger asChild>
-                                            <div
-                                                tabIndex={0}
-                                                aria-label={`${m.label}: ${row.unit(value)}`}
-                                                className="flex h-10 flex-col items-center justify-end gap-0.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                            >
-                                                <span className="text-[10px] leading-none text-muted-foreground tabular-nums">
-                                                    {m.tracked > 0
-                                                        ? value
-                                                        : '–'}
-                                                </span>
-                                                <span
-                                                    className={cn(
-                                                        'w-full max-w-5 rounded-t-[3px]',
-                                                        value > 0
-                                                            ? 'bg-foreground/45'
-                                                            : 'bg-border',
-                                                    )}
-                                                    style={{
-                                                        height:
-                                                            value > 0
-                                                                ? `${Math.max(3, (value / max) * 24)}px`
-                                                                : '2px',
-                                                    }}
-                                                />
-                                            </div>
-                                        </TooltipTrigger>
-                                        <TooltipContent side="top">
-                                            <p className="font-semibold">
-                                                {m.label}: {row.unit(value)}
-                                            </p>
-                                            <p className="opacity-80">
-                                                {m.tracked} days on record
-                                                {row.key === 'lates' &&
-                                                m.late_minutes > 0
-                                                    ? ` · ${m.late_minutes} min late in all`
-                                                    : ''}
-                                            </p>
-                                        </TooltipContent>
-                                    </Tooltip>
-                                );
-                            })}
-                        </div>
-                    );
-                })}
+        <Panel title="Attendance, last 6 months">
+            <p className="text-sm text-foreground/80">
+                {tracked < months.length
+                    ? `In the ${count(tracked, 'month')} on record: ${summary}.`
+                    : `${capitalise(summary)}.`}
+            </p>
+            <div className="grid grid-cols-[5.5rem_repeat(6,minmax(0,1fr))] items-end gap-x-1.5 gap-y-2">
+                {rows.map((row) => (
+                    <div key={row.key} className="contents">
+                        <span className="self-center text-xs text-muted-foreground">
+                            {row.label}
+                        </span>
+                        {months.map((m) => (
+                            <Tooltip key={m.month}>
+                                <TooltipTrigger asChild>
+                                    <div
+                                        role="img"
+                                        tabIndex={0}
+                                        aria-label={`${m.label}: ${m.tracked > 0 ? row.words(m[row.key]) : 'no record'}`}
+                                        className="flex h-11 flex-col items-center justify-end gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    >
+                                        <span
+                                            className={cn(
+                                                'w-full max-w-6 rounded-t-[3px]',
+                                                m[row.key] > 0
+                                                    ? 'bg-teal-600'
+                                                    : 'bg-border',
+                                            )}
+                                            style={{
+                                                height:
+                                                    m[row.key] > 0
+                                                        ? `${Math.max(4, (m[row.key] / max) * 26)}px`
+                                                        : '2px',
+                                            }}
+                                        />
+                                        <span className="text-xs leading-none tabular-nums">
+                                            {m.tracked > 0 ? m[row.key] : '–'}
+                                        </span>
+                                    </div>
+                                </TooltipTrigger>
+                                <TooltipContent side="top">
+                                    {m.label}:{' '}
+                                    {m.tracked > 0
+                                        ? row.words(m[row.key])
+                                        : 'no record'}
+                                </TooltipContent>
+                            </Tooltip>
+                        ))}
+                    </div>
+                ))}
                 <span />
                 {months.map((m) => (
                     <span
                         key={m.month}
-                        className="text-center text-[10px] text-muted-foreground"
+                        className="text-center text-[11px] text-muted-foreground"
                     >
                         {m.label}
                     </span>
@@ -254,15 +218,20 @@ export function AttendanceMonths({ months }: { months: AttendanceMonth[] }) {
 }
 
 /**
- * Completed appraisals, oldest first, and the latest one by section — which part
- * of the work carried the result, and which held it back.
+ * Completed appraisals, oldest first, and the latest one part by part — which part of
+ * the work went well, and which needs help.
  */
 export function AppraisalPanel({
     appraisals,
+    withoutResults = false,
 }: {
     appraisals: NonNullable<PredictionContext['appraisals']>;
+    /** Leave the results out (the Summary already shows them). */
+    withoutResults?: boolean;
 }) {
-    if (appraisals.length === 0) {
+    const latest = appraisals.at(-1);
+
+    if (!latest) {
         return (
             <Panel title="Appraisals" icon={TrendingUp}>
                 <Quiet>No completed appraisal on record.</Quiet>
@@ -270,7 +239,10 @@ export function AppraisalPanel({
         );
     }
 
-    const latest = appraisals.at(-1)!;
+    if (withoutResults && latest.sections.length === 0) {
+        return null;
+    }
+
     const lowest =
         latest.sections.length > 1
             ? latest.sections.reduce((a, b) => (b.percent < a.percent ? b : a))
@@ -278,75 +250,58 @@ export function AppraisalPanel({
 
     return (
         <Panel
-            title="Appraisals"
+            title={
+                withoutResults ? 'Latest appraisal, part by part' : 'Appraisals'
+            }
             icon={TrendingUp}
-            aside={`${appraisals.length} completed`}
         >
-            <ol className="flex flex-col gap-1">
-                {appraisals.map((a, i) => {
-                    const previous = i > 0 ? appraisals[i - 1].percent : null;
-                    const change =
-                        previous === null ? null : a.percent - previous;
-
-                    return (
-                        <li
-                            key={`${a.period}-${i}`}
-                            className="grid grid-cols-[minmax(0,1fr)_3.5rem_3.5rem] items-baseline gap-2 text-sm"
-                        >
-                            <span className="truncate">
-                                {a.period ?? 'Appraisal'}
-                                {a.result && (
-                                    <span className="text-muted-foreground">
-                                        {' '}
-                                        · {a.result}
-                                    </span>
-                                )}
-                            </span>
-                            <span className="text-right font-medium tabular-nums">
-                                {a.percent.toFixed(1)}%
-                            </span>
-                            <span className="text-right text-xs text-muted-foreground tabular-nums">
-                                {change === null
-                                    ? ''
-                                    : `${change >= 0 ? '+' : '−'}${Math.abs(change).toFixed(1)}`}
-                            </span>
-                        </li>
-                    );
-                })}
-            </ol>
+            {!withoutResults && (
+                <AppraisalColumns
+                    appraisals={appraisals.map((a) => ({
+                        label: a.period,
+                        rating: a.percent,
+                    }))}
+                />
+            )}
 
             {latest.sections.length > 0 && (
-                <div className="flex flex-col gap-1.5 border-t border-border pt-2.5">
-                    <span className="text-xs text-muted-foreground">
-                        {latest.period ?? 'Latest'} by section
-                    </span>
+                <div
+                    className={cn(
+                        'flex flex-col gap-2',
+                        !withoutResults && 'border-t border-border pt-2.5',
+                    )}
+                >
+                    {!withoutResults && (
+                        <span className="text-xs text-muted-foreground">
+                            The latest, part by part
+                        </span>
+                    )}
                     {latest.sections.map((s) => (
-                        <div
-                            key={s.name}
-                            className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)_3rem] items-center gap-2 text-xs"
-                        >
-                            <span className="truncate">
-                                {s.name}
-                                {lowest?.name === s.name && (
-                                    <span className="text-muted-foreground">
-                                        {' '}
-                                        · lowest
-                                    </span>
-                                )}
-                            </span>
-                            <span className="h-2 overflow-hidden rounded-full bg-muted">
+                        <div key={s.name} className="flex flex-col gap-1">
+                            <div className="flex items-baseline justify-between gap-3 text-sm">
+                                <span className="min-w-0 truncate">
+                                    {s.name}
+                                    {lowest?.name === s.name && (
+                                        <span className="text-muted-foreground">
+                                            {' '}
+                                            (lowest)
+                                        </span>
+                                    )}
+                                </span>
+                                <span className="font-medium tabular-nums">
+                                    {Math.round(s.percent)}%
+                                </span>
+                            </div>
+                            <span className="h-1.5 overflow-hidden rounded-full bg-muted">
                                 <span
                                     className={cn(
                                         'block h-full rounded-full',
                                         lowest?.name === s.name
-                                            ? 'bg-amber-500'
-                                            : 'bg-foreground/45',
+                                            ? 'bg-amber-600'
+                                            : 'bg-teal-600',
                                     )}
                                     style={{ width: `${s.percent}%` }}
                                 />
-                            </span>
-                            <span className="text-right font-medium tabular-nums">
-                                {Math.round(s.percent)}%
                             </span>
                         </div>
                     ))}
@@ -377,7 +332,7 @@ export function CareerPanel({
                     [
                         'Hired',
                         employment.hired_on
-                            ? `${shortDate(employment.hired_on)} · ${formatTenure(employment.tenure_years)}`
+                            ? `${shortDate(employment.hired_on)}${employment.tenure_years === null ? '' : `, ${yearsInWords(employment.tenure_years)} ago`}`
                             : '—',
                     ],
                     ['Reports to', employment.manager ?? '—'],
@@ -397,9 +352,9 @@ export function CareerPanel({
                                     key={`${p.effective_date}-${i}`}
                                     className="flex items-baseline justify-between gap-3 text-sm"
                                 >
-                                    <span className="truncate">
+                                    <span>
                                         {p.from && p.to
-                                            ? `${p.from} → ${p.to}`
+                                            ? `${p.from} to ${p.to}`
                                             : (p.to ?? 'Promotion')}
                                     </span>
                                     <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
@@ -531,29 +486,33 @@ export function AwardsPanel({
 }
 
 /**
- * The record around a prediction, as far as the viewer may see it: whichever of
- * these the context carries, laid out two to a row on wide screens.
+ * The record around a result, as far as the viewer may see it: whichever of these the
+ * context carries, laid out two to a row on wide screens.
  */
 export function RecordPanels({
     context,
     appraisalsFirst = false,
-    withoutAppraisals = false,
 }: {
     context: PredictionContext;
-    /** Put appraisals before attendance (the appraisal-based surfaces). */
+    /**
+     * An appraisal-based surface: appraisals come before attendance, and without
+     * their results, which the Summary already draws.
+     */
     appraisalsFirst?: boolean;
-    /** Leave appraisals out (a tab that already shows them). */
-    withoutAppraisals?: boolean;
 }) {
     const attendance = context.attendance && (
         <AttendanceMonths key="attendance" months={context.attendance.months} />
     );
-    const appraisals = !withoutAppraisals && context.appraisals && (
-        <AppraisalPanel key="appraisals" appraisals={context.appraisals} />
+    const appraisals = context.appraisals && (
+        <AppraisalPanel
+            key="appraisals"
+            appraisals={context.appraisals}
+            withoutResults={appraisalsFirst}
+        />
     );
 
     return (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="gap-3 md:columns-2 [&>*]:mb-3 [&>*]:break-inside-avoid">
             {appraisalsFirst
                 ? [appraisals, attendance]
                 : [attendance, appraisals]}

@@ -17,30 +17,34 @@ Someone with two appraisals is assessed on both; someone with one is assessed on
 
 ## Reading the page
 
-The tiles count who was assessed, how many are promotion-ready and developing, and the average readiness. The **ranked roster** lists everyone by readiness score with their tier, whether the score rests on one appraisal or two, and their strongest positive factor. Search, or filter by tier.
+Everyone is in one of three groups. Each tile says how many people are in it and what it means:
 
-The score (0–100) places the person among a reference workforce. The tier — **High**, **Medium** or **Low** — compares their chance of promotion with the average:
+| Group                | In short          | People with appraisals like theirs were promoted… |
+| -------------------- | ----------------- | ------------------------------------------------- |
+| **High readiness**   | Ready to consider | At least twice as often as usual                  |
+| **Medium readiness** | Getting there     | As often as usual, or more                        |
+| **Low readiness**    | Not yet           | Less often than usual                             |
 
-| Tier       | Chance of promotion compared with the average |
-| ---------- | --------------------------------------------- |
-| **High**   | At least twice the average                    |
-| **Medium** | At least the average                          |
-| **Low**    | Below the average                             |
+Choose a tile to see only that group, and choose it again to see everyone. Under the tiles, people are listed group by group, the most ready first, each with their latest appraisal and how it changed. **Find someone…** searches by name. Anyone who couldn't be assessed is at the foot of the page, with what to do about it.
 
-For the whole workforce, choose **Workforce summary**. It opens the **Promotion Readiness** report, which you can filter, print and export.
+For the whole workforce, choose **Full report**. It opens the **Promotion Readiness** report, which you can filter, print and export.
 
-## One person's breakdown
+## One person
 
-Click someone to open their breakdown. It has four tabs:
+Click someone to open their result. It has three tabs, and the first is enough by itself.
 
-- **Summary** — their score in plain words, for example "12% of people with this record were promoted within a year — 1.2× the average"; a read of what to do, taking their flight risk and performance forecast into account; suggested next steps, such as the result their next appraisal needs or the appraisal section to develop; their other predictions; and how they compare with everyone, their department and their position.
-- **Reasons** — what each appraisal fact added or took away, where they sit on the appraisal map among everyone assessed, and the appraisals it was built from.
-- **Next appraisal** — their readiness for every result the next appraisal could give, with the range their performance forecast expects.
-- **Record** — their readiness in every assessment, appraisals by section, and the rest of their record your role lets you see.
+- **Summary** — the answer in a sentence, where they stand on the scale, and how many people out of ten with appraisals like theirs were promoted; **why**, with the size of each effect; **their appraisals**, with the result they need next and what each next result would make them; **what to do**; and their other results.
+- **Their record** — their results at every earlier check, their latest appraisal part by part, and the rest of their record your role lets you see.
+- **How we got this** — for anyone who wants to check it: the score as a sum that starts from a typical record, adds or takes away points for each appraisal fact, and ends at theirs; where each group begins; and where it learned from.
+
+> [!TIP]
+> Improving from one appraisal to the next matters most. Someone with steady high results can still read as Low, and the same result again can bring a High person down. The page says when it would.
 
 > [!NOTE]
-> **In plain words.** Under the read on the **Summary** tab, **Explain this score** asks AI to read the breakdown and the parts of their record you can see, and explain why the system scored them this way: the main reasons with the points each adds or takes away, how the rest of their record reads beside it, what to confirm before acting, and what to do. It never sees their name, their pay or what kind of leave they took. It is saved, so the next look is instant, and **Write again** refreshes it. AI can make mistakes, so check important details before acting.
+> **Explain this score.** At the end of the **Summary** tab, you can ask AI to explain the result another way: why, how the rest of the record you can see fits with it, what to confirm before acting, and what to do. It never sees their name, their pay or what kind of leave they took. It is saved, so the next look is instant, and **Write again** refreshes it. AI can make mistakes, so check important details before acting.
 
 ## How much to trust it
 
-Until your company has enough history of its own, the model compares your people with a large reference workforce. Your company's own model learns who actually gets promoted here — see [Training a model on your own records](/help/analytics/model-graduation).
+It only reads appraisals. It can't see skills, whether a role is open, or what the person wants.
+
+Until your company has enough records of its own, the system compares your people with a large set of workforce records from other organisations. Your company's own model learns who actually gets promoted here. See [Training a model on your own records](/help/analytics/model-graduation).

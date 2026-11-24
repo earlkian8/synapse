@@ -11,32 +11,37 @@ People who can't be forecast — no completed appraisal yet, one still in draft,
 
 ## Reading the page
 
-The tiles count who was forecast, how many are expected to **exceed**, the average forecast and the average confidence. The **ranked roster** lists everyone by forecast result with their band, likely range, and how it compares with their last appraisal. Search, or filter by band.
+Everyone is in one of three groups. Each tile says how many people are in it and what to expect:
 
-| Band         | Forecast result |
-| ------------ | --------------- |
-| **Below**    | Under 60        |
-| **On track** | 60 to under 80  |
-| **Exceeds**  | 80 and over     |
+| Group            | In short                    | Expected result |
+| ---------------- | --------------------------- | --------------- |
+| **Below target** | Plan support early          | Under 60        |
+| **On track**     | Expected to meet the target | 60 to under 80  |
+| **Exceeds**      | Expected to do very well    | 80 and over     |
 
-For the whole workforce, choose **Workforce summary**. It opens the **Performance Forecast** report, which you can filter, print and export.
+Choose a tile to see only that group, and choose it again to see everyone. Under the tiles, people are listed group by group, whoever needs help first. Each line gives their last appraisal, the one expected next, and the range it will probably land in. **Find someone…** searches by name. Anyone who couldn't be forecast is at the foot of the page, with the reason.
 
-## One person's breakdown
+For the whole workforce, choose **Full report**. It opens the **Performance Forecast** report, which you can filter, print and export.
 
-Click someone to open their breakdown. It has four tabs:
+## One person
 
-- **Summary** — the **forecast result**, the **range** four in five next results land in, the **band** and the **chance of every band** (near a band's edge, that's close to a coin flip); a read of what to do before the cycle, taking their promotion readiness and flight risk into account; suggested next steps; their other predictions; and how they compare with everyone, their department and their position.
-- **Reasons** — how the model reads their latest appraisal, and that appraisal section by section.
-- **Track record** — their earlier forecasts against what each cycle actually gave, and a **trajectory chart** of their completed appraisals leading to the forecast.
-- **Record** — attendance, employment, leave, training and awards, as far as your role lets you see them.
+Click someone to open their forecast. It has three tabs, and the first is enough by itself.
+
+- **Summary** — the answer in a sentence, the most likely result and the range it will probably land in, and how ten people with a result like theirs usually do next time; **why**, over their appraisals with the expected one at the end; **what to do** before the review; and their other results.
+- **Their record** — earlier forecasts for them against what they actually got, their latest appraisal part by part, and attendance, employment, leave, training and awards, as far as your role lets you see them.
+- **How we got this** — for anyone who wants to check it: the one record it reads, exactly how sure it is, what the range means, and where it learned from.
 
 > [!NOTE]
-> **In plain words.** Under the read on the **Summary** tab, **Explain this forecast** asks AI to read the breakdown and the parts of their record you can see, and explain why the system scored them this way: the main reasons, how the rest of their record reads beside it, what to confirm before acting, and what to do. It never sees their name or what kind of leave they took. It is saved, so the next look is instant, and **Write again** refreshes it. AI can make mistakes, so check important details before acting.
+> **Explain this forecast.** At the end of the **Summary** tab, you can ask AI to explain the result another way: why, how the rest of the record you can see fits with it, what to confirm before acting, and what to do. It never sees their name or what kind of leave they took. It is saved, so the next look is instant, and **Write again** refreshes it. AI can make mistakes, so check important details before acting.
 
-## How it did
+## How this forecast did
 
-Once the forecast cycle has completed appraisals, **How this forecast did** compares the forecast with what happened: the average miss, how many results landed inside their range (it promises about four in five), and how often the band was right. It waits for at least 20 completed appraisals before giving a verdict.
+Once the review has completed appraisals, **How this forecast did** at the foot of the page says how many landed where we expected, and how far off the forecast was on average. It waits for about 20 completed appraisals before giving a verdict.
 
 ## How much to trust it
 
-Until your company has enough appraisal history of its own, the model has learned from a large reference workforce. Your company's own model, once it can be trained, learns how ratings move here — see [Training a model on your own records](/help/analytics/model-graduation).
+About four in five results land inside their range. Near the edge of a group, it could go either way.
+
+A forecast a little lower than a high result, or a little higher than a low one, is normal. It doesn't mean someone's work is getting worse.
+
+Until your company has enough appraisals of its own, the system has learned from a large set of appraisal records from other organisations. Your company's own model, once it can be trained, learns how results move here. See [Training a model on your own records](/help/analytics/model-graduation).

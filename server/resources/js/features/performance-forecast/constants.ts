@@ -1,3 +1,4 @@
+import type { GroupCopy } from '@/features/prediction-insights/components/people-groups';
 import type { ForecastBand } from './types';
 
 export const BAND_LABELS: Record<ForecastBand, string> = {
@@ -6,18 +7,11 @@ export const BAND_LABELS: Record<ForecastBand, string> = {
     below: 'Below target',
 };
 
-/** What each band means, for tooltips / legends. */
-export const BAND_DESCRIPTIONS: Record<ForecastBand, string> = {
-    exceeds: 'Projected to exceed expectations',
-    on_track: 'Projected to meet expectations',
-    below: 'Projected below target — may need support',
-};
-
 export const BAND_STYLES: Record<ForecastBand, string> = {
     exceeds:
-        'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
-    on_track: 'border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400',
-    below: 'border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400',
+        'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+    on_track: 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-400',
+    below: 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-400',
 };
 
 /** Each band as the end of "lands …", e.g. "lands above expectations". */
@@ -27,52 +21,35 @@ export const BAND_PHRASES: Record<ForecastBand, string> = {
     below: 'below target',
 };
 
-/** Bands in display order (best first). */
-export const BAND_ORDER: ForecastBand[] = ['exceeds', 'on_track', 'below'];
-
-/** Colour for a predicted rating, matching the band bands (60 / 80). */
-export function ratingTone(rating: number): string {
-    if (rating >= 80) {
-        return 'text-emerald-600 dark:text-emerald-400';
-    }
-
-    if (rating >= 60) {
-        return 'text-sky-600 dark:text-sky-400';
-    }
-
-    return 'text-amber-600 dark:text-amber-400';
-}
-
-/** Bar / stroke fill colour for a predicted rating. */
-export function ratingBarTone(rating: number): string {
-    if (rating >= 80) {
-        return 'bg-emerald-500';
-    }
-
-    if (rating >= 60) {
-        return 'bg-sky-500';
-    }
-
-    return 'bg-amber-500';
-}
-
-/** A hex stroke matching {@see ratingBarTone}, for the SVG trajectory. */
-export function ratingStroke(rating: number): string {
-    if (rating >= 80) {
-        return '#10b981';
-    }
-
-    if (rating >= 60) {
-        return '#0ea5e9';
-    }
-
-    return '#f59e0b';
-}
-
-/** Format a predicted rating as a whole number, e.g. "74". */
-export function formatRating(rating: number | null): string {
-    return rating === null ? '—' : Math.round(rating).toString();
-}
+/**
+ * The bands as the page presents them, best first: what each asks of the reader, and
+ * what being in it means.
+ */
+export const BAND_GROUPS: readonly GroupCopy<ForecastBand>[] = [
+    {
+        key: 'exceeds',
+        label: BAND_LABELS.exceeds,
+        todo: 'Expected to do very well',
+        meaning:
+            'Their next appraisal is expected to be 80 or higher. Think about giving them more responsibility.',
+        fill: 'bg-emerald-600',
+    },
+    {
+        key: 'on_track',
+        label: BAND_LABELS.on_track,
+        todo: 'Expected to meet the target',
+        meaning: 'Their next appraisal is expected to be between 60 and 79.',
+        fill: 'bg-sky-600',
+    },
+    {
+        key: 'below',
+        label: BAND_LABELS.below,
+        todo: 'Plan support early',
+        meaning:
+            'Their next appraisal is expected to be under 60. Help given before the review starts can still change it.',
+        fill: 'bg-amber-600',
+    },
+];
 
 /** Format a 0–1 confidence as a percentage, e.g. "80%". */
 export function formatConfidence(confidence: number | null): string {
@@ -103,53 +80,4 @@ export function formatRange(
     return low === null || high === null
         ? null
         : `${Math.round(low)}–${Math.round(high)}`;
-}
-
-/** Format an ISO timestamp as a friendly absolute date-time. */
-export function formatDateTime(iso: string | null): string {
-    if (!iso) {
-        return '—';
-    }
-
-    return new Date(iso).toLocaleString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-    });
-}
-
-/** Compact relative time, e.g. "3h ago", "2d ago". */
-export function formatRelative(iso: string | null): string {
-    if (!iso) {
-        return '—';
-    }
-
-    const then = new Date(iso).getTime();
-    const seconds = Math.round((Date.now() - then) / 1000);
-
-    if (seconds < 60) {
-        return 'just now';
-    }
-
-    const minutes = Math.round(seconds / 60);
-
-    if (minutes < 60) {
-        return `${minutes}m ago`;
-    }
-
-    const hours = Math.round(minutes / 60);
-
-    if (hours < 24) {
-        return `${hours}h ago`;
-    }
-
-    const days = Math.round(hours / 24);
-
-    if (days < 30) {
-        return `${days}d ago`;
-    }
-
-    return formatDateTime(iso);
 }

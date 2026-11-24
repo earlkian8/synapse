@@ -1,21 +1,20 @@
 Every prediction in **Analytics & AI** starts from a **general model** — one that learned from other workplaces' data, because a new company has no history of its own yet. As your company records appraisals, promotions and departures, each prediction can **graduate** to its own model, trained on your records.
 
-## The graduation strip
+## Where these results come from
 
-Under the header of **Attrition Risk**, **Performance Forecast** and **Promotion Readiness**, a one-line **Model graduation** strip says:
+At the foot of **Attrition Risk**, **Performance Forecast** and **Promotion Readiness**, **Where these results come from** says:
 
-- whose model is scoring the page — **Using the general model** or **Using your own model**;
-- how many of its requirements are met, with one mark per requirement;
-- while the general model is in use, the one thing furthest from ready — for example "86 more promotions".
+- whose model is in use: **Using the general model** or **Using your own model**;
+- while the general model is in use, what is still needed for one of your own, for example "86 more promotions".
 
-The strip turns into a call to action only when a decision is waiting. Its button opens the full picture.
+It moves to the top of the page only when a model is waiting for your decision. Its button opens the full picture. This is called **model graduation**.
 
 ## The four tabs
 
-1. **Overview** — the next step to take, where this page is on the path (_General model_ → _Collecting your history_ → _Your own model_), and what graduation means in four short points.
-2. **Requirements** — each requirement with its progress (for example "14 of 100") and what is still needed. Open one to see what you can do about it, when it might be met at your recent pace, why the number is what it is, and exactly what counts.
-3. **Your own model** — the model in use, a model waiting for your decision (whether it passed its check or not), or a check that kept no model and why. **Explain this result** asks AI to say in plain words what each part of the check showed and what switching — or keeping the current model — would mean. Only the check's figures are sent, never anyone's record.
-4. **Data used** — every piece of information a score draws on or could, with how many of your active employees' records carry it.
+1. **Overview** — the next step, where this page is on the path (_General model_ → _Collecting your records_ → _Your own model_), and how it works in four short points.
+2. **What's needed** — a checklist of what there is so far (for example "14 of 100 needed") and what is still needed. Open one to see what you can do about it, when you might have it at your recent pace, why it needs that many, and exactly what counts.
+3. **Your model** — the model in use, a model waiting for your decision (whether it passed its check or not), or a check that kept no model and why. The check is said in a sentence or two, with its figures under **See the numbers**. **Explain this result** asks AI to say what each part of the check showed and what switching, or keeping the current model, would mean. Only the check's figures are sent, never anyone's record.
+4. **Information used** — every piece of information a result draws on or could, with how many of your active employees have it on record.
 
 ## What each prediction needs
 
@@ -32,10 +31,10 @@ The numbers aren't arbitrary: they are the amounts of evidence needed to check a
 
 ## Training and switching
 
-Once every requirement is met, **Train on our records** (people who can run the prediction) fits a model on your company's records and checks it against the general model and against simply guessing, across a thousand re-samplings of your people. It **passes** if it wins in at least 90% of them.
+Once everything needed is done, **Train on our records** (for people who can run the prediction) builds a model from your company's records and tests it against the general model and against simply guessing, again and again on your own people. It **passes** if it does better in at least 90 of every 100 tests.
 
 - **If it passes**, it waits for you: nothing changes until someone chooses **Switch to this model** — or **Keep the general model**.
-- **If it doesn't pass**, it is still kept, and the choice is still yours. The findings say why it fell short. Choose **Keep the general model**, or **Use this model anyway** — you'll be asked to tick that you understand it wasn't reliably more accurate for your people. Its scores can look just as confident while being less reliable, so read why first.
+- **If it doesn't pass**, it is still kept, and the choice is still yours. The findings say why it fell short. Choose **Keep the general model**, or **Use this model anyway** — you'll be asked to tick that you understand it was not clearly better for your people. Its results can look just as sure while being wrong more often, so read why first.
 - **If no model could be built at all** from your records, nothing is kept, and the findings say why.
 
 You can **Switch back** to the general model at any time. Every choice asks you to confirm, and each is recorded in the activity logs — including when a model was used despite not passing its check.

@@ -118,7 +118,7 @@ final class PredictionDigest
                 // Listed, never tagged: the model is not asked to explain it.
                 $withheld = true;
                 $reasons[] = ['key' => 'pay', 'label' => 'Pay', 'effect' => $effect, 'points' => $points,
-                    'fixed' => 'Pay is one of the system’s inputs. Its effect is shown in the Reasons tab; pay is never sent to the AI, so it is not explained here.'];
+                    'fixed' => 'Pay is one of the system’s inputs. Its effect is shown under “Why”; pay is never sent to the AI, so it is not explained here.'];
 
                 continue;
             }

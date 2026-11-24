@@ -20,17 +20,17 @@ export const STAGE_COPY: Record<Stage, { label: string; description: string }> =
         provisional: {
             label: 'General model',
             description:
-                'Scores come from a model built on data from other workplaces. Nothing it could learn from here is recorded yet.',
+                'Results come from what was learned at other workplaces. None of your own records can be used yet.',
         },
         collecting: {
-            label: 'Collecting your history',
+            label: 'Collecting your records',
             description:
-                'Still the general model, while your own records build up towards what a model of your own needs.',
+                'Still the general model, while your own records build up.',
         },
         graduated: {
             label: 'Your own model',
             description:
-                'Scores come from a model trained on your own records, chosen by your organisation.',
+                'Results come from a model that learned from your own records.',
         },
     };
 
@@ -52,26 +52,23 @@ export const MODEL_COPY: Record<
 > = {
     promotion: {
         page: 'Promotion Readiness',
-        scores: 'readiness scores',
-        general:
-            'a general workforce dataset of employees at other organisations',
+        scores: 'results',
+        general: 'workforce records at other organisations',
         learnsFrom: 'who has actually been promoted here',
         outcome: 'promoted',
     },
     performance: {
         page: 'Performance Forecast',
         scores: 'forecasts',
-        general:
-            'a general workforce dataset of employees at other organisations',
+        general: 'workforce records at other organisations',
         learnsFrom:
             'how ratings here have actually moved from one cycle to the next',
         outcome: 'next rating',
     },
     attrition: {
         page: 'Attrition Risk',
-        scores: 'risk scores',
-        general:
-            'a survey of workers at other employers about why they stayed or left',
+        scores: 'results',
+        general: 'a survey of workers at other employers',
         learnsFrom: 'who has actually resigned here',
         outcome: 'resigned',
     },
@@ -94,34 +91,21 @@ export const STATUS_STYLES: Record<RequirementStatus, string> = {
     waiting: 'text-muted-foreground',
 };
 
-/** Meter fill, and its track — a lighter step of the same hue. */
-export const STATUS_BARS: Record<RequirementStatus, string> = {
-    met: 'bg-emerald-500',
-    progressing: 'bg-amber-500',
-    waiting: 'bg-muted-foreground/40',
-};
-
-export const STATUS_TRACKS: Record<RequirementStatus, string> = {
-    met: 'bg-emerald-500/15',
-    progressing: 'bg-amber-500/15',
-    waiting: 'bg-muted',
-};
-
 export const GROUP_COPY: Record<
     RequirementGroup,
     { label: string; hint: string }
 > = {
     volume: {
-        label: 'Enough history',
-        hint: 'A model needs plenty of real examples from your records to learn from — and to be tested on.',
+        label: 'Enough records',
+        hint: 'It needs plenty of real examples from your company to learn from.',
     },
     quality: {
-        label: 'History that can be trusted',
-        hint: 'The examples have to mean the same thing from one record to the next.',
+        label: 'Records it can rely on',
+        hint: 'The records have to mean the same thing from one to the next.',
     },
     system: {
         label: 'The system',
-        hint: 'What has to be running for training to happen.',
+        hint: 'What has to be running.',
     },
 };
 
@@ -139,19 +123,18 @@ export const FIELD_STATE_ORDER: FieldState[] = [
 ];
 
 export const FIELD_STATE_LABELS: Record<FieldState, string> = {
-    supplied: 'Used in every score',
+    supplied: 'Used in every result',
     learned: 'Kept for your own model',
     available: 'Recorded, but not used',
     missing: 'Not recorded anywhere',
 };
 
 export const FIELD_STATE_HINTS: Record<FieldState, string> = {
-    supplied: 'Read from your records each time the page is run.',
+    supplied: 'Read from your records on every run.',
     learned:
-        'Stored with every score. The general model can’t read these, because the survey it learned from never asked them; your own model learns from them once it graduates, and keeps them only if they make it more accurate.',
-    available:
-        'The system holds these, and each says why it is left out of the scores.',
-    missing: 'No part of the system produces these, so they can’t be used.',
+        'Kept with every result. The general model cannot use these, but a model of your own can.',
+    available: 'On record, and left out for the reason given.',
+    missing: 'Not kept anywhere in the system.',
 };
 
 export const FIELD_STATE_STYLES: Record<FieldState, string> = {
@@ -165,29 +148,6 @@ export const FIELD_STATE_STYLES: Record<FieldState, string> = {
         'border-sidebar-border/70 bg-muted text-muted-foreground dark:border-sidebar-border',
 };
 
-export const FIELD_STATE_BARS: Record<FieldState, string> = {
-    supplied: 'bg-emerald-500',
-    learned: 'bg-indigo-500',
-    available: 'bg-[#0ABFBF]',
-    missing: 'bg-muted-foreground/30',
-};
-
-export const FIELD_STATE_TRACKS: Record<FieldState, string> = {
-    supplied: 'bg-emerald-500/15',
-    learned: 'bg-indigo-500/15',
-    available: 'bg-[#0ABFBF]/15',
-    missing: 'bg-muted',
-};
-
-/** A requirement's completion, 0–100, capped. */
-export function completion(current: number, required: number): number {
-    if (required <= 0) {
-        return 100;
-    }
-
-    return Math.min(100, Math.round((current / required) * 100));
-}
-
 /** Pick the singular or plural wording for a count. */
 export function pluralise(
     amount: number,
@@ -197,19 +157,21 @@ export function pluralise(
     return amount === 1 ? unitOne : unit;
 }
 
-/** "14 of 100", "72% of 80%", or "Yes" / "No". */
+/** "14 of 100 needed", "150 (100 needed)", "72% of 80% needed", or "Ready" / "Not ready". */
 export function formatProgress(requirement: Requirement): string {
     const { current, required, format } = requirement;
+    const met = current >= required;
 
     if (format === 'check') {
-        return current >= required ? 'Ready' : 'Not ready';
+        return met ? 'Ready' : 'Not ready';
     }
 
-    if (format === 'percent') {
-        return `${formatNumber(current)}% of ${formatNumber(required)}% needed`;
-    }
+    const [have, need] =
+        format === 'percent'
+            ? [`${formatNumber(current)}%`, `${formatNumber(required)}%`]
+            : [current.toLocaleString(), required.toLocaleString()];
 
-    return `${current.toLocaleString()} of ${required.toLocaleString()}`;
+    return met ? `${have} (${need} needed)` : `${have} of ${need} needed`;
 }
 
 /** What is still missing, in words: "86 more promotions", "8 points to go". */
@@ -251,13 +213,15 @@ export function formatDate(iso: string | null): string {
 }
 
 /**
- * How each surface's check is read aloud. The measure differs per surface — the
- * right one for what it predicts — so each carries its own name, formatting and a
- * one-line explanation of which way is better.
+ * How each surface's check is read aloud. The measure differs per surface — the right
+ * one for what it predicts — so each has its own sentence, with the technical name
+ * and number kept for "See the numbers".
  */
 export const COMPARISON_COPY: Record<
     Comparison['metric'],
     {
+        /** How your model and the general one did, in words. */
+        sentence: ((own: number, general: number) => string) | null;
         label: string;
         explain: string;
         format: (value: number) => string;
@@ -265,6 +229,7 @@ export const COMPARISON_COPY: Record<
     }
 > = {
     brier: {
+        sentence: null,
         label: 'Prediction error',
         explain:
             'How far the predicted chances of promotion were from what actually happened. Lower is better.',
@@ -272,6 +237,8 @@ export const COMPARISON_COPY: Record<
         baseline: 'Assuming everyone has your usual promotion rate',
     },
     mae: {
+        sentence: (own, general) =>
+            `Your model was off by ${own.toFixed(1)} points out of 100 on average. The general model was off by ${general.toFixed(1)}.`,
         label: 'Average miss',
         explain:
             'How far forecasts were from the rating that actually followed, in points. Lower is better.',
@@ -279,10 +246,31 @@ export const COMPARISON_COPY: Record<
         baseline: 'Repeating each person’s last rating',
     },
     roc_auc: {
+        sentence: (own, general) =>
+            `Given one person who resigned and one who stayed, your model picked the right one ${Math.round(own * 100)} times out of 100. The general model did so ${Math.round(general * 100)} times.`,
         label: 'Tells leavers from stayers',
         explain:
-            'How often someone who resigned was ranked above someone who stayed. 50% is a coin flip; higher is better.',
+            'How often someone who resigned was ranked above someone who stayed. 50% is a coin flip. Higher is better.',
         format: (v) => `${Math.round(v * 100)}%`,
         baseline: 'A coin flip',
     },
 };
+
+/** What the check showed, in up to three sentences anyone can follow. */
+export function comparisonInWords(comparison: Comparison): string[] {
+    const { sentence } = COMPARISON_COPY[comparison.metric];
+    const { local, reference, wins_over_reference: wins } = comparison;
+    const lines: string[] = [];
+
+    if (sentence && local !== undefined && reference !== undefined) {
+        lines.push(sentence(local, reference));
+    }
+
+    if (wins !== undefined) {
+        lines.push(
+            `In 100 repeated tests on your own people, your model did better than the general one ${Math.round(wins * 100)} times. It is recommended when it does so at least ${Math.round(comparison.required_share * 100)} times.`,
+        );
+    }
+
+    return lines;
+}

@@ -1,5 +1,5 @@
-import { ArrowRight, GraduationCap } from 'lucide-react';
-import { useId, useState } from 'react';
+import { GraduationCap } from 'lucide-react';
+import { useId } from 'react';
 import type { ReactNode } from 'react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
@@ -10,95 +10,98 @@ import type { Graduation, ModelKey } from '../types';
 import { useGraduation } from '../use-graduation';
 import type { PendingSwitch } from '../use-graduation';
 import { GraduationDialog, landingTab } from './graduation-dialog';
-import type { GraduationTab, GraduationView } from './graduation-dialog';
+import type { GraduationView } from './graduation-dialog';
 import {
-    awaitsDecision,
-    RequirementDots,
+    canAct,
+    decisionWaits,
     StagePill,
-    stripLine,
+    stageLine,
 } from './graduation-summary';
 
 /**
- * Model graduation on a predictive page (ADR 0046): one line that says whose
- * model is scoring the page and what stands between it and a model of its own,
- * with the whole story — requirements, the model, the data — a click away in a
- * modal. The strip is emphasised only when a decision is waiting.
+ * Where a predictive page's results come from — model graduation (ADR 0046) — in one
+ * strip: whose model is in use, what is next, and the way to the whole story. It sits
+ * at the foot of the page, since the people come first, and moves to the top only
+ * when a decision is waiting (ADR 0108).
  *
  * Every figure is counted from the organisation's own records on the server.
  */
-export function GraduationPanel({
+export function GraduationStrip({
     graduation,
     canManage,
+    onOpen,
 }: {
     graduation: Graduation;
     canManage: boolean;
+    onOpen: (view: GraduationView) => void;
 }) {
-    const [view, setView] = useState<GraduationView | null>(null);
+    const waiting = decisionWaits(graduation);
+
+    return (
+        <section
+            aria-label="Model graduation"
+            className={cn(
+                'flex flex-col gap-3 rounded-xl border px-4 py-3 sm:flex-row sm:items-center',
+                waiting
+                    ? 'border-[#0ABFBF]/50 bg-[#0ABFBF]/6'
+                    : 'border-sidebar-border/70 dark:border-sidebar-border',
+            )}
+        >
+            <GraduationCap
+                aria-hidden
+                className="hidden size-5 shrink-0 text-muted-foreground sm:block"
+            />
+            <div className="min-w-0 flex-1">
+                <h2 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm font-semibold">
+                    Where these results come from
+                    <StagePill graduation={graduation} />
+                </h2>
+                <p className="mt-1 text-sm leading-relaxed text-foreground/75">
+                    {stageLine(graduation)}
+                </p>
+            </div>
+
+            <Button
+                size="sm"
+                variant={waiting ? 'default' : 'outline'}
+                className="shrink-0 self-start sm:self-center"
+                onClick={() =>
+                    onOpen({ tab: landingTab(graduation), requirement: null })
+                }
+            >
+                {stripAction(graduation, canManage)}
+            </Button>
+        </section>
+    );
+}
+
+/**
+ * The modal behind the strip and the confirmation each decision goes through. Kept
+ * apart from the strip, which can move between the top and foot of the page as a
+ * decision comes due, so an open modal outlives the move.
+ */
+export function GraduationDialogs({
+    graduation,
+    canManage,
+    view,
+    onView,
+}: {
+    graduation: Graduation;
+    canManage: boolean;
+    view: GraduationView | null;
+    onView: (view: GraduationView | null) => void;
+}) {
     const actions = useGraduation(graduation.model);
     const copy = MODEL_COPY[graduation.model];
-    const waiting = awaitsDecision(graduation);
-
-    const open = (tab: GraduationTab) => setView({ tab, requirement: null });
 
     return (
         <>
-            <section
-                aria-label="Model graduation"
-                className={cn(
-                    'flex flex-col gap-3 rounded-xl border px-4 py-3 shadow-sm sm:flex-row sm:items-center',
-                    waiting
-                        ? 'border-[#0ABFBF]/40 bg-[#0ABFBF]/6'
-                        : 'border-sidebar-border/70 bg-card dark:border-sidebar-border',
-                )}
-            >
-                <div className="flex min-w-0 flex-1 items-start gap-3">
-                    <span
-                        className={cn(
-                            'mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg',
-                            graduation.stage === 'graduated'
-                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                                : 'bg-[#0ABFBF]/10 text-teal-700 dark:text-[#0ABFBF]',
-                        )}
-                    >
-                        <GraduationCap className="size-4.5" />
-                    </span>
-
-                    <div className="min-w-0 flex-1">
-                        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium">
-                            Model graduation
-                            <StagePill graduation={graduation} />
-                            <button
-                                type="button"
-                                onClick={() => open('requirements')}
-                                className="rounded-sm transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                                aria-label={`${graduation.met_count} of ${graduation.total_count} requirements met — see the requirements`}
-                            >
-                                <RequirementDots graduation={graduation} />
-                            </button>
-                        </p>
-                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                            {stripLine(graduation)}
-                        </p>
-                    </div>
-                </div>
-
-                <Button
-                    size="sm"
-                    variant={waiting ? 'default' : 'outline'}
-                    className="shrink-0 self-start sm:self-center"
-                    onClick={() => open(landingTab(graduation))}
-                >
-                    {stripAction(graduation, canManage)}
-                    <ArrowRight className="size-3.5" />
-                </Button>
-            </section>
-
             <GraduationDialog
                 graduation={graduation}
                 canManage={canManage}
                 view={view}
-                onView={setView}
-                onClose={() => setView(null)}
+                onView={onView}
+                onClose={() => onView(null)}
                 training={actions.training}
                 onTrain={actions.train}
                 onActivate={actions.askToActivate}
@@ -152,7 +155,7 @@ function confirmation(
     if (pending?.kind === 'dismiss') {
         return {
             title: `Keep ${current}?`,
-            description: `Nothing changes: the ${scores} on this page keep coming from ${current}. The new model is set aside; to try again, train a new one once more history is recorded.`,
+            description: `Nothing changes: the ${scores} on this page keep coming from ${current}. The new model is set aside. To try again, train a new one once you have more records.`,
             confirmLabel: `Keep ${current}`,
         };
     }
@@ -163,11 +166,10 @@ function confirmation(
             description: (
                 <div className="flex flex-col gap-3">
                     <p>
-                        On your own people, this model wasn’t reliably more
-                        accurate than {current}. Its {scores} can look just as
-                        confident while being less reliable. From the next run,
-                        they would come from it. Earlier runs keep saying which
-                        model scored them, and you can switch back at any time.
+                        When it was tested on your own people, this model was
+                        not clearly better than {current}. Its {scores} can look
+                        just as sure while being wrong more often. You can
+                        switch back at any time.
                     </p>
                     {acknowledgement}
                 </div>
@@ -178,7 +180,7 @@ function confirmation(
 
     return {
         title: 'Switch to your own model?',
-        description: `From the next run, the ${scores} on this page come from the model trained on your records. Earlier runs keep saying which model scored them, and you can switch back at any time.`,
+        description: `From the next run, the ${scores} on this page come from the model that learned from your records. You can switch back at any time.`,
         confirmLabel: 'Switch to our model',
     };
 }
@@ -216,19 +218,15 @@ function Acknowledgement({
 
 /** What the strip's button offers, in the reader's terms. */
 function stripAction(graduation: Graduation, canManage: boolean): string {
-    if (graduation.latest?.status === 'ready') {
-        return graduation.latest.passed
-            ? 'Review the new model'
-            : 'Review and decide';
+    if (decisionWaits(graduation)) {
+        return 'Review and decide';
     }
 
     if (graduation.stage === 'graduated') {
         return 'See your model';
     }
 
-    if (graduation.gate_open) {
-        return canManage ? 'Train your own model' : 'See the details';
-    }
-
-    return 'See what’s needed';
+    return canAct(graduation) && canManage
+        ? 'Train your own model'
+        : 'See what’s needed';
 }
