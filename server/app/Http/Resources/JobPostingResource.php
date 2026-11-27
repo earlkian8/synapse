@@ -28,6 +28,7 @@ class JobPostingResource extends JsonResource
             'preferred_skills' => $this->preferred_skills ?? [],
             'requires_resume' => $this->requires_resume,
             'use_fit_scoring' => $this->use_fit_scoring,
+            'notify_applicants' => $this->notify_applicants ?? true,
             'employment_type' => $this->employment_type,
             'openings' => $this->openings,
             // Pay and place (ADR 0091).
@@ -67,6 +68,7 @@ class JobPostingResource extends JsonResource
                     'name' => $stage->name,
                     'kind' => $stage->kind,
                     'position' => $stage->position,
+                    'notify_applicant' => $stage->notify_applicant ?? true,
                 ])->values() : null,
             ] : null),
             'screening_questions' => $this->whenLoaded('screeningQuestions', fn () => $this->screeningQuestions->map(fn ($question) => [

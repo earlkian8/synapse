@@ -31,6 +31,8 @@ business logic — open/terminal checks, "what's next," hiring, rejecting — ke
 | `name` | string | Arbitrary, tenant-chosen (e.g. "Physical Assessment"). |
 | `kind` | string | `open` / `won` / `lost`. A pipeline needs exactly one `won` stage and at least one `lost` stage (enforced in the form request, not a DB constraint). |
 | `position` | smallint | Stage order. Indexed with `recruitment_pipeline_id`. |
+| `notify_applicant` | boolean | Default `true`. Whether reaching this stage emails the candidate (ADR 0109). A pipeline's second and later `lost` stages start `false`. |
+| `applicant_message` | text, nullable | The stage's own email text (≤ 2,000 characters, with `{first_name}`, `{job_title}`, `{company}`, `{stage}`); null uses the standard text. |
 | timestamps | | Deleting a stage that still has applications on it is refused (`restrictOnDelete` from `job_applications`). |
 
 ## `job_posting_screening_questions`
@@ -70,6 +72,7 @@ those two don't cover.
 | `requires_resume` | boolean | Default `true`. When `false`, the public application form makes the résumé optional. |
 | `asks_expected_salary` | boolean | Default `true`. When `false`, applicants aren't asked their expected pay. |
 | `use_fit_scoring` | boolean | Default `true`. When `false`, the pipeline skips the automatic fit score/ranking; candidates sort by applied date instead. |
+| `notify_applicants` | boolean | Default `true`. The posting's off switch for candidate emails (ADR 0109). |
 | `status` | string | draft / open / closed / filled. Indexed. |
 | `closing_date` | date, nullable | |
 | `posted_by` | FK → users, nullable | The recruiter (actor). |

@@ -43,6 +43,8 @@ class StoreInterviewRequest extends FormRequest
                     ->where('recruitment_pipeline_id', $pipelineId)
                     ->where('kind', 'open'),
             ],
+            // Whether that move emails the candidate (ADR 0109); on unless turned off.
+            'notify_candidate' => ['boolean'],
         ];
     }
 }

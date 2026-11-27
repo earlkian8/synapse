@@ -56,6 +56,10 @@ decision, and the **requester** when a reward is handed over or declined, or the
 points are adjusted.
 Problem reports (category `support`, ADR 0096) tell the **sender** when a platform admin
 moves their report on or replies, linking to `/help/reports?report=PR-…`.
+Recruitment **candidates** are not users, so they are not reached through `Notifier`:
+`CandidateEmails` sends them `CandidateStageNotification` on demand, by mail only, as
+they move through a pipeline. HR controls it per stage, per posting and per move, not
+through personal preferences ([ADR 0109](../decisions/0109-candidates-are-emailed-as-they-move-through-the-pipeline.md)).
 `Notifier::holdersOf()` is the audience query behind `toPermission`, exposed so the
 digest can tell who already hears about everybody. The mobile app has no push channel
 of its own, so a reminder reaches a phone only as email or web push. Every call funnels through

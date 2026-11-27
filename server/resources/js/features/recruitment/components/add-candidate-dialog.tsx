@@ -12,8 +12,11 @@ import {
     ModalIcon,
 } from '@/components/modal';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { useCandidateEmailing } from '../candidate-email';
 import {
     SALARY_PERIOD_OPTIONS,
     SOURCE_LABELS,
@@ -95,6 +98,8 @@ function FormBody({
         expected_salary_period: salaryPeriod,
         cover_note: '',
         rating: null as number | null,
+        // The "application received" email (ADR 0109).
+        notify_candidate: true,
     });
 
     const isNew = data.applicant_id === NEW;
@@ -108,6 +113,13 @@ function FormBody({
                   ) ?? null),
         [isNew, data.applicant_id, options.applicants],
     );
+
+    // Offered only when adding them would send the entry stage's email.
+    const emailing = useCandidateEmailing();
+    const entryStage = emailing.stages.find((s) => s.kind === 'open');
+    const candidateEmail = isNew ? data.email.trim() : selected?.email;
+    const offersEmail =
+        emailing.enabled && entryStage?.notify_applicant !== false;
 
     const submit = (event: React.FormEvent) => {
         event.preventDefault();
@@ -394,6 +406,29 @@ function FormBody({
                         className="flex w-full resize-y rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 aria-invalid:border-destructive aria-invalid:ring-destructive/20"
                     />
                 </FormField>
+
+                {offersEmail && (
+                    <label className="flex items-start gap-3 rounded-lg border bg-muted/40 p-3">
+                        <Checkbox
+                            checked={data.notify_candidate}
+                            onCheckedChange={(value) =>
+                                setData('notify_candidate', value === true)
+                            }
+                            disabled={!candidateEmail}
+                            className="mt-0.5"
+                        />
+                        <span className="min-w-0 space-y-0.5">
+                            <Label className="cursor-pointer">
+                                Email them that their application was received
+                            </Label>
+                            <span className="block text-xs break-words text-muted-foreground">
+                                {candidateEmail
+                                    ? `Sent to ${candidateEmail}. Turn off for someone who hasn't agreed to be put forward yet.`
+                                    : 'Add an email address to send it.'}
+                            </span>
+                        </span>
+                    </label>
+                )}
             </ModalBody>
 
             <ModalFooter>

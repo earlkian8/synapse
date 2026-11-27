@@ -30,12 +30,17 @@ class RecruitmentPipelineStage extends Model
         'name',
         'kind',
         'position',
+        // Whether reaching this stage emails the candidate, and in whose words
+        // (ADR 0109).
+        'notify_applicant',
+        'applicant_message',
     ];
 
     protected function casts(): array
     {
         return [
             'position' => 'integer',
+            'notify_applicant' => 'boolean',
         ];
     }
 

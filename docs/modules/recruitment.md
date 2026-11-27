@@ -7,7 +7,9 @@ became tenant-defined data is [ADR 0029](../decisions/0029-configurable-recruitm
 a posting's pay and place, and interviewing without the board, are
 [ADR 0091](../decisions/0091-postings-say-what-they-pay-and-anyone-assigned-can-interview.md);
 reading résumés and matching skills by meaning is
-[ADR 0097](../decisions/0097-the-ats-reads-the-resume-and-matches-skills-by-meaning.md).
+[ADR 0097](../decisions/0097-the-ats-reads-the-resume-and-matches-skills-by-meaning.md);
+emailing candidates as they move is
+[ADR 0109](../decisions/0109-candidates-are-emailed-as-they-move-through-the-pipeline.md).
 This is the *how*. Everything is tenant-scoped (ADR 0005).
 
 Recruitment is deliberately **generic** — a SaaS HR ERP is used by every department, not
@@ -309,6 +311,60 @@ activity log, notifications), reusing the same support classes the controllers d
 - A pipeline name another has in any case, or two stages of one name, is refused.
 - **Retrieval:** "what hiring stages do we use?" carries every pipeline's flow.
 
+## Candidate emails
+
+Candidates are emailed as their application moves
+([ADR 0109](../decisions/0109-candidates-are-emailed-as-they-move-through-the-pipeline.md)).
+`App\Support\Recruitment\CandidateEmails` decides whether to send, writes the words
+and sends the email (`App\Notifications\CandidateStageNotification`, mail only, sent at
+once).
+
+- **What is sent** depends on the stage's `kind`, not its name:
+
+  | Reaching | Email | Subject |
+  | --- | --- | --- |
+  | the first open stage, as a new application | received | "We received your application for …" (links to the role while it is open) |
+  | another open stage | moved on | "Your application for …: {stage}" |
+  | the `won` stage | selected | "Congratulations — … at {company}" |
+  | a `lost` stage | not moving forward | "An update on your application for …" |
+
+- **When.** `JobApplication`'s `updated` hook catches every change of stage: board,
+  modal, *Advance*, interview booking, hire, assistant. A new application is announced
+  by whoever took it in: the careers page, *Add candidate*, `add_application`.
+  Factories and seeders send nothing, and `CandidateEmails::withoutSending()` pauses
+  everything for a batch.
+- **Switches (all on by default).** All of these must allow it, and the candidate
+  needs an email address:
+  - the **stage**: *Emails the candidate* in the pipeline editor
+    (`notify_applicant`);
+  - the **posting**: *Email candidates as they move* in the posting form
+    (`notify_applicants`);
+  - the **move**: `notify_candidate` on the stage, reject, hire, interview and
+    add-candidate endpoints and on the assistant's tools. In the UI it is the *Email the
+    candidate* item in *Move to…*, a checkbox in the Hire and Reject confirmations, the
+    candidate modal's *Email {name} as you move them* switch (which also covers interview
+    booking), and a checkbox in *Add candidate*.
+- **Not news, not sent.** A step back between in-progress stages is treated as a
+  correction. Staying put is not a move. Bringing a rejected candidate back is emailed.
+- **A stage's own words.** *Write your own* in the pipeline editor opens
+  `applicant_message` (2,000 characters). The standard text shows as its placeholder,
+  and `{first_name}`, `{job_title}`, `{company}` and `{stage}` can be inserted. A blank
+  line starts a new paragraph. The pipeline card marks a stage with its own text (pen)
+  or with emails off (crossed-out envelope).
+- **Never the reason.** `rejected_reason` stays on the record. The reject field says
+  "kept on the record, never emailed".
+- **From the company.** The sender's name is the organisation's, and replies go to its
+  contact email when one is set. The address is the platform's `MAIL_FROM`.
+- **Safe.** Sending waits for the transaction to commit, so a rolled-back hire sends
+  nothing. A mail failure is reported and the move stands. A sent email is logged
+  (`event: notified`, "Emailed Jane Doe: moved to Screening"), and the toast adds "We
+  emailed the candidate." The assistant's result says "Emailed jane@…".
+- **The candidate's name is escaped** before it goes into the Markdown email, so a name
+  typed on the careers page cannot become a link.
+- New lost stages after the first start with emails off, because "not moving forward" is
+  the wrong thing to tell someone who withdrew. The migration did the same for existing
+  pipelines.
+
 ## Due dates
 
 A published (`open`) posting must carry a **closing date** — the create/edit form
@@ -395,6 +451,8 @@ the [schema doc](../database/recruitment-tables.md). Highlights:
   — once hired — `hired_employee_id`.
 - An **interview** belongs to an application; scheduling one advances the application to
   the pipeline's next open stage by default (or an explicit target stage).
+- **Candidate emails** (ADR 0109): a stage's `notify_applicant` and `applicant_message`,
+  and a posting's `notify_applicants`.
 
 ## Backend
 
@@ -638,6 +696,13 @@ recruitment data at all, which is what makes the module's empty state — the
   refused, My interviews shows only one's own (without the expected salary), an
   interviewer records their own verdict but not another's, the résumé is readable only
   for one's own candidates, the redirect from `/recruitment`, and the notification.
+- `tests/Feature/Recruitment/CandidateEmailsTest.php` — candidate emails (ADR 0109):
+  each of the four emails, every switch (stage, posting, move, missing address, a step
+  back, reinstating), each path (board move, reject, hire after commit, interview
+  booking, careers page, *Add candidate*, assistant), that the reason is never sent, the
+  stage's own words with placeholders, the escaped name, a mail outage leaving the move
+  in place, pipeline saves keeping or setting the switches, the message cap, the posting
+  switch, and the migration's later-lost-stage backfill.
 - `tests/Feature/Careers/PublicCareersTest.php` — the public board and apply flow,
   including an **optional-résumé** posting accepting a submission without one, and
   screening questions round-tripping into `screening_answers`.

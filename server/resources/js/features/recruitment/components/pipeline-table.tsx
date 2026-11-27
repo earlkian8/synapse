@@ -31,7 +31,11 @@ type Props = {
     can: RecruitmentPermissions;
     filtered: boolean;
     onOpen: (application: Application) => void;
-    onMove: (application: Application, stageId: number) => void;
+    onMove: (
+        application: Application,
+        stageId: number,
+        notify?: boolean,
+    ) => void;
     onHire: (application: Application) => void;
     onReject: (application: Application) => void;
     onAdd: () => void;

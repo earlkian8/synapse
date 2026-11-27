@@ -50,6 +50,7 @@ import type {
     RecruitmentPermissions,
 } from '../types';
 import { ApplicantInsights } from './applicant-insights';
+import { CandidateEmailSwitch } from './candidate-email-switch';
 import { FitMeter } from './fit-score';
 import { RatingStars } from './rating-stars';
 import { StageBadge } from './stage-badge';
@@ -80,6 +81,9 @@ export function ApplicationDetailDialog({
 }: Props) {
     const [detail, setDetail] = useState<ApplicationDetail | null>(null);
     const [openedId, setOpenedId] = useState<number | null>(null);
+    // Whether moves made here email the candidate (ADR 0109) — on again for
+    // every candidate opened.
+    const [notify, setNotify] = useState(true);
 
     const load = useCallback(() => {
         if (!application) {
@@ -103,6 +107,7 @@ export function ApplicationDetailDialog({
     if (open && application && application.id !== openedId) {
         setOpenedId(application.id);
         setDetail(null);
+        setNotify(true);
     }
 
     if (!open && openedId !== null) {
@@ -121,7 +126,7 @@ export function ApplicationDetailDialog({
     const move = (stageId: number) =>
         router.patch(
             recruitmentRoutes.applicationStage(current.id),
-            { stage_id: stageId },
+            { stage_id: stageId, notify_candidate: notify },
             { preserveScroll: true, onSuccess: load },
         );
 
@@ -135,14 +140,14 @@ export function ApplicationDetailDialog({
     const reject = (reason: string) =>
         router.patch(
             recruitmentRoutes.applicationReject(current.id),
-            { reason },
+            { reason, notify_candidate: notify },
             { preserveScroll: true, onSuccess: () => onOpenChange(false) },
         );
 
     const hire = () =>
         router.post(
             recruitmentRoutes.applicationHire(current.id),
-            {},
+            { notify_candidate: notify },
             { preserveScroll: true, onSuccess: () => onOpenChange(false) },
         );
 
@@ -306,12 +311,22 @@ export function ApplicationDetailDialog({
                         {/* Where they stand, and how to move them */}
                         {!terminal && (
                             <ModalSection title="Pipeline stage">
-                                <StageStepper
-                                    stages={openStages}
-                                    currentStageId={current.stage_id}
-                                    canMove={can.managePipeline}
-                                    onMove={move}
-                                />
+                                <div className="space-y-2">
+                                    <StageStepper
+                                        stages={openStages}
+                                        currentStageId={current.stage_id}
+                                        canMove={can.managePipeline}
+                                        onMove={move}
+                                    />
+                                    {(can.managePipeline || can.hire) && (
+                                        <CandidateEmailSwitch
+                                            firstName={applicant?.first_name}
+                                            email={applicant?.email}
+                                            checked={notify}
+                                            onChange={setNotify}
+                                        />
+                                    )}
+                                </div>
                             </ModalSection>
                         )}
 
@@ -375,6 +390,7 @@ export function ApplicationDetailDialog({
                             canSchedule={can.scheduleInterviews && !terminal}
                             interviewers={interviewers}
                             onChanged={load}
+                            notify={notify}
                         />
                     </div>
 
@@ -546,7 +562,7 @@ function DecisionBar({
                                 onReject(reason);
                             }
                         }}
-                        placeholder="Optional — shown on the candidate's record"
+                        placeholder="Optional — kept on the record, never emailed"
                         className="h-9"
                     />
                 </div>
@@ -631,11 +647,14 @@ function InterviewsSection({
     detail,
     canSchedule,
     interviewers,
+    notify,
     onChanged,
 }: {
     detail: ApplicationDetail | null;
     canSchedule: boolean;
     interviewers: InterviewerRef[];
+    /** Whether the move a booking makes emails the candidate (ADR 0109). */
+    notify: boolean;
     onChanged: () => void;
 }) {
     const [showForm, setShowForm] = useState(false);
@@ -667,6 +686,7 @@ function InterviewsSection({
                 scheduled_at: scheduledAt,
                 mode,
                 location: location || null,
+                notify_candidate: notify,
             },
             {
                 preserveScroll: true,

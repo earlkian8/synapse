@@ -81,6 +81,14 @@ export const EVENT_META: Record<string, EventStyle> = {
         bg: 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20',
         dot: 'bg-rose-500',
     },
+    // Somebody was told something — e.g. a candidate emailed about their
+    // application (ADR 0109).
+    notified: {
+        label: 'Notified',
+        text: 'text-sky-700 dark:text-sky-400',
+        bg: 'bg-sky-50 dark:bg-sky-500/10 border-sky-200 dark:border-sky-500/20',
+        dot: 'bg-sky-500',
+    },
     default: {
         label: 'Event',
         text: 'text-neutral-600 dark:text-neutral-400',

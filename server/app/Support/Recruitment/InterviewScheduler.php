@@ -24,11 +24,12 @@ class InterviewScheduler
      * the application's current one — the same one-click convenience the old
      * hardcoded "applied/screening → interview" rule gave, generalised to any
      * pipeline. Never moves backward, and never off the application's own
-     * pipeline.
+     * pipeline. The move emails the candidate like any other unless
+     * `$notifyCandidate` is false (ADR 0109).
      *
      * @param  array<string, mixed>  $data  Validated interview attributes.
      */
-    public static function book(JobApplication $application, array $data, ?RecruitmentPipelineStage $targetStage = null): Interview
+    public static function book(JobApplication $application, array $data, ?RecruitmentPipelineStage $targetStage = null, bool $notifyCandidate = true): Interview
     {
         $interview = $application->interviews()->create($data);
 
@@ -46,7 +47,7 @@ class InterviewScheduler
             && $targetStage->recruitment_pipeline_id === $pipeline->id
             && $targetStage->position > $application->pipelineStage->position
         ) {
-            $application->moveTo($targetStage);
+            $application->moveTo($targetStage, $notifyCandidate);
         }
 
         return $interview;

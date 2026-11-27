@@ -13,6 +13,7 @@ use App\Support\ActivityLogger;
 use App\Support\Notifier;
 use App\Support\Recruitment\ApplicantInsights;
 use App\Support\Recruitment\ApplicantScorer;
+use App\Support\Recruitment\CandidateEmails;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,7 +35,7 @@ class JobApplicationController extends Controller
             return $this->respond('That candidate is already in this pipeline.', 'warning');
         }
 
-        $jobPosting->applications()->create([
+        $application = $jobPosting->applications()->create([
             'applicant_id' => $applicant->id,
             'recruitment_pipeline_stage_id' => $jobPosting->pipeline->entryStage()->id,
             'expected_salary' => $data['expected_salary'] ?? null,
@@ -62,7 +63,10 @@ class JobApplicationController extends Controller
             actor: $request->user(),
         );
 
-        return $this->respond('Candidate added to the pipeline.');
+        // Sourced candidates hear from us too, unless the recruiter says not yet.
+        CandidateEmails::stageReached($application, null, $request->boolean('notify_candidate', true));
+
+        return $this->respond('Candidate added to the pipeline.'.$this->emailed($application));
     }
 
     /**
@@ -168,10 +172,11 @@ class JobApplicationController extends Controller
                     ->where('recruitment_pipeline_id', $pipeline->id)
                     ->where('kind', 'open'),
             ],
+            'notify_candidate' => ['boolean'],
         ]);
 
         $stage = RecruitmentPipelineStage::findOrFail($validated['stage_id']);
-        $application->moveTo($stage);
+        $application->moveTo($stage, $request->boolean('notify_candidate', true));
 
         ActivityLogger::log(
             event: 'updated',
@@ -182,7 +187,7 @@ class JobApplicationController extends Controller
             subjectLabel: $application->applicant->full_name,
         );
 
-        return $this->respond('Candidate moved to '.$stage->name.'.');
+        return $this->respond('Candidate moved to '.$stage->name.'.'.$this->emailed($application));
     }
 
     /**
@@ -203,13 +208,14 @@ class JobApplicationController extends Controller
                     ->where('recruitment_pipeline_id', $pipeline->id)
                     ->where('kind', 'lost'),
             ],
+            'notify_candidate' => ['boolean'],
         ]);
 
         $lostStage = isset($validated['lost_stage_id'])
             ? RecruitmentPipelineStage::findOrFail($validated['lost_stage_id'])
             : null;
 
-        $application->rejectWith($lostStage, $validated['reason'] ?? null);
+        $application->rejectWith($lostStage, $validated['reason'] ?? null, $request->boolean('notify_candidate', true));
 
         ActivityLogger::log(
             event: 'updated',
@@ -219,7 +225,7 @@ class JobApplicationController extends Controller
             subjectLabel: $application->applicant->full_name,
         );
 
-        return $this->respond('Application rejected.');
+        return $this->respond('Application rejected.'.$this->emailed($application));
     }
 
     /**
@@ -272,6 +278,14 @@ class JobApplicationController extends Controller
             'years_experience' => $data['years_experience'] ?? null,
             'source' => $data['source'] ?? 'other',
         ]);
+    }
+
+    /**
+     * The toast's second sentence when the candidate was emailed (ADR 0109).
+     */
+    private function emailed(JobApplication $application): string
+    {
+        return $application->candidateEmailed ? ' We emailed the candidate.' : '';
     }
 
     private function respond(string $message, string $type = 'success'): RedirectResponse

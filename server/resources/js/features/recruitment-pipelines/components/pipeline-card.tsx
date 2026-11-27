@@ -1,4 +1,11 @@
-import { ChevronRight, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import {
+    ChevronRight,
+    MailX,
+    MoreHorizontal,
+    PenLine,
+    Pencil,
+    Trash2,
+} from 'lucide-react';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -78,7 +85,16 @@ export function PipelineCard({ pipeline, canManage, onEdit, onDelete }: Props) {
                         {index > 0 && (
                             <ChevronRight className="size-3 shrink-0 text-muted-foreground/50" />
                         )}
-                        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium">
+                        <span
+                            className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium"
+                            title={
+                                !stage.notify_applicant
+                                    ? 'Candidates are not emailed at this stage'
+                                    : stage.applicant_message
+                                      ? 'Candidates get this stage’s own email'
+                                      : undefined
+                            }
+                        >
                             <span
                                 className={cn(
                                     'size-1.5 shrink-0 rounded-full',
@@ -86,6 +102,19 @@ export function PipelineCard({ pipeline, canManage, onEdit, onDelete }: Props) {
                                 )}
                             />
                             {stage.name}
+                            {!stage.notify_applicant ? (
+                                <MailX
+                                    className="size-3 text-muted-foreground"
+                                    aria-label="No candidate email"
+                                />
+                            ) : (
+                                stage.applicant_message && (
+                                    <PenLine
+                                        className="size-3 text-[#0ABFBF]"
+                                        aria-label="Own email wording"
+                                    />
+                                )
+                            )}
                         </span>
                     </span>
                 ))}

@@ -38,7 +38,10 @@ class RecruitmentSeeder extends Seeder
     /**
      * The pipelines this tenant hires through: name => [is_default, stages].
      *
-     * @var array<string, array{default: bool, stages: list<array{0: string, 1: string}>}>
+     * A third entry is the stage's own email to candidates (ADR 0109), so the
+     * demo shows a written message beside the standard wording.
+     *
+     * @var array<string, array{default: bool, stages: list<array{0: string, 1: string, 2?: string}>}>
      */
     private const PIPELINES = [
         'Standard Hiring' => [
@@ -59,7 +62,7 @@ class RecruitmentSeeder extends Seeder
             'default' => false,
             'stages' => [
                 ['Applied', 'open'],
-                ['Trial Shift', 'open'],
+                ['Trial Shift', 'open', "Hi {first_name}, you're through to a paid trial shift for {job_title}. Our operations supervisor will call you to agree a date. Please bring a valid government ID and wear closed shoes on the day."],
                 ['Supervisor Sign-off', 'open'],
                 ['Onboarded', 'won'],
                 ['Not Selected', 'lost'],
@@ -230,11 +233,20 @@ class RecruitmentSeeder extends Seeder
             );
 
             if ($pipeline->stages()->doesntExist()) {
-                foreach ($config['stages'] as $position => [$stageName, $kind]) {
+                $lost = 0;
+
+                foreach ($config['stages'] as $position => $stage) {
+                    [$stageName, $kind] = $stage;
+                    $lost += $kind === 'lost' ? 1 : 0;
+
                     $pipeline->stages()->create([
                         'name' => $stageName,
                         'kind' => $kind,
                         'position' => $position,
+                        // Only the first lost stage sends the rejection email;
+                        // a later one ("Withdrew") would be the wrong words.
+                        'notify_applicant' => $kind !== 'lost' || $lost === 1,
+                        'applicant_message' => $stage[2] ?? null,
                     ]);
                 }
             }

@@ -27,6 +27,8 @@ class RecruitmentPipelineResource extends JsonResource
                 'name' => $stage->name,
                 'kind' => $stage->kind,
                 'position' => $stage->position,
+                'notify_applicant' => $stage->notify_applicant ?? true,
+                'applicant_message' => $stage->applicant_message,
             ])->values()),
 
             'postings_count' => $this->whenCounted('postings'),

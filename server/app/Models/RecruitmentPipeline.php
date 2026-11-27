@@ -81,7 +81,7 @@ class RecruitmentPipeline extends Model
      * dropped-but-still-referenced stage raises rather than silently failing at
      * the database.
      *
-     * @param  array<int, array{id?: int, name: string, kind: string}>  $stages
+     * @param  array<int, array{id?: int, name: string, kind: string, notify_applicant?: bool, applicant_message?: string|null}>  $stages
      *
      * @throws RuntimeException when a removed stage still has applications on it.
      */
@@ -101,18 +101,35 @@ class RecruitmentPipeline extends Model
             $this->stages()->whereIn('id', $removedIds)->delete();
         }
 
+        $lostSoFar = 0;
+
         foreach ($stages as $index => $stage) {
+            $lostSoFar += $stage['kind'] === 'lost' ? 1 : 0;
+
+            // A caller that says nothing about candidate emails (ADR 0109) — the
+            // assistant, an older client — leaves a kept stage's as they were.
+            $emails = array_intersect_key($stage, array_flip(['notify_applicant', 'applicant_message']));
+
+            if (array_key_exists('applicant_message', $emails)) {
+                $emails['applicant_message'] = filled($emails['applicant_message']) ? trim($emails['applicant_message']) : null;
+            }
+
             if (! empty($stage['id'])) {
                 $this->stages()->whereKey($stage['id'])->update([
                     'name' => $stage['name'],
                     'kind' => $stage['kind'],
                     'position' => $index,
+                    ...$emails,
                 ]);
             } else {
                 $this->stages()->create([
                     'name' => $stage['name'],
                     'kind' => $stage['kind'],
                     'position' => $index,
+                    // A second lost stage is usually "Withdrawn": the standard
+                    // rejection wording would be wrong there, so it starts quiet.
+                    'notify_applicant' => $stage['kind'] !== 'lost' || $lostSoFar === 1,
+                    ...$emails,
                 ]);
             }
         }

@@ -4,6 +4,7 @@ namespace App\Http\Requests\Recruitment;
 
 use App\Models\RecruitmentPipeline;
 use App\Models\RecruitmentPipelineStage;
+use App\Support\Recruitment\CandidateEmails;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -49,6 +50,9 @@ class StoreRecruitmentPipelineRequest extends FormRequest
             ],
             'stages.*.name' => ['required', 'string', 'max:255'],
             'stages.*.kind' => ['required', Rule::in(RecruitmentPipelineStage::KINDS)],
+            // What the candidate is told on reaching the stage (ADR 0109).
+            'stages.*.notify_applicant' => ['sometimes', 'boolean'],
+            'stages.*.applicant_message' => ['nullable', 'string', 'max:'.CandidateEmails::MESSAGE_MAX],
         ];
     }
 

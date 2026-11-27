@@ -20,7 +20,12 @@ type Props = PipelinesPageProps & {
  * the Recruitment Pipelines screen and by the setup wizard's step for it, from
  * the same props.
  */
-export function PipelinesManager({ pipelines, can, heading }: Props) {
+export function PipelinesManager({
+    pipelines,
+    can,
+    candidate_emails,
+    heading,
+}: Props) {
     const [formPipeline, setFormPipeline] = useState<Pipeline | null>(null);
     const [formOpen, setFormOpen] = useState(false);
     const [target, setTarget] = useState<Pipeline | null>(null);
@@ -93,6 +98,7 @@ export function PipelinesManager({ pipelines, can, heading }: Props) {
             <PipelineFormDialog
                 pipeline={formPipeline}
                 open={formOpen}
+                emails={candidate_emails}
                 onOpenChange={setFormOpen}
             />
 

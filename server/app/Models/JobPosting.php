@@ -42,6 +42,7 @@ class JobPosting extends Model
         'preferred_skills',
         'requires_resume',
         'use_fit_scoring',
+        'notify_applicants',
         'employment_type',
         'openings',
         'salary_min',
@@ -71,6 +72,8 @@ class JobPosting extends Model
             'preferred_skills' => 'array',
             'requires_resume' => 'boolean',
             'use_fit_scoring' => 'boolean',
+            // Email candidates as they move (ADR 0109).
+            'notify_applicants' => 'boolean',
             'closing_date' => 'date',
         ];
     }

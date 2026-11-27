@@ -21,7 +21,8 @@ class HireController extends Controller
      *
      * Hiring no longer creates a login (ADR 0026): the new hire is *invited* to
      * claim the roster line with an account they register themselves. The recruiter
-     * can hold that invitation back with `send_invitation`.
+     * can hold that invitation back with `send_invitation`, and the "you've been
+     * selected" email with `notify_candidate` (ADR 0109).
      */
     public function __invoke(Request $request, JobApplication $application): RedirectResponse
     {
@@ -30,12 +31,15 @@ class HireController extends Controller
         $sendInvitation = $request->boolean('send_invitation', true);
 
         try {
-            $employee = ApplicantHirer::hire($application, $request->user(), $sendInvitation);
+            $employee = ApplicantHirer::hire($application, $request->user(), $sendInvitation, $request->boolean('notify_candidate', true));
         } catch (RuntimeException $e) {
             return $this->respond($e->getMessage(), 'warning');
         }
 
-        return $this->respond("{$application->applicant->full_name} hired — employee {$employee->employee_no} created.");
+        return $this->respond(
+            "{$application->applicant->full_name} hired — employee {$employee->employee_no} created."
+            .($application->candidateEmailed ? ' We emailed them the news.' : ''),
+        );
     }
 
     private function respond(string $message, string $type = 'success'): RedirectResponse

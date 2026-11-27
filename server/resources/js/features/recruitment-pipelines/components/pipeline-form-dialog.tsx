@@ -24,21 +24,67 @@ import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
-import { KIND_DOT, KIND_OPTIONS, STANDARD_TEMPLATE } from '../constants';
+import {
+    emailMomentFor,
+    KIND_DOT,
+    KIND_OPTIONS,
+    STANDARD_TEMPLATE,
+} from '../constants';
 import { recruitmentPipelineRoutes } from '../routes';
-import type { Pipeline, StageDraft, StageKind } from '../types';
+import type {
+    CandidateEmailSettings,
+    Pipeline,
+    StageDraft,
+    StageKind,
+} from '../types';
+import { StageEmailSettings } from './stage-email-settings';
 
 type Props = {
     pipeline: Pipeline | null;
     open: boolean;
+    /** The standard candidate emails, shown as each stage's placeholder. */
+    emails: CandidateEmailSettings;
     onOpenChange: (open: boolean) => void;
 };
 
-function emptyStage(): StageDraft {
-    return { name: '', kind: 'open' };
+/**
+ * A stage being edited carries a client-only key, so a row keeps its own
+ * state (an open message editor) when the list is reordered.
+ */
+type StageRowDraft = StageDraft & {
+    key: string;
+    notify_applicant: boolean;
+    applicant_message: string;
+};
+
+let nextKey = 0;
+
+function withKey(stage: StageDraft): StageRowDraft {
+    nextKey += 1;
+
+    return {
+        ...stage,
+        notify_applicant: stage.notify_applicant ?? true,
+        applicant_message: stage.applicant_message ?? '',
+        key: `stage-${nextKey}`,
+    };
 }
 
-export function PipelineFormDialog({ pipeline, open, onOpenChange }: Props) {
+function emptyStage(): StageRowDraft {
+    return withKey({
+        name: '',
+        kind: 'open',
+        notify_applicant: true,
+        applicant_message: '',
+    });
+}
+
+export function PipelineFormDialog({
+    pipeline,
+    open,
+    emails,
+    onOpenChange,
+}: Props) {
     const isEditing = Boolean(pipeline);
 
     return (
@@ -58,6 +104,7 @@ export function PipelineFormDialog({ pipeline, open, onOpenChange }: Props) {
                     <FormBody
                         key={pipeline?.id ?? 'new'}
                         pipeline={pipeline}
+                        emails={emails}
                         onDone={() => onOpenChange(false)}
                     />
                 )}
@@ -68,9 +115,11 @@ export function PipelineFormDialog({ pipeline, open, onOpenChange }: Props) {
 
 function FormBody({
     pipeline,
+    emails,
     onDone,
 }: {
     pipeline: Pipeline | null;
+    emails: CandidateEmailSettings;
     onDone: () => void;
 }) {
     const isEditing = Boolean(pipeline);
@@ -79,13 +128,20 @@ function FormBody({
         name: pipeline?.name ?? '',
         is_default: pipeline?.is_default ?? false,
         stages: pipeline?.stages?.length
-            ? pipeline.stages.map((s): StageDraft => ({
-                  id: s.id,
-                  name: s.name,
-                  kind: s.kind,
-              }))
+            ? pipeline.stages.map((s): StageRowDraft =>
+                  withKey({
+                      id: s.id,
+                      name: s.name,
+                      kind: s.kind,
+                      notify_applicant: s.notify_applicant ?? true,
+                      applicant_message: s.applicant_message ?? '',
+                  }),
+              )
             : [emptyStage()],
     });
+
+    // Where a new application lands: its stage sends the "received" email.
+    const entryIndex = data.stages.findIndex((s) => s.kind === 'open');
 
     const setStage = (index: number, patch: Partial<StageDraft>) =>
         setData(
@@ -121,10 +177,7 @@ function FormBody({
     };
 
     const applyTemplate = () =>
-        setData(
-            'stages',
-            STANDARD_TEMPLATE.map((s) => ({ ...s })),
-        );
+        setData('stages', STANDARD_TEMPLATE.map(withKey));
 
     const stagesError =
         (errors as Record<string, string>)['stages'] ?? undefined;
@@ -135,7 +188,13 @@ function FormBody({
         transform((payload) => ({
             ...payload,
             stages: payload.stages
-                .map((s) => ({ id: s.id, name: s.name.trim(), kind: s.kind }))
+                .map((s) => ({
+                    id: s.id,
+                    name: s.name.trim(),
+                    kind: s.kind,
+                    notify_applicant: s.notify_applicant,
+                    applicant_message: s.applicant_message.trim() || null,
+                }))
                 .filter((s) => s.name.length > 0),
         }));
 
@@ -182,6 +241,9 @@ function FormBody({
                             <p className="mt-0.5 text-xs text-muted-foreground">
                                 The order candidates move through. Needs exactly
                                 one Hired stage and at least one Rejected stage.
+                                Candidates are emailed as they reach each stage
+                                — switch it off, or write your own words, per
+                                stage.
                             </p>
                         </div>
                         <Button
@@ -205,13 +267,20 @@ function FormBody({
                     <div className="space-y-2">
                         {data.stages.map((stage, index) => (
                             <StageRow
-                                key={index}
+                                key={stage.key}
                                 index={index}
                                 stage={stage}
                                 total={data.stages.length}
+                                isEntry={index === entryIndex}
+                                emails={emails}
                                 error={
                                     (errors as Record<string, string>)[
                                         `stages.${index}.name`
+                                    ]
+                                }
+                                messageError={
+                                    (errors as Record<string, string>)[
+                                        `stages.${index}.applicant_message`
                                     ]
                                 }
                                 onChange={(patch) => setStage(index, patch)}
@@ -257,15 +326,21 @@ function StageRow({
     index,
     stage,
     total,
+    isEntry,
+    emails,
     error,
+    messageError,
     onChange,
     onMove,
     onRemove,
 }: {
     index: number;
-    stage: StageDraft;
+    stage: StageRowDraft;
     total: number;
+    isEntry: boolean;
+    emails: CandidateEmailSettings;
     error?: string;
+    messageError?: string;
     onChange: (patch: Partial<StageDraft>) => void;
     onMove: (direction: -1 | 1) => void;
     onRemove: () => void;
@@ -298,48 +373,64 @@ function StageRow({
                 </button>
             </div>
 
-            <div className="grid flex-1 gap-2 sm:grid-cols-[1fr_1fr]">
-                <div>
-                    <Input
-                        value={stage.name}
-                        onChange={(e) => onChange({ name: e.target.value })}
-                        placeholder="Stage name"
-                        aria-label={`${position} name`}
-                        aria-invalid={error ? true : undefined}
-                    />
-                    <InputError message={error} role="alert" className="mt-1" />
+            <div className="min-w-0 flex-1 space-y-2">
+                <div className="grid gap-2 sm:grid-cols-[1fr_1fr]">
+                    <div>
+                        <Input
+                            value={stage.name}
+                            onChange={(e) => onChange({ name: e.target.value })}
+                            placeholder="Stage name"
+                            aria-label={`${position} name`}
+                            aria-invalid={error ? true : undefined}
+                        />
+                        <InputError
+                            message={error}
+                            role="alert"
+                            className="mt-1"
+                        />
+                    </div>
+
+                    <fieldset
+                        className="flex items-center gap-3 rounded-md border border-input px-2.5"
+                        aria-label={`${position} meaning`}
+                    >
+                        {KIND_OPTIONS.map((option) => (
+                            <label
+                                key={option.value}
+                                className="flex items-center gap-1.5 py-2 text-xs whitespace-nowrap"
+                            >
+                                <input
+                                    type="radio"
+                                    name={`stage-kind-${index}`}
+                                    checked={stage.kind === option.value}
+                                    onChange={() =>
+                                        onChange({
+                                            kind: option.value as StageKind,
+                                        })
+                                    }
+                                    className="accent-[#0ABFBF]"
+                                />
+                                <span
+                                    className={cn(
+                                        'size-1.5 rounded-full',
+                                        KIND_DOT[option.value],
+                                    )}
+                                />
+                                {option.label}
+                            </label>
+                        ))}
+                    </fieldset>
                 </div>
 
-                <fieldset
-                    className="flex items-center gap-3 rounded-md border border-input px-2.5"
-                    aria-label={`${position} meaning`}
-                >
-                    {KIND_OPTIONS.map((option) => (
-                        <label
-                            key={option.value}
-                            className="flex items-center gap-1.5 py-2 text-xs whitespace-nowrap"
-                        >
-                            <input
-                                type="radio"
-                                name={`stage-kind-${index}`}
-                                checked={stage.kind === option.value}
-                                onChange={() =>
-                                    onChange({
-                                        kind: option.value as StageKind,
-                                    })
-                                }
-                                className="accent-[#0ABFBF]"
-                            />
-                            <span
-                                className={cn(
-                                    'size-1.5 rounded-full',
-                                    KIND_DOT[option.value],
-                                )}
-                            />
-                            {option.label}
-                        </label>
-                    ))}
-                </fieldset>
+                <StageEmailSettings
+                    position={position}
+                    moment={emailMomentFor(stage.kind, isEntry)}
+                    notify={stage.notify_applicant}
+                    message={stage.applicant_message}
+                    settings={emails}
+                    error={messageError}
+                    onChange={onChange}
+                />
             </div>
 
             <button

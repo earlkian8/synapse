@@ -137,6 +137,7 @@ function FormBody({
         requires_resume: posting?.requires_resume ?? true,
         asks_expected_salary: posting?.asks_expected_salary ?? true,
         use_fit_scoring: posting?.use_fit_scoring ?? true,
+        notify_applicants: posting?.notify_applicants ?? true,
         screening_questions: (posting?.screening_questions ?? []).map(
             (q): ScreeningQuestionDraft => ({ label: q.label }),
         ),
@@ -552,6 +553,12 @@ function FormBody({
                             hint="Scores experience and skills against this posting."
                             checked={data.use_fit_scoring}
                             onChange={(v) => setData('use_fit_scoring', v)}
+                        />
+                        <Toggle
+                            label="Email candidates as they move"
+                            hint="Received, moved on, hired or not — per the pipeline's stages."
+                            checked={data.notify_applicants}
+                            onChange={(v) => setData('notify_applicants', v)}
                         />
                     </div>
 

@@ -24,6 +24,13 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import {
+    CandidateEmailContext,
+    defaultLostStage,
+    emailBlocker,
+    wonStage,
+} from '@/features/recruitment/candidate-email';
+import type { CandidateEmailing } from '@/features/recruitment/candidate-email';
 import { AddCandidateDialog } from '@/features/recruitment/components/add-candidate-dialog';
 import { ApplicationDetailDialog } from '@/features/recruitment/components/application-detail-dialog';
 import { ConfirmDialog } from '@/features/recruitment/components/confirm-dialog';
@@ -60,6 +67,11 @@ type ConfirmConfig = {
     destructive?: boolean;
     /** Tags the hire action so its invitation toggle can be rendered. */
     kind?: 'hire';
+    /**
+     * The candidate's address when this action would email them (ADR 0109),
+     * so the dialog can offer to hold the email back; null when it won't.
+     */
+    emailTo?: string | null;
     run: () => void;
 };
 
@@ -77,6 +89,13 @@ export default function RecruitmentPipeline() {
     const openStages = useMemo(
         () => stages.filter((s) => s.kind === 'open'),
         [stages],
+    );
+
+    // Whether moves on this posting email the candidate (ADR 0109), for every
+    // control below that moves one.
+    const emailing = useMemo<CandidateEmailing>(
+        () => ({ enabled: posting.notify_applicants ?? true, stages }),
+        [posting, stages],
     );
 
     // Which stage the decision-support panel (and, in table view, the row
@@ -101,6 +120,24 @@ export default function RecruitmentPipeline() {
         sendInvitationRef.current = value;
         setSendInvitation(value);
     };
+
+    // Whether a confirmed hire or rejection emails the candidate — mirrored in
+    // a ref for the same reason.
+    const [notifyCandidate, setNotifyCandidate] = useState(true);
+    const notifyCandidateRef = useRef(true);
+    const toggleNotifyCandidate = (value: boolean) => {
+        notifyCandidateRef.current = value;
+        setNotifyCandidate(value);
+    };
+
+    /** The address this application's move to `stage` would email, if any. */
+    const emailTo = (
+        application: Application,
+        stage: PipelineStage | undefined,
+    ): string | null =>
+        emailBlocker(emailing, application, stage) === null
+            ? (application.applicant?.email ?? null)
+            : null;
 
     // The board always shows every stage; the table (a bulk-scanning view)
     // additionally narrows to the focused stage.
@@ -202,47 +239,58 @@ export default function RecruitmentPipeline() {
     // A link that names an application (global search, ADR 0069) opens it.
     useLinkedRecord(applications, (application) => application.id, openDetail);
 
-    const move = (application: Application, stageId: number) =>
+    const move = (application: Application, stageId: number, notify = true) =>
         router.patch(
             recruitmentRoutes.applicationStage(application.id),
-            { stage_id: stageId },
+            { stage_id: stageId, notify_candidate: notify },
             { preserveScroll: true },
         );
 
     const hire = (application: Application) => {
         toggleSendInvitation(true);
+        toggleNotifyCandidate(true);
         askConfirm({
             title: `Hire ${application.applicant?.full_name}?`,
             description:
                 'This creates an employee record from the applicant and this posting, copies their résumé into the 201 file, and marks the application hired.',
             confirmLabel: 'Hire & create employee',
             kind: 'hire',
+            emailTo: emailTo(application, wonStage(stages)),
             run: () =>
                 router.post(
                     recruitmentRoutes.applicationHire(application.id),
-                    { send_invitation: sendInvitationRef.current },
+                    {
+                        send_invitation: sendInvitationRef.current,
+                        notify_candidate: notifyCandidateRef.current,
+                    },
                     withProcessing,
                 ),
         });
     };
 
-    const reject = (application: Application) =>
+    const reject = (application: Application) => {
+        toggleNotifyCandidate(true);
         askConfirm({
             title: `Reject ${application.applicant?.full_name}?`,
             description:
                 "The candidate will be moved to the pipeline's rejected stage. To record a reason, reject them from their application instead.",
             confirmLabel: 'Reject',
             destructive: true,
+            emailTo: emailTo(application, defaultLostStage(stages)),
             run: () =>
                 router.patch(
                     recruitmentRoutes.applicationReject(application.id),
-                    { reason: null },
+                    {
+                        reason: null,
+                        notify_candidate: notifyCandidateRef.current,
+                    },
                     withProcessing,
                 ),
         });
+    };
 
     return (
-        <>
+        <CandidateEmailContext value={emailing}>
             <Head title={`${posting.title} — Pipeline`} />
 
             <PageBody>
@@ -498,33 +546,64 @@ export default function RecruitmentPipeline() {
                     destructive={confirm.destructive}
                     processing={processing}
                     extra={
-                        confirm.kind === 'hire' ? (
-                            <label className="flex items-start gap-3 rounded-lg border bg-muted/40 p-3">
-                                <Checkbox
-                                    checked={sendInvitation}
-                                    onCheckedChange={(value) =>
-                                        toggleSendInvitation(value === true)
-                                    }
-                                    className="mt-0.5"
-                                />
-                                <span className="space-y-0.5">
-                                    <Label className="cursor-pointer">
-                                        Invite the new hire to the app
-                                    </Label>
-                                    <span className="block text-xs text-muted-foreground">
-                                        Emails them a link and a code to claim
-                                        this record with an account they set up
-                                        themselves. You can invite them later
-                                        from App access instead.
-                                    </span>
-                                </span>
-                            </label>
+                        confirm.kind === 'hire' || confirm.emailTo ? (
+                            <div className="space-y-2">
+                                {confirm.emailTo && (
+                                    <label className="flex items-start gap-3 rounded-lg border bg-muted/40 p-3">
+                                        <Checkbox
+                                            checked={notifyCandidate}
+                                            onCheckedChange={(value) =>
+                                                toggleNotifyCandidate(
+                                                    value === true,
+                                                )
+                                            }
+                                            className="mt-0.5"
+                                        />
+                                        <span className="min-w-0 space-y-0.5">
+                                            <Label className="cursor-pointer">
+                                                Email the candidate
+                                            </Label>
+                                            <span className="block text-xs break-words text-muted-foreground">
+                                                {confirm.kind === 'hire'
+                                                    ? 'Tells them they were selected for the role.'
+                                                    : 'A polite note that you won’t be moving forward — never the reason.'}{' '}
+                                                Sent to {confirm.emailTo}.
+                                            </span>
+                                        </span>
+                                    </label>
+                                )}
+                                {confirm.kind === 'hire' && (
+                                    <label className="flex items-start gap-3 rounded-lg border bg-muted/40 p-3">
+                                        <Checkbox
+                                            checked={sendInvitation}
+                                            onCheckedChange={(value) =>
+                                                toggleSendInvitation(
+                                                    value === true,
+                                                )
+                                            }
+                                            className="mt-0.5"
+                                        />
+                                        <span className="space-y-0.5">
+                                            <Label className="cursor-pointer">
+                                                Invite the new hire to the app
+                                            </Label>
+                                            <span className="block text-xs text-muted-foreground">
+                                                Emails them a link and a code to
+                                                claim this record with an
+                                                account they set up themselves.
+                                                You can invite them later from
+                                                App access instead.
+                                            </span>
+                                        </span>
+                                    </label>
+                                )}
+                            </div>
                         ) : undefined
                     }
                     onConfirm={confirm.run}
                 />
             )}
-        </>
+        </CandidateEmailContext>
     );
 }
 

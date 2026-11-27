@@ -43,6 +43,8 @@ class StoreJobApplicationRequest extends FormRequest
             // Answers to the posting's own screening questions, keyed by question id.
             'screening_answers' => ['nullable', 'array'],
             'screening_answers.*' => ['boolean'],
+            // Whether the candidate gets the "application received" email (ADR 0109).
+            'notify_candidate' => ['boolean'],
         ];
     }
 }

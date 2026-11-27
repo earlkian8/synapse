@@ -11,6 +11,7 @@ use App\Support\ActivityLogger;
 use App\Support\ApplicantDocumentStore;
 use App\Support\Files\Uploads;
 use App\Support\Notifier;
+use App\Support\Recruitment\CandidateEmails;
 use App\Support\Tenancy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -155,6 +156,10 @@ class CareersController extends Controller
                 url: '/recruitment/'.$jobPosting->getRouteKey(),
                 category: 'recruitment',
             );
+
+            // The candidate's own confirmation, when the posting and its entry
+            // stage send one (ADR 0109).
+            CandidateEmails::stageReached($application);
 
             return $application;
         });

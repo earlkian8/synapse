@@ -30,6 +30,7 @@ use App\Support\ApplicantHirer;
 use App\Support\Notifier;
 use App\Support\Recruitment\ApplicantInsights;
 use App\Support\Recruitment\ApplicantScorer;
+use App\Support\Recruitment\CandidateEmails;
 use App\Support\Recruitment\Interviewers;
 use App\Support\Recruitment\InterviewScheduler;
 use App\Support\Recruitment\PipelineInsights;
@@ -288,6 +289,7 @@ class RecruitmentModule extends Module implements ContributesContext
 
         if ($this->allows($user, 'recruitment.manage-pipeline')) {
             $lines[] = '- move_application moves a candidate to a named stage of their own posting\'s pipeline'.($movable ? " (on the default pipeline: {$movable})" : '').'; advance_application takes whatever the system recommends as their next step. reject_application turns them down; withdraw_application removes the card from the pipeline entirely.';
+            $lines[] = '- Candidates are EMAILED automatically when they are added, move forward, are rejected or hired — if the stage and the posting have candidate emails on. Leave notify_candidate out (it defaults to true); set it false only when the user says not to tell the candidate. Say in your reply whether they were emailed, as the tool result reports it.';
         }
 
         if ($this->allows($user, 'recruitment.schedule-interviews')) {
@@ -469,6 +471,7 @@ class RecruitmentModule extends Module implements ContributesContext
                         'cover_note' => ['type' => 'STRING'],
                         'rating' => ['type' => 'INTEGER', 'description' => '1–5'],
                         'stage' => ['type' => 'STRING', 'description' => 'Place them straight at this open stage of the posting\'s pipeline (e.g. Offer). Defaults to its first stage.'],
+                        'notify_candidate' => ['type' => 'BOOLEAN', 'description' => 'Email the candidate about it. Defaults to true; false only when the user asks not to tell them.'],
                     ] + $files,
                     'required' => ['posting', 'first_name', 'last_name'],
                 ],
@@ -482,6 +485,7 @@ class RecruitmentModule extends Module implements ContributesContext
                         'applicant' => $applicantArg,
                         'stage' => ['type' => 'STRING', 'description' => 'Exact name of an open (non-terminal) stage on the candidate\'s posting\'s pipeline.'],
                         'posting' => ['type' => 'STRING', 'description' => 'Narrow to one posting when the candidate applied to several.'],
+                        'notify_candidate' => ['type' => 'BOOLEAN', 'description' => 'Email the candidate about it. Defaults to true; false only when the user asks not to tell them.'],
                     ],
                     'required' => ['applicant', 'stage'],
                 ],
@@ -491,7 +495,11 @@ class RecruitmentModule extends Module implements ContributesContext
                 'description' => "Take the system's recommended next step for a candidate (e.g. advance to screening or move to offer). Will not reject or hire on its own.",
                 'parameters' => [
                     'type' => 'OBJECT',
-                    'properties' => ['applicant' => $applicantArg, 'posting' => $postingArg],
+                    'properties' => [
+                        'applicant' => $applicantArg,
+                        'posting' => $postingArg,
+                        'notify_candidate' => ['type' => 'BOOLEAN', 'description' => 'Email the candidate about it. Defaults to true; false only when the user asks not to tell them.'],
+                    ],
                     'required' => ['applicant'],
                 ],
             ],
@@ -512,13 +520,14 @@ class RecruitmentModule extends Module implements ContributesContext
             ],
             [
                 'name' => 'reject_application',
-                'description' => 'Turn a candidate down, recording the reason on their application.',
+                'description' => 'Turn a candidate down, recording the reason on their application (the reason is never emailed to them).',
                 'parameters' => [
                     'type' => 'OBJECT',
                     'properties' => [
                         'applicant' => $applicantArg,
                         'posting' => $postingArg,
                         'reason' => ['type' => 'STRING'],
+                        'notify_candidate' => ['type' => 'BOOLEAN', 'description' => 'Email the candidate about it. Defaults to true; false only when the user asks not to tell them.'],
                     ],
                     'required' => ['applicant'],
                 ],
@@ -541,6 +550,7 @@ class RecruitmentModule extends Module implements ContributesContext
                         'applicant' => $applicantArg,
                         'posting' => $postingArg,
                         'send_invitation' => ['type' => 'BOOLEAN', 'description' => 'Email the new hire an invitation to join the app. Defaults to true.'],
+                        'notify_candidate' => ['type' => 'BOOLEAN', 'description' => 'Email the candidate about it. Defaults to true; false only when the user asks not to tell them.'],
                     ],
                     'required' => ['applicant'],
                 ],
@@ -575,6 +585,7 @@ class RecruitmentModule extends Module implements ContributesContext
                         'location' => ['type' => 'STRING'],
                         'notes' => ['type' => 'STRING'],
                         'stage' => ['type' => 'STRING', 'description' => 'Which pipeline stage to move the candidate to once scheduled. Defaults to the pipeline\'s next open stage.'],
+                        'notify_candidate' => ['type' => 'BOOLEAN', 'description' => 'Email the candidate about it. Defaults to true; false only when the user asks not to tell them.'],
                     ],
                     'required' => ['applicant', 'scheduled_at', 'mode'],
                 ],
@@ -1186,9 +1197,12 @@ class RecruitmentModule extends Module implements ContributesContext
         );
 
         $placed = $entryStage;
+        $notify = $this->notifies($args);
 
+        // Placed straight at a later stage, the candidate hears about that
+        // stage; otherwise they get the "application received" email.
         if ($stage !== null && $stage->id !== $entryStage->id) {
-            $application->moveTo($stage);
+            $application->moveTo($stage, $notify);
             $placed = $stage;
 
             $this->log('updated', "Moved {$applicant->full_name} to {$stage->name} via assistant", $posting, $applicant->full_name, ['stage' => $stage->name]);
@@ -1198,9 +1212,13 @@ class RecruitmentModule extends Module implements ContributesContext
 
         $application->setRelation('pipelineStage', $placed);
 
+        if ($placed->id === $entryStage->id) {
+            CandidateEmails::stageReached($application, null, $notify);
+        }
+
         return ToolResult::ok(
             "Added {$applicant->full_name} to “{$posting->title}”".($placed->id !== $entryStage->id ? " at {$placed->name}" : ''),
-            $filed,
+            $this->withEmailNote($filed, $application),
             $this->applicationCard($application, 'add', 'positive', $placed->name),
         );
     }
@@ -1236,7 +1254,7 @@ class RecruitmentModule extends Module implements ContributesContext
         }
 
         $reinstated = $application->pipelineStage->kind === 'lost';
-        $application->moveTo($stage);
+        $application->moveTo($stage, $this->notifies($args));
 
         $this->log(
             'updated',
@@ -1248,7 +1266,7 @@ class RecruitmentModule extends Module implements ContributesContext
 
         return ToolResult::ok(
             ($reinstated ? "Reinstated {$application->applicant->full_name} at " : "Moved {$application->applicant->full_name} to ").$stage->name,
-            null,
+            $this->withEmailNote(null, $application),
             $this->applicationCard($application->fresh(['applicant', 'jobPosting', 'pipelineStage']), 'move', 'info', ucfirst($stage->name)),
         );
     }
@@ -1288,13 +1306,13 @@ class RecruitmentModule extends Module implements ContributesContext
         }
 
         $stage = RecruitmentPipelineStage::findOrFail($recommendation['stage_id']);
-        $application->moveTo($stage);
+        $application->moveTo($stage, $this->notifies($args));
 
         $this->log('updated', "Advanced {$name} to {$stage->name} via assistant", $application->jobPosting, $name, ['stage' => $stage->name]);
 
         return ToolResult::ok(
             "Advanced {$name} to {$stage->name}",
-            $recommendation['hint'],
+            $this->withEmailNote($recommendation['hint'], $application),
             $this->applicationCard($application->fresh(['applicant', 'jobPosting', 'pipelineStage']), 'move', 'positive', ucfirst($stage->name)),
         );
     }
@@ -1357,14 +1375,14 @@ class RecruitmentModule extends Module implements ContributesContext
             return ToolResult::error('Looked up the candidate', 'No active application found for that candidate.');
         }
 
-        $application->rejectWith(reason: $this->firstFilled($args, ['reason', 'rejected_reason']));
+        $application->rejectWith(reason: $this->firstFilled($args, ['reason', 'rejected_reason']), notifyCandidate: $this->notifies($args));
 
         $name = $application->applicant->full_name;
         $this->log('updated', "Rejected {$name} via assistant", $application->jobPosting, $name);
 
         return ToolResult::ok(
             "Rejected {$name}",
-            null,
+            $this->withEmailNote(null, $application),
             $this->applicationCard($application->fresh(['applicant', 'jobPosting', 'pipelineStage']), 'reject', 'danger', 'Rejected'),
         );
     }
@@ -1413,7 +1431,7 @@ class RecruitmentModule extends Module implements ContributesContext
         }
 
         try {
-            $employee = ApplicantHirer::hire($application, $user, (bool) ($args['send_invitation'] ?? true));
+            $employee = ApplicantHirer::hire($application, $user, (bool) ($args['send_invitation'] ?? true), $this->notifies($args));
         } catch (RuntimeException $e) {
             return ToolResult::error("Checked {$application->applicant->full_name}", $e->getMessage());
         }
@@ -1423,7 +1441,7 @@ class RecruitmentModule extends Module implements ContributesContext
 
         return ToolResult::ok(
             "Hired {$application->applicant->full_name}",
-            $employee->employee_no,
+            $this->withEmailNote($employee->employee_no, $application),
             $this->card(
                 kind: 'hire',
                 tone: 'positive',
@@ -1518,7 +1536,7 @@ class RecruitmentModule extends Module implements ContributesContext
             return ToolResult::error('Validated the interview', $validator->errors()->first());
         }
 
-        $interview = InterviewScheduler::book($application, $validator->validated(), $targetStage);
+        $interview = InterviewScheduler::book($application, $validator->validated(), $targetStage, $this->notifies($args));
 
         $name = $application->applicant->full_name;
         $this->log('created', "Scheduled an interview for {$name} via assistant", $application->jobPosting, $name);
@@ -1527,7 +1545,7 @@ class RecruitmentModule extends Module implements ContributesContext
 
         return ToolResult::ok(
             "Scheduled interview for {$name}",
-            Carbon::parse($data['scheduled_at'])->format('M j, g:i A'),
+            $this->withEmailNote(Carbon::parse($data['scheduled_at'])->format('M j, g:i A'), $application),
             $this->interviewCard($interview->load('interviewer'), 'schedule', 'info', 'Scheduled'),
         );
     }
@@ -2459,6 +2477,31 @@ class RecruitmentModule extends Module implements ContributesContext
             avatar: ['name' => $applicant->full_name, 'initials' => $applicant->initials(), 'photo' => null],
             id: $applicant->id,
         );
+    }
+
+    /**
+     * Whether the user left the candidate's email on (ADR 0109): on unless they
+     * said otherwise.
+     *
+     * @param  array<string, mixed>  $args
+     */
+    private function notifies(array $args): bool
+    {
+        $value = $args['notify_candidate'] ?? true;
+
+        return is_bool($value) ? $value : filter_var($value, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true;
+    }
+
+    /**
+     * A tool result's detail line, with whether the candidate was emailed.
+     */
+    private function withEmailNote(?string $detail, JobApplication $application): ?string
+    {
+        if (! $application->candidateEmailed) {
+            return $detail;
+        }
+
+        return collect([$detail, "Emailed {$application->applicant->email}"])->filter()->implode(' · ');
     }
 
     /**

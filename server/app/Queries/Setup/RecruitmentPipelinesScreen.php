@@ -4,6 +4,7 @@ namespace App\Queries\Setup;
 
 use App\Http\Resources\RecruitmentPipelineResource;
 use App\Models\RecruitmentPipeline;
+use App\Support\Recruitment\CandidateEmails;
 use Illuminate\Http\Request;
 
 /**
@@ -24,6 +25,12 @@ class RecruitmentPipelinesScreen implements SetupScreen
         return [
             'pipelines' => RecruitmentPipelineResource::collection($pipelines)->resolve($request),
             'can' => ['configure' => $request->user()->can('recruitment.configure-pipelines')],
+            // What a stage says when HR hasn't written its own words (ADR 0109).
+            'candidate_emails' => [
+                'defaults' => CandidateEmails::DEFAULT_MESSAGES,
+                'placeholders' => CandidateEmails::PLACEHOLDERS,
+                'max' => CandidateEmails::MESSAGE_MAX,
+            ],
         ];
     }
 }

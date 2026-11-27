@@ -14,7 +14,11 @@ type Props = {
     applications: Application[];
     can: RecruitmentPermissions;
     onOpen: (application: Application) => void;
-    onMove: (application: Application, stageId: number) => void;
+    onMove: (
+        application: Application,
+        stageId: number,
+        notify?: boolean,
+    ) => void;
     onHire: (application: Application) => void;
     onReject: (application: Application) => void;
 };
@@ -95,7 +99,11 @@ function BoardColumn({
     applications: Application[];
     can: RecruitmentPermissions;
     onOpen: (application: Application) => void;
-    onMove: (application: Application, stageId: number) => void;
+    onMove: (
+        application: Application,
+        stageId: number,
+        notify?: boolean,
+    ) => void;
     onHire: (application: Application) => void;
     onReject: (application: Application) => void;
 }) {

@@ -1,4 +1,4 @@
-import type { StageDraft, StageKind } from './types';
+import type { CandidateEmailMoment, StageDraft, StageKind } from './types';
 
 /**
  * The stage's meaning, in the plain-English terms a recruiter thinks in — no
@@ -22,12 +22,47 @@ export const KIND_DOT: Record<StageKind, string> = {
     lost: 'bg-slate-400',
 };
 
+const draft = (name: string, kind: StageKind): StageDraft => ({
+    name,
+    kind,
+    notify_applicant: true,
+    applicant_message: '',
+});
+
 /** The classic 6-stage process — a fast starting point, not a hidden default. */
 export const STANDARD_TEMPLATE: StageDraft[] = [
-    { name: 'Applied', kind: 'open' },
-    { name: 'Screening', kind: 'open' },
-    { name: 'Interview', kind: 'open' },
-    { name: 'Offer', kind: 'open' },
-    { name: 'Hired', kind: 'won' },
-    { name: 'Rejected', kind: 'lost' },
+    draft('Applied', 'open'),
+    draft('Screening', 'open'),
+    draft('Interview', 'open'),
+    draft('Offer', 'open'),
+    draft('Hired', 'won'),
+    draft('Rejected', 'lost'),
 ];
+
+/**
+ * Which candidate email a stage sends (ADR 0109). The first stage is where an
+ * application lands, so it sends the "received" email; any other in-progress
+ * stage sends "moved on".
+ */
+export function emailMomentFor(
+    kind: StageKind,
+    isEntry: boolean,
+): CandidateEmailMoment {
+    if (kind === 'won') {
+        return 'hired';
+    }
+
+    if (kind === 'lost') {
+        return 'rejected';
+    }
+
+    return isEntry ? 'received' : 'progress';
+}
+
+/** The moment, as the stage editor names it. */
+export const EMAIL_MOMENT_LABELS: Record<CandidateEmailMoment, string> = {
+    received: 'Application received',
+    progress: 'Moved to this stage',
+    hired: 'Selected for the role',
+    rejected: 'Not moving forward',
+};

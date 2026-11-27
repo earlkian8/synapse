@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganization;
+use App\Support\Recruitment\CandidateEmails;
 use Database\Factories\JobApplicationFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -38,6 +39,17 @@ class JobApplication extends Model
     ];
 
     /**
+     * Whether the next stage change emails the candidate (ADR 0109). Set by
+     * whoever moves them — {@see moveTo()}, {@see rejectWith()}, the hire bridge
+     * — and back on once the change is saved, so one quiet move never silences
+     * the next.
+     */
+    public bool $notifyCandidate = true;
+
+    /** Set once the candidate has been emailed about the latest stage change. */
+    public bool $candidateEmailed = false;
+
+    /**
      * An expected salary always says what it is per (ADR 0091). Given without
      * a period — the careers form, which asks in the posting's terms, or the
      * assistant — it takes the posting's pay period; cleared, it loses it.
@@ -50,6 +62,23 @@ class JobApplication extends Model
             } elseif ($application->expected_salary_period === null) {
                 $application->expected_salary_period = $application->jobPosting?->salary_period ?? 'monthly';
             }
+        });
+
+        // Every stage change, however it was made, may tell the candidate
+        // (ADR 0109). A new application is told explicitly by whoever took it
+        // in, so factories and seeders never send mail.
+        static::updated(function (JobApplication $application): void {
+            $notify = $application->notifyCandidate;
+            $application->notifyCandidate = true;
+
+            if (! $application->wasChanged('recruitment_pipeline_stage_id')) {
+                return;
+            }
+
+            $application->unsetRelation('pipelineStage');
+            $from = RecruitmentPipelineStage::query()->find($application->getOriginal('recruitment_pipeline_stage_id'));
+
+            CandidateEmails::stageReached($application, $from, $notify);
         });
     }
 
@@ -147,8 +176,11 @@ class JobApplication extends Model
      * happens, so the board, the public flow and the assistant can never drift
      * apart. Hiring and rejecting are dedicated actions with their own side
      * effects — see {@see rejectWith()} and `App\Support\ApplicantHirer`.
+     *
+     * The candidate is emailed about it unless `$notifyCandidate` is false or
+     * {@see CandidateEmails} has a reason not to.
      */
-    public function moveTo(RecruitmentPipelineStage $stage): void
+    public function moveTo(RecruitmentPipelineStage $stage, bool $notifyCandidate = true): void
     {
         if ($stage->kind !== 'open') {
             throw new InvalidArgumentException('moveTo() only accepts an open-kind stage — use rejectWith() or the hire action instead.');
@@ -158,28 +190,51 @@ class JobApplication extends Model
             throw new InvalidArgumentException('That stage belongs to a different pipeline than this application\'s posting.');
         }
 
-        $this->update([
+        $this->withCandidateNotice($notifyCandidate, fn () => $this->update([
             'recruitment_pipeline_stage_id' => $stage->id,
             'rejected_reason' => null,
             'decided_at' => null,
-        ]);
+        ]));
     }
 
     /**
      * Turn the candidate down, recording the optional reason and stamping the
      * decision. Defaults to the pipeline's primary `lost` stage when the caller
      * doesn't name one (a pipeline with several — "Rejected," "Withdrawn" — lets
-     * the caller pick).
+     * the caller pick). The reason stays on the record: the candidate's email
+     * never carries it.
      */
-    public function rejectWith(?RecruitmentPipelineStage $lostStage = null, ?string $reason = null): void
+    public function rejectWith(?RecruitmentPipelineStage $lostStage = null, ?string $reason = null, bool $notifyCandidate = true): void
     {
         $lostStage ??= $this->jobPosting->pipeline->defaultLostStage();
 
-        $this->update([
+        $this->withCandidateNotice($notifyCandidate, fn () => $this->update([
             'recruitment_pipeline_stage_id' => $lostStage->id,
             'rejected_reason' => $reason,
             'decided_at' => now(),
-        ]);
+        ]));
+    }
+
+    /**
+     * Run a change with the candidate's email switched on or off for it, and
+     * switched back on afterwards — even when nothing changed, so a save never
+     * inherits an earlier move's silence.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $change
+     * @return T
+     */
+    public function withCandidateNotice(bool $notify, callable $change): mixed
+    {
+        $this->notifyCandidate = $notify;
+        $this->candidateEmailed = false;
+
+        try {
+            return $change();
+        } finally {
+            $this->notifyCandidate = true;
+        }
     }
 
     /**

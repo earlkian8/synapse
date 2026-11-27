@@ -27,7 +27,12 @@ class InterviewController extends Controller
         $data = $request->validated();
         $targetStage = isset($data['stage_id']) ? RecruitmentPipelineStage::find($data['stage_id']) : null;
 
-        InterviewScheduler::book($application, Arr::except($data, 'stage_id'), $targetStage);
+        InterviewScheduler::book(
+            $application,
+            Arr::except($data, ['stage_id', 'notify_candidate']),
+            $targetStage,
+            $request->boolean('notify_candidate', true),
+        );
 
         ActivityLogger::log(
             event: 'created',
@@ -37,7 +42,9 @@ class InterviewController extends Controller
             subjectLabel: $application->applicant->full_name,
         );
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Interview scheduled.']);
+        $emailed = $application->candidateEmailed ? ' We emailed the candidate about their next stage.' : '';
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Interview scheduled.'.$emailed]);
 
         return back();
     }

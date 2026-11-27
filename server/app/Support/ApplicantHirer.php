@@ -28,10 +28,12 @@ class ApplicantHirer
      * their own identity and claims this roster line with the invitation sent below.
      *
      * @param  bool  $sendInvitation  Email the new hire an invitation to the app.
+     * @param  bool  $notifyCandidate  Email them that they were selected, when the
+     *                                 Hired stage and the posting say so (ADR 0109).
      *
      * @throws RuntimeException when the application has already been hired.
      */
-    public static function hire(JobApplication $application, User $actor, bool $sendInvitation = true): Employee
+    public static function hire(JobApplication $application, User $actor, bool $sendInvitation = true, bool $notifyCandidate = true): Employee
     {
         $application->loadMissing(['applicant', 'jobPosting.pipeline.stages']);
 
@@ -42,7 +44,7 @@ class ApplicantHirer
         $applicant = $application->applicant;
         $posting = $application->jobPosting;
 
-        $employee = DB::transaction(function () use ($application, $applicant, $posting, $actor): Employee {
+        $employee = DB::transaction(function () use ($application, $applicant, $posting, $actor, $notifyCandidate): Employee {
             $employee = new Employee([
                 'employee_no' => self::nextEmployeeNo(),
                 'first_name' => $applicant->first_name,
@@ -64,11 +66,12 @@ class ApplicantHirer
 
             $wonStage = $posting->pipeline->wonStage();
 
-            $application->update([
+            // The candidate hears once the hire commits (ADR 0109).
+            $application->withCandidateNotice($notifyCandidate, fn () => $application->update([
                 'recruitment_pipeline_stage_id' => $wonStage->id,
                 'hired_employee_id' => $employee->id,
                 'decided_at' => now(),
-            ]);
+            ]));
 
             // Auto-fill the posting once all openings are taken.
             $hired = $posting->applications()->where('recruitment_pipeline_stage_id', $wonStage->id)->count();

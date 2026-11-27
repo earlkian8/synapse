@@ -1,6 +1,7 @@
-import { CalendarClock, ChevronRight, Clock } from 'lucide-react';
+import { CalendarClock, ChevronRight, Clock, Mail } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { emailBlocker, useCandidateEmailing } from '../candidate-email';
 import type {
     Application,
     PipelineStage,
@@ -16,7 +17,11 @@ type Props = {
     openStages: PipelineStage[];
     can: RecruitmentPermissions;
     onOpen: (application: Application) => void;
-    onMove: (application: Application, stageId: number) => void;
+    onMove: (
+        application: Application,
+        stageId: number,
+        notify?: boolean,
+    ) => void;
     onHire: (application: Application) => void;
     onReject: (application: Application) => void;
 };
@@ -35,6 +40,10 @@ export function ApplicationCard({
     const currentPosition =
         openStages.find((s) => s.id === application.stage_id)?.position ?? -1;
     const nextStage = openStages.find((s) => s.position > currentPosition);
+    const emailing = useCandidateEmailing();
+    const advanceEmails =
+        nextStage !== undefined &&
+        emailBlocker(emailing, application, nextStage) === null;
 
     return (
         <div className="group rounded-lg border border-border bg-card p-3 shadow-sm transition-shadow hover:shadow-md">
@@ -106,9 +115,21 @@ export function ApplicationCard({
                     size="sm"
                     className="mt-2.5 h-7 w-full gap-1 text-xs"
                     onClick={() => onMove(application, nextStage.id)}
+                    title={
+                        advanceEmails
+                            ? 'Moves them on and emails the candidate'
+                            : undefined
+                    }
                 >
                     Advance to {nextStage.name}
-                    <ChevronRight className="size-3.5" />
+                    {advanceEmails ? (
+                        <Mail
+                            className="size-3 text-muted-foreground"
+                            aria-label="and email the candidate"
+                        />
+                    ) : (
+                        <ChevronRight className="size-3.5" />
+                    )}
                 </Button>
             )}
         </div>

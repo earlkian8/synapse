@@ -40,6 +40,7 @@ class JobPostingFactory extends Factory
             'requirements' => fake()->sentences(4, true),
             'requires_resume' => true,
             'use_fit_scoring' => true,
+            'notify_applicants' => true,
             'employment_type' => fake()->randomElement(['regular', 'probationary', 'contractual', 'part_time']),
             'openings' => fake()->numberBetween(1, 4),
             'status' => 'open',

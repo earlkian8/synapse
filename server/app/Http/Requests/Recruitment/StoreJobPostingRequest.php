@@ -43,6 +43,8 @@ class StoreJobPostingRequest extends FormRequest
             'preferred_skills.*' => ['string', 'max:60'],
             'requires_resume' => ['boolean'],
             'use_fit_scoring' => ['boolean'],
+            // The posting's own off switch for candidate emails (ADR 0109).
+            'notify_applicants' => ['boolean'],
             // Free-form yes/no screening questions — the generic complement to
             // min_years_experience/skills for anything those don't cover.
             'screening_questions' => ['array', 'max:20'],

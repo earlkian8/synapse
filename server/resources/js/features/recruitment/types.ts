@@ -12,6 +12,8 @@ export type PipelineStage = {
     name: string;
     kind: StageKind;
     position: number;
+    /** Whether reaching this stage emails the candidate (ADR 0109). */
+    notify_applicant?: boolean;
 };
 
 /** A tenant-defined hiring process a posting is assigned to. */
@@ -59,6 +61,8 @@ export type ManagedPosting = {
     preferred_skills: string[];
     requires_resume: boolean;
     use_fit_scoring: boolean;
+    /** Email candidates as they move through the pipeline (ADR 0109). */
+    notify_applicants: boolean;
     employment_type: EmploymentType;
     openings: number;
     salary_min: string | null;
