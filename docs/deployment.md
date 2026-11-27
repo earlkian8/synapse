@@ -63,7 +63,7 @@ while the database is briefly unreachable at boot.
 
 ### Build stages
 
-1. **`php-base`** — `php:8.5-fpm-trixie` with the extensions the app uses: `bcmath`,
+1. **`php-base`** — `php:8.6-fpm-trixie` with the extensions the app uses: `bcmath`,
    `exif`, `gd`, `gmp`, `intl`, `opcache`, `pcntl`, `pdo_pgsql`, `pgsql`, `zip`.
 2. **`build`** — Composer (`--no-dev`) and `npm ci` + `npm run build`. It is built on
    the PHP image because Wayfinder's Vite plugin runs `php artisan wayfinder:generate`

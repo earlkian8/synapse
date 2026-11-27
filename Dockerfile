@@ -8,7 +8,7 @@
 #   docker build -t earlkian8/synapse:latest .
 #   docker run --env-file server/.env.production -p 8080:8080 earlkian8/synapse:latest
 
-ARG PHP_VERSION=8.5
+ARG PHP_VERSION=8.6
 ARG NODE_VERSION=24
 ARG PYTHON_VERSION=3.14
 
