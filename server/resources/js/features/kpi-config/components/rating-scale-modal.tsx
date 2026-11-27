@@ -62,7 +62,7 @@ export function RatingScaleModal({ scale, open, onOpenChange }: Props) {
                     description="How evaluators rate a criterion. Defined once here, reused by every framework that measures on it."
                 />
                 {open && (
-                    <FormBody
+                    <RatingScaleForm
                         key={scale?.id ?? 'new'}
                         scale={scale}
                         onDone={() => onOpenChange(false)}
@@ -73,12 +73,20 @@ export function RatingScaleModal({ scale, open, onOpenChange }: Props) {
     );
 }
 
-function FormBody({
+/**
+ * The scale editor's form — a body and its action bar — shared by this modal
+ * and the guided setup, which shows it in place of the step it was opened
+ * from (ADR 0110). `onDone` runs once saved; `onCancel`, when given, is a way
+ * back rather than a dismissal.
+ */
+export function RatingScaleForm({
     scale,
     onDone,
+    onCancel,
 }: {
     scale: RatingScaleOption | null;
     onDone: () => void;
+    onCancel?: () => void;
 }) {
     const { data, setData, post, processing, errors } = useForm({
         name: scale?.name ?? '',
@@ -330,10 +338,10 @@ function FormBody({
                 <Button
                     type="button"
                     variant="outline"
-                    onClick={onDone}
+                    onClick={onCancel ?? onDone}
                     disabled={processing}
                 >
-                    Cancel
+                    {onCancel ? 'Back' : 'Cancel'}
                 </Button>
                 <Button type="submit" disabled={processing}>
                     {processing && <Spinner />}

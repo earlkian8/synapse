@@ -1,5 +1,12 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { CalendarRange, Download, Plus, Rocket } from 'lucide-react';
+import {
+    CalendarRange,
+    ClipboardCheck,
+    Download,
+    Plus,
+    Rocket,
+    Settings2,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
     FilterSelect,
@@ -18,7 +25,11 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { SetupGuideModal } from '@/features/kpi-config/components/guided-setup/setup-guide-modal';
 import { kpiConfigRoutes } from '@/features/kpi-config/routes';
+import type { GuideStepKey } from '@/features/kpi-config/setup-steps';
+import type { KpiSetupPageProps } from '@/features/kpi-config/types';
+import { useSetupGuide } from '@/features/kpi-config/use-setup-guide';
 import { BandDistribution } from '@/features/performance/components/band-distribution';
 import { CalibrationTable } from '@/features/performance/components/calibration-table';
 import { EvaluationTable } from '@/features/performance/components/evaluation-table';
@@ -64,10 +75,35 @@ export default function PerformanceIndex() {
         distribution,
         byDepartment,
         can,
-    } = usePage<PerformanceIndexPageProps>().props;
+        setup,
+    } = usePage<
+        PerformanceIndexPageProps & {
+            /** The guided setup's data, fetched only when it opens (ADR 0110). */
+            setup?: KpiSetupPageProps | null;
+        }
+    >().props;
+
+    const guide = useSetupGuide(setup);
 
     const [openAppraisal, setOpenAppraisal] = useState(false);
     const [launchOpen, setLaunchOpen] = useState(false);
+    // A fresh launch form each time, so it reads the cycles and frameworks the
+    // guided setup may just have added.
+    const [launchKey, setLaunchKey] = useState(0);
+    const openLaunch = () => {
+        setLaunchKey((key) => key + 1);
+        setLaunchOpen(true);
+    };
+
+    const hasFramework = templates.length > 0;
+    const hasOpenCycle = periods.some(
+        (p) => p.status === 'open' && !p.is_archived,
+    );
+    const setupMissing: GuideStepKey | null = !hasFramework
+        ? 'frameworks'
+        : !hasOpenCycle
+          ? 'cycles'
+          : null;
     const [statusFilter, setStatusFilter] = useState<EvaluationStatus | 'all'>(
         'all',
     );
@@ -226,27 +262,72 @@ export default function PerformanceIndex() {
                         </div>
                     }
                     actions={
-                        can.manage && (
-                            <>
+                        <>
+                            {can.viewSetup && (
                                 <Button
                                     variant="outline"
                                     size="sm"
-                                    onClick={() => setOpenAppraisal(true)}
+                                    onClick={() => guide.openAt()}
                                 >
-                                    <Plus className="size-4" />
-                                    Open one
+                                    <Settings2 className="size-4" />
+                                    Setup
                                 </Button>
-                                <Button
-                                    size="sm"
-                                    onClick={() => setLaunchOpen(true)}
-                                >
-                                    <Rocket className="size-4" />
-                                    Launch cycle
-                                </Button>
-                            </>
-                        )
+                            )}
+                            {can.manage && (
+                                <>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => setOpenAppraisal(true)}
+                                    >
+                                        <Plus className="size-4" />
+                                        Open one
+                                    </Button>
+                                    <Button size="sm" onClick={openLaunch}>
+                                        <Rocket className="size-4" />
+                                        Launch cycle
+                                    </Button>
+                                </>
+                            )}
+                        </>
                     }
                 />
+
+                {/* What still stands between HR and appraising, in place. */}
+                {can.manageSetup && setupMissing && (
+                    <div className="flex flex-col gap-3 rounded-xl border border-[#0ABFBF]/30 bg-gradient-to-r from-[#0ABFBF]/10 via-[#0ABFBF]/[0.04] to-transparent p-4 sm:flex-row sm:items-center">
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#0F2044] text-white">
+                            <ClipboardCheck className="size-5" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                            <p className="text-sm font-semibold">
+                                {setupMissing === 'frameworks'
+                                    ? 'Set up how you review your people'
+                                    : 'Open a review cycle to start appraising'}
+                            </p>
+                            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                                {setupMissing === 'frameworks'
+                                    ? 'Pick a rating scale, the criteria you measure and a framework — ready-made or your own — without leaving this page.'
+                                    : 'Your framework is ready. Add the cycle appraisals happen in — the current quarter, half or year is one click.'}
+                            </p>
+                        </div>
+                        <Button
+                            size="sm"
+                            className="shrink-0"
+                            onClick={() =>
+                                guide.openAt(
+                                    setupMissing === 'cycles'
+                                        ? 'cycles'
+                                        : undefined,
+                                )
+                            }
+                        >
+                            {setupMissing === 'frameworks'
+                                ? 'Start setup'
+                                : 'Add a review cycle'}
+                        </Button>
+                    </div>
+                )}
 
                 <PerformanceStatsCards stats={stats} />
 
@@ -324,12 +405,12 @@ export default function PerformanceIndex() {
                                   }
                                 : emptyCycle({
                                       canManage: can.manage,
-                                      hasFramework: templates.length > 0,
-                                      hasOpenCycle: periods.some(
-                                          (p) =>
-                                              p.status === 'open' &&
-                                              !p.is_archived,
-                                      ),
+                                      hasFramework,
+                                      hasOpenCycle,
+                                      onSetup: can.manageSetup
+                                          ? guide.openAt
+                                          : undefined,
+                                      onLaunch: openLaunch,
                                   })
                         }
                     />
@@ -354,6 +435,7 @@ export default function PerformanceIndex() {
             />
 
             <LaunchCycleModal
+                key={launchKey}
                 open={launchOpen}
                 onOpenChange={setLaunchOpen}
                 periods={periods}
@@ -363,6 +445,18 @@ export default function PerformanceIndex() {
                 taken={taken}
                 defaultPeriodId={currentPeriodId}
             />
+
+            {can.viewSetup && (
+                <SetupGuideModal
+                    open={guide.open}
+                    onOpenChange={guide.onOpenChange}
+                    setup={guide.setup}
+                    refreshing={guide.refreshing}
+                    initialStep={guide.step}
+                    onLaunch={can.manage ? openLaunch : undefined}
+                    fullScreenHref={kpiConfigRoutes.index}
+                />
+            )}
         </>
     );
 }
@@ -376,10 +470,15 @@ function emptyCycle({
     canManage,
     hasFramework,
     hasOpenCycle,
+    onSetup,
+    onLaunch,
 }: {
     canManage: boolean;
     hasFramework: boolean;
     hasOpenCycle: boolean;
+    /** Opens the guided setup in place, for those who may change it. */
+    onSetup?: (step?: GuideStepKey) => void;
+    onLaunch: () => void;
 }) {
     if (!canManage) {
         return {
@@ -409,14 +508,34 @@ function emptyCycle({
                 cta: null,
             };
 
+    if (!blocked.cta) {
+        return {
+            title: blocked.title,
+            description: blocked.description,
+            action: (
+                <Button size="sm" onClick={onLaunch}>
+                    <Rocket className="size-4" />
+                    Launch the cycle
+                </Button>
+            ),
+        };
+    }
+
     return {
         title: blocked.title,
         description: blocked.description,
-        action: blocked.cta ? (
+        action: onSetup ? (
+            <Button
+                size="sm"
+                onClick={() => onSetup(hasFramework ? 'cycles' : undefined)}
+            >
+                {blocked.cta}
+            </Button>
+        ) : (
             <Button variant="outline" size="sm" asChild>
                 <Link href={kpiConfigRoutes.index}>{blocked.cta}</Link>
             </Button>
-        ) : undefined,
+        ),
     };
 }
 

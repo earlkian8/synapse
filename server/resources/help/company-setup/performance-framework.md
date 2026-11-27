@@ -1,4 +1,14 @@
-**Company Setup** → **Performance Framework** holds everything an appraisal is scored against, in four tabs: **Frameworks**, **Rating scales**, **Criteria** and **Review cycles**. They build on each other — a scale measures a criterion, and a framework is made of criteria — so they are explained here from the bottom up.
+**Company Setup** → **Performance Framework** holds everything an appraisal is scored against, in four parts: **Rating scales**, **Criteria**, **Frameworks** and **Review cycles**. They build on each other — a scale measures a criterion, a framework is made of criteria, and a cycle is when frameworks are used — so the screen shows them in that order, each saying whether it is ready yet.
+
+## The guided setup
+
+The quickest way through is **Guided setup**, at the top of the screen, or **Setup** on **Performance Management** — the same guide, so you never have to leave appraisals to change how they work. It walks the four parts in order, and in each one you can:
+
+- see what you already have, drawn as it will look (a scale shows its actual levels or points);
+- take something **ready-made** in one click — tested rating scales, common criteria, and whole frameworks (with their criteria and scales) that you can rename;
+- or write your own in the full editor, right there in the guide.
+
+A last step checks that everything is in place and, on Performance Management, launches the cycle. You can take the steps in any order and come back any time; **Add ready-made** on each part of this screen opens the guide at that part.
 
 ## Rating scales
 
@@ -38,11 +48,11 @@ A **review cycle** is the period appraisals belong to — for example _2026 Annu
 | **Open**   | Appraisals can be opened in it. |
 | **Closed** | Finished.                       |
 
-Appraisals can only be opened while a cycle is **open**.
+Appraisals can only be opened while a cycle is **open**. A draft cycle has an **Open it** button, and the guided setup suggests the current quarter, half-year and year already dated — pick one and it opens as soon as you save.
 
 ## Changing things later
 
 An appraisal keeps the framework, sections, scales and bands it was opened under. Changes reach the **next** appraisals, never ones already opened. A framework that appraisals have used can't be deleted permanently — archive it instead.
 
 > [!TIP]
-> The Setup Guide offers three ready-made frameworks to start from, each fully customisable.
+> Both the company Setup Guide and the guided setup offer three ready-made frameworks to start from, each fully customisable.

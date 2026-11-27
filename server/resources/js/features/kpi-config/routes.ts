@@ -5,6 +5,12 @@
  */
 export const kpiConfigRoutes = {
     index: '/setup/kpi',
+    /** The starter library: take ready-made scales, criteria or a framework. */
+    library: {
+        scales: '/setup/kpi/library/scales',
+        criteria: '/setup/kpi/library/criteria',
+        frameworks: '/setup/kpi/library/frameworks',
+    },
     frameworks: {
         store: '/setup/kpi/frameworks',
         update: (hashid: string) => `/setup/kpi/frameworks/${hashid}`,

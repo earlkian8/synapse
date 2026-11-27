@@ -11,6 +11,7 @@ use App\Models\Employee;
 use App\Models\EvaluationPeriod;
 use App\Models\PerformanceEvaluation;
 use App\Models\PerformanceForecast;
+use App\Queries\Setup\PerformanceFrameworkScreen;
 use App\Support\ActivityLogger;
 use App\Support\Performance\PerformanceCalibration;
 use App\Support\Performance\PerformanceInsights;
@@ -44,7 +45,7 @@ class PerformanceController extends Controller
      * distribution, per-department calibration and the appraisal list — plus
      * everything the "open one" and "launch the cycle" actions need.
      */
-    public function index(Request $request): Response
+    public function index(Request $request, PerformanceFrameworkScreen $setup): Response
     {
         $periods = EvaluationPeriod::query()->withCount('evaluations')->recentFirst()->get();
         $period = $this->currentPeriod($request, $periods);
@@ -75,6 +76,13 @@ class PerformanceController extends Controller
             'distribution' => $this->calibration->distribution($evaluations),
             'byDepartment' => $this->calibration->byDepartment($evaluations),
             'can' => $this->permissions($request),
+
+            // The guided setup (ADR 0110): everything Company Setup's Performance
+            // framework screen holds, asked for only when the modal opens, so HR
+            // can set up and run appraisals without leaving this page.
+            'setup' => Inertia::optional(fn (): ?array => $request->user()->can('setup.kpi.view')
+                ? $setup->toArray($request)
+                : null),
         ]);
     }
 
@@ -252,6 +260,11 @@ class PerformanceController extends Controller
      */
     private function permissions(Request $request): array
     {
-        return ['manage' => $request->user()->can('performance.manage')];
+        return [
+            'manage' => $request->user()->can('performance.manage'),
+            // The guided setup: opening it, and changing what it holds (ADR 0110).
+            'viewSetup' => $request->user()->can('setup.kpi.view'),
+            'manageSetup' => $request->user()->can('setup.kpi.manage'),
+        ];
     }
 }

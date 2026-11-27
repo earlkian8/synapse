@@ -43,7 +43,7 @@ export function PeriodModal({ period, open, onOpenChange }: Props) {
                     description="The window appraisals are conducted in. Appraisals can only be opened while a cycle is open."
                 />
                 {open && (
-                    <FormBody
+                    <PeriodForm
                         key={period?.id ?? 'new'}
                         period={period}
                         onDone={() => onOpenChange(false)}
@@ -54,18 +54,34 @@ export function PeriodModal({ period, open, onOpenChange }: Props) {
     );
 }
 
-function FormBody({
+/** What a new cycle can be started with — the guided setup's suggestions. */
+export type PeriodDraft = {
+    name: string;
+    start_date: string;
+    end_date: string;
+    status: PeriodStatus;
+};
+
+/**
+ * The review-cycle editor's form, shared by this modal and the guided setup
+ * (ADR 0110), which can hand it a suggested cycle to start from.
+ */
+export function PeriodForm({
     period,
+    initial,
     onDone,
+    onCancel,
 }: {
     period: EvaluationPeriodOption | null;
+    initial?: Partial<PeriodDraft>;
     onDone: () => void;
+    onCancel?: () => void;
 }) {
     const { data, setData, post, processing, errors } = useForm({
-        name: period?.name ?? '',
-        start_date: period?.start_date ?? '',
-        end_date: period?.end_date ?? '',
-        status: (period?.status ?? 'draft') as PeriodStatus,
+        name: period?.name ?? initial?.name ?? '',
+        start_date: period?.start_date ?? initial?.start_date ?? '',
+        end_date: period?.end_date ?? initial?.end_date ?? '',
+        status: (period?.status ?? initial?.status ?? 'draft') as PeriodStatus,
     });
 
     const submit = (event: React.FormEvent) => {
@@ -146,10 +162,10 @@ function FormBody({
                 <Button
                     type="button"
                     variant="outline"
-                    onClick={onDone}
+                    onClick={onCancel ?? onDone}
                     disabled={processing}
                 >
-                    Cancel
+                    {onCancel ? 'Back' : 'Cancel'}
                 </Button>
                 <Button type="submit" disabled={processing}>
                     {processing && <Spinner />}

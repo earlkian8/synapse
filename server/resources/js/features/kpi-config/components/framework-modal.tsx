@@ -91,7 +91,7 @@ export function FrameworkModal({
                     description="Who it reviews, what it measures, and the words the result is reported in."
                 />
                 {open && (
-                    <FormBody
+                    <FrameworkForm
                         key={template?.id ?? 'new'}
                         template={template}
                         scales={scales}
@@ -107,7 +107,11 @@ export function FrameworkModal({
     );
 }
 
-function FormBody({
+/**
+ * The framework editor's form, shared by this modal and the guided setup
+ * (ADR 0110). `onCancel`, when given, is a way back rather than a dismissal.
+ */
+export function FrameworkForm({
     template,
     scales,
     criteria,
@@ -115,7 +119,11 @@ function FormBody({
     tones,
     defaultBands,
     onDone,
-}: Omit<Props, 'open' | 'onOpenChange'> & { onDone: () => void }) {
+    onCancel,
+}: Omit<Props, 'open' | 'onOpenChange'> & {
+    onDone: () => void;
+    onCancel?: () => void;
+}) {
     const { data, setData, post, processing, errors } = useForm({
         name: template?.name ?? '',
         description: template?.description ?? '',
@@ -512,10 +520,10 @@ function FormBody({
                 <Button
                     type="button"
                     variant="outline"
-                    onClick={onDone}
+                    onClick={onCancel ?? onDone}
                     disabled={processing}
                 >
-                    Cancel
+                    {onCancel ? 'Back' : 'Cancel'}
                 </Button>
                 <Button type="submit" disabled={processing}>
                     {processing && <Spinner />}

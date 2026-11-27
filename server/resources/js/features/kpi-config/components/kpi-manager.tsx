@@ -2,12 +2,12 @@ import { router } from '@inertiajs/react';
 import {
     Archive,
     ArchiveRestore,
-    CalendarRange,
-    Layers,
+    Check,
+    ChevronRight,
     Pencil,
+    PlayCircle,
     Plus,
-    Ruler,
-    Target,
+    Sparkles,
     Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -22,7 +22,10 @@ import type {
     ReviewTemplateOption,
 } from '@/features/performance/types';
 import { cn } from '@/lib/utils';
+import { audienceLabel } from '../constants';
 import { kpiConfigRoutes } from '../routes';
+import { SETUP_STEPS, setupProgress } from '../setup-steps';
+import type { SetupStepKey } from '../setup-steps';
 import type {
     KpiCriterion,
     KpiSetupPageProps,
@@ -30,6 +33,8 @@ import type {
 } from '../types';
 import { CriterionModal } from './criterion-modal';
 import { FrameworkModal } from './framework-modal';
+import { SectionBar } from './guided-setup/frameworks-step';
+import { ScalePreview } from './guided-setup/scale-preview';
 import { PeriodModal } from './period-modal';
 import { RatingScaleModal } from './rating-scale-modal';
 
@@ -40,18 +45,18 @@ type ConfirmConfig = {
     run: () => void;
 };
 
-export type KpiTab = 'frameworks' | 'scales' | 'criteria' | 'cycles';
-
-const TABS: { value: KpiTab; label: string; icon: typeof Layers }[] = [
-    { value: 'frameworks', label: 'Frameworks', icon: Layers },
-    { value: 'scales', label: 'Rating scales', icon: Ruler },
-    { value: 'criteria', label: 'Criteria', icon: Target },
-    { value: 'cycles', label: 'Review cycles', icon: CalendarRange },
-];
+/** The four parts of the framework, in the order each builds on the last. */
+export type KpiTab = SetupStepKey;
 
 type Props = KpiSetupPageProps & {
-    /** The tab it opens on. */
+    /** The tab it opens on; the first unfinished part when not given. */
     initialTab?: KpiTab;
+    /**
+     * Opens the guided setup (ADR 0110) at a step — offered as "Add
+     * ready-made" on each part. Left out where the screen is itself inside a
+     * guide (the company setup wizard).
+     */
+    onGuide?: (step: KpiTab) => void;
 };
 
 /**
@@ -74,9 +79,17 @@ export function KpiManager({
     tones,
     defaultBands,
     can,
-    initialTab = 'frameworks',
+    initialTab,
+    onGuide,
 }: Props) {
-    const [tab, setTab] = useState<KpiTab>(initialTab);
+    const progress = setupProgress({ scales, criteria, templates, periods });
+    const [tab, setTab] = useState<KpiTab>(
+        () =>
+            initialTab ??
+            SETUP_STEPS.find((step) => !progress[step.key].done)?.key ??
+            'frameworks',
+    );
+    const library = onGuide && can.manage ? () => onGuide(tab) : undefined;
 
     const [frameworkForm, setFrameworkForm] = useState<{
         open: boolean;
@@ -137,151 +150,101 @@ export function KpiManager({
 
     return (
         <>
-            {/* Tabs */}
+            {/* The four parts, in the order each builds on the last. Each is a
+                tab, and says whether an appraisal could use it yet. */}
             <div
-                className="flex flex-wrap gap-1 rounded-xl border border-sidebar-border/70 bg-card p-1 dark:border-sidebar-border"
+                className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4"
                 role="tablist"
                 aria-label="Performance configuration"
             >
-                {TABS.map(({ value, label, icon: Icon }) => (
-                    <button
-                        key={value}
-                        type="button"
-                        role="tab"
-                        aria-selected={tab === value}
-                        onClick={() => setTab(value)}
-                        className={cn(
-                            'inline-flex min-h-9 items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
-                            tab === value
-                                ? 'bg-[#0F2044] text-white shadow-sm'
-                                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                        )}
-                    >
-                        <Icon className="size-4" />
-                        {label}
-                    </button>
-                ))}
-            </div>
+                {SETUP_STEPS.map((step, index) => {
+                    const status = progress[step.key];
+                    const active = tab === step.key;
+                    const Icon = step.icon;
 
-            {tab === 'frameworks' && (
-                <ConfigSection
-                    title="Appraisal frameworks"
-                    subtitle="Each one reviews a population against its own criteria, on its own rating model."
-                    canManage={can.manage}
-                    newLabel="New framework"
-                    onNew={() =>
-                        setFrameworkForm({ open: true, template: null })
-                    }
-                    empty={templates.length === 0}
-                    emptyLabel="No frameworks yet. Create one to start appraising."
-                    archived={archivedTemplates}
-                    onRestore={(template) =>
-                        router.patch(
-                            kpiConfigRoutes.frameworks.restore(template.hashid),
-                            {},
-                            { preserveScroll: true },
-                        )
-                    }
-                    onForceDelete={(template) =>
-                        askConfirm(
-                            deleteAction(
-                                template.name,
-                                'This cannot be undone. A framework already used for appraisals cannot be permanently deleted.',
-                                () =>
-                                    router.delete(
-                                        kpiConfigRoutes.frameworks.forceDelete(
-                                            template.hashid,
-                                        ),
-                                        withProcessing,
-                                    ),
-                            ),
-                        )
-                    }
-                >
-                    {templates.map((template) => (
-                        <div key={template.id} className="p-4">
-                            <div className="flex items-start justify-between gap-3">
-                                <div className="min-w-0">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <p className="truncate text-sm font-semibold">
-                                            {template.name}
-                                        </p>
-                                        {template.is_default && (
-                                            <Pill>Default</Pill>
-                                        )}
-                                        {!template.is_active && (
-                                            <Pill>Not offered</Pill>
-                                        )}
-                                        <Pill>{audienceLabel(template)}</Pill>
-                                    </div>
-                                    {template.description && (
-                                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                                            {template.description}
-                                        </p>
-                                    )}
-                                </div>
-                                {can.manage && (
-                                    <RowActions
-                                        onEdit={() =>
-                                            setFrameworkForm({
-                                                open: true,
-                                                template,
-                                            })
-                                        }
-                                        onArchive={() =>
-                                            askConfirm(
-                                                archiveAction(
-                                                    template.name,
-                                                    'It stops being offered for new appraisals. Appraisals already conducted under it keep their own copy.',
-                                                    () =>
-                                                        router.delete(
-                                                            kpiConfigRoutes.frameworks.destroy(
-                                                                template.hashid,
-                                                            ),
-                                                            withProcessing,
-                                                        ),
-                                                ),
-                                            )
-                                        }
-                                    />
+                    return (
+                        <button
+                            key={step.key}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            onClick={() => setTab(step.key)}
+                            className={cn(
+                                'group relative flex items-start gap-3 rounded-xl border p-3.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                                active
+                                    ? 'border-[#0F2044] bg-[#0F2044] text-white shadow-sm dark:border-[#0ABFBF]/60'
+                                    : 'border-sidebar-border/70 bg-card hover:border-[#0ABFBF]/50 dark:border-sidebar-border',
+                            )}
+                        >
+                            <span
+                                className={cn(
+                                    'flex size-9 shrink-0 items-center justify-center rounded-lg',
+                                    active
+                                        ? 'bg-white/15 text-white'
+                                        : 'bg-[#0ABFBF]/10 text-[#0a8b91] dark:text-[#3fd6d6]',
                                 )}
-                            </div>
-
-                            <div className="mt-3 flex flex-wrap gap-1.5">
-                                {template.sections.map((section) => (
+                            >
+                                <Icon className="size-4.5" />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                                <span className="flex items-center gap-1.5">
                                     <span
-                                        key={section.key}
-                                        className="rounded-md border border-border bg-muted/50 px-2 py-1 text-[11px]"
+                                        className={cn(
+                                            'text-[11px] font-semibold tabular-nums',
+                                            active
+                                                ? 'text-white/60'
+                                                : 'text-muted-foreground',
+                                        )}
                                     >
-                                        {section.name}
-                                        <span className="ml-1.5 font-semibold text-muted-foreground tabular-nums">
-                                            {section.weight}%
-                                        </span>
+                                        {index + 1}
                                     </span>
-                                ))}
-                            </div>
-
-                            <div className="mt-3 rounded-lg border border-border/60 bg-muted/20 p-3">
-                                <RatingLadder
-                                    bands={template.bands}
-                                    percent={null}
+                                    <span className="text-sm font-semibold">
+                                        {step.label}
+                                    </span>
+                                </span>
+                                <span
+                                    className={cn(
+                                        'mt-0.5 flex items-center gap-1 text-xs',
+                                        active
+                                            ? 'text-white/75'
+                                            : status.done
+                                              ? 'text-muted-foreground'
+                                              : 'text-amber-600 dark:text-amber-400',
+                                    )}
+                                >
+                                    {status.done && (
+                                        <Check
+                                            className={cn(
+                                                'size-3.5',
+                                                active
+                                                    ? 'text-[#3fd6d6]'
+                                                    : 'text-emerald-500',
+                                            )}
+                                        />
+                                    )}
+                                    {status.summary}
+                                </span>
+                                <span
+                                    className={cn(
+                                        'mt-1 line-clamp-2 text-[11px] leading-snug',
+                                        active
+                                            ? 'text-white/60'
+                                            : 'text-muted-foreground/80',
+                                    )}
+                                >
+                                    {step.question}
+                                </span>
+                            </span>
+                            {index < SETUP_STEPS.length - 1 && (
+                                <ChevronRight
+                                    className="absolute top-1/2 -right-2 z-10 hidden size-4 -translate-y-1/2 rounded-full bg-background text-muted-foreground ring-1 ring-border xl:block"
+                                    aria-hidden="true"
                                 />
-                            </div>
-
-                            <p className="mt-2.5 text-xs text-muted-foreground tabular-nums">
-                                {template.items_count} criteria ·{' '}
-                                {template.evaluations_count} appraisals
-                                {template.section_weight_total !== 100 && (
-                                    <span className="text-amber-600 dark:text-amber-400">
-                                        {' · sections total '}
-                                        {template.section_weight_total}%
-                                    </span>
-                                )}
-                            </p>
-                        </div>
-                    ))}
-                </ConfigSection>
-            )}
+                            )}
+                        </button>
+                    );
+                })}
+            </div>
 
             {tab === 'scales' && (
                 <ConfigSection
@@ -290,6 +253,7 @@ export function KpiManager({
                     canManage={can.manage}
                     newLabel="New scale"
                     onNew={() => setScaleForm({ open: true, scale: null })}
+                    onLibrary={library}
                     empty={scales.length === 0}
                     emptyLabel="No rating scales yet."
                     archived={archivedScales}
@@ -331,14 +295,12 @@ export function KpiManager({
                                     </p>
                                     {scale.is_default && <Pill>Default</Pill>}
                                 </div>
-                                <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                                    {scale.levels
-                                        ? scale.levels
-                                              .map((level) => level.label)
-                                              .join(' · ')
-                                        : (scale.description ??
-                                          scale.descriptor)}
-                                </p>
+                                {scale.description && (
+                                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                                        {scale.description}
+                                    </p>
+                                )}
+                                <ScalePreview {...scale} className="mt-2" />
                             </div>
                             <span className="hidden text-xs text-muted-foreground tabular-nums sm:block">
                                 used {scale.usage_count}×
@@ -379,6 +341,7 @@ export function KpiManager({
                     onNew={() =>
                         setCriterionForm({ open: true, criterion: null })
                     }
+                    onLibrary={library}
                     empty={criteria.length === 0}
                     emptyLabel="No criteria yet."
                     archived={archivedCriteria}
@@ -467,6 +430,117 @@ export function KpiManager({
                 </ConfigSection>
             )}
 
+            {tab === 'frameworks' && (
+                <ConfigSection
+                    title="Appraisal frameworks"
+                    subtitle="Each one reviews a population against its own criteria, on its own rating model."
+                    canManage={can.manage}
+                    newLabel="New framework"
+                    onNew={() =>
+                        setFrameworkForm({ open: true, template: null })
+                    }
+                    onLibrary={library}
+                    empty={templates.length === 0}
+                    emptyLabel="No frameworks yet. Create one to start appraising."
+                    archived={archivedTemplates}
+                    onRestore={(template) =>
+                        router.patch(
+                            kpiConfigRoutes.frameworks.restore(template.hashid),
+                            {},
+                            { preserveScroll: true },
+                        )
+                    }
+                    onForceDelete={(template) =>
+                        askConfirm(
+                            deleteAction(
+                                template.name,
+                                'This cannot be undone. A framework already used for appraisals cannot be permanently deleted.',
+                                () =>
+                                    router.delete(
+                                        kpiConfigRoutes.frameworks.forceDelete(
+                                            template.hashid,
+                                        ),
+                                        withProcessing,
+                                    ),
+                            ),
+                        )
+                    }
+                >
+                    {templates.map((template) => (
+                        <div key={template.id} className="p-4">
+                            <div className="flex items-start justify-between gap-3">
+                                <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <p className="truncate text-sm font-semibold">
+                                            {template.name}
+                                        </p>
+                                        {template.is_default && (
+                                            <Pill>Default</Pill>
+                                        )}
+                                        {!template.is_active && (
+                                            <Pill>Not offered</Pill>
+                                        )}
+                                        <Pill>{audienceLabel(template)}</Pill>
+                                    </div>
+                                    {template.description && (
+                                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                                            {template.description}
+                                        </p>
+                                    )}
+                                </div>
+                                {can.manage && (
+                                    <RowActions
+                                        onEdit={() =>
+                                            setFrameworkForm({
+                                                open: true,
+                                                template,
+                                            })
+                                        }
+                                        onArchive={() =>
+                                            askConfirm(
+                                                archiveAction(
+                                                    template.name,
+                                                    'It stops being offered for new appraisals. Appraisals already conducted under it keep their own copy.',
+                                                    () =>
+                                                        router.delete(
+                                                            kpiConfigRoutes.frameworks.destroy(
+                                                                template.hashid,
+                                                            ),
+                                                            withProcessing,
+                                                        ),
+                                                ),
+                                            )
+                                        }
+                                    />
+                                )}
+                            </div>
+
+                            <div className="mt-3">
+                                <SectionBar sections={template.sections} />
+                            </div>
+
+                            <div className="mt-3 rounded-lg border border-border/60 bg-muted/20 p-3">
+                                <RatingLadder
+                                    bands={template.bands}
+                                    percent={null}
+                                />
+                            </div>
+
+                            <p className="mt-2.5 text-xs text-muted-foreground tabular-nums">
+                                {template.items_count} criteria ·{' '}
+                                {template.evaluations_count} appraisals
+                                {template.section_weight_total !== 100 && (
+                                    <span className="text-amber-600 dark:text-amber-400">
+                                        {' · sections total '}
+                                        {template.section_weight_total}%
+                                    </span>
+                                )}
+                            </p>
+                        </div>
+                    ))}
+                </ConfigSection>
+            )}
+
             {tab === 'cycles' && (
                 <ConfigSection
                     title="Review cycles"
@@ -474,6 +548,7 @@ export function KpiManager({
                     canManage={can.manage}
                     newLabel="New cycle"
                     onNew={() => setPeriodForm({ open: true, period: null })}
+                    onLibrary={library}
                     empty={periods.length === 0}
                     emptyLabel="No review cycles yet."
                     archived={archivedPeriods}
@@ -523,6 +598,30 @@ export function KpiManager({
                                     ? 'appraisal'
                                     : 'appraisals'}
                             </span>
+                            {can.manage && period.status === 'draft' && (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-8"
+                                    onClick={() =>
+                                        router.post(
+                                            kpiConfigRoutes.periods.update(
+                                                period.hashid,
+                                            ),
+                                            {
+                                                name: period.name,
+                                                start_date: period.start_date,
+                                                end_date: period.end_date,
+                                                status: 'open',
+                                            },
+                                            { preserveScroll: true },
+                                        )
+                                    }
+                                >
+                                    <PlayCircle className="size-4" />
+                                    Open it
+                                </Button>
+                            )}
                             {can.manage && (
                                 <RowActions
                                     onEdit={() =>
@@ -604,23 +703,6 @@ export function KpiManager({
     );
 }
 
-/** Who a framework reviews, in a phrase. */
-function audienceLabel(template: ReviewTemplateOption): string {
-    if (template.applies_to === 'all') {
-        return 'Everyone';
-    }
-
-    const noun =
-        template.applies_to === 'department'
-            ? 'department'
-            : template.applies_to === 'position'
-              ? 'position'
-              : 'employment type';
-    const count = template.applies_to_values.length;
-
-    return `${count} ${noun}${count === 1 ? '' : 's'}`;
-}
-
 function Pill({ children }: { children: ReactNode }) {
     return (
         <span className="rounded-full border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
@@ -637,6 +719,7 @@ function ConfigSection<T extends ArchivedItem>({
     canManage,
     newLabel,
     onNew,
+    onLibrary,
     empty,
     emptyLabel,
     archived,
@@ -649,6 +732,8 @@ function ConfigSection<T extends ArchivedItem>({
     canManage: boolean;
     newLabel: string;
     onNew: () => void;
+    /** Opens the guided setup's ready-made choices for this part. */
+    onLibrary?: () => void;
     empty: boolean;
     emptyLabel: string;
     archived: T[];
@@ -680,6 +765,12 @@ function ConfigSection<T extends ArchivedItem>({
                             <span className="ml-0.5 tabular-nums">
                                 ({archived.length})
                             </span>
+                        </Button>
+                    )}
+                    {onLibrary && (
+                        <Button variant="outline" size="sm" onClick={onLibrary}>
+                            <Sparkles className="size-4" />
+                            Add ready-made
                         </Button>
                     )}
                     {canManage && (

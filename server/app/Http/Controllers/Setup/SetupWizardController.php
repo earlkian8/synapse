@@ -30,6 +30,7 @@ use App\Models\WorkSchedule;
 use App\Support\ActivityLogger;
 use App\Support\Attendance\AttendancePolicyPresets;
 use App\Support\OrganizationClock;
+use App\Support\Performance\PerformanceLibrary;
 use App\Support\Performance\RatingModel;
 use App\Support\Setup\CompanyProfileWriter;
 use App\Support\Setup\CompanySetup;
@@ -135,7 +136,7 @@ class SetupWizardController extends Controller
                 'holidays' => SetupBlueprints::holidays(OrganizationClock::now()),
                 'pipelines' => SetupBlueprints::pipelines(),
                 'onboardingPrograms' => SetupBlueprints::onboardingPrograms(),
-                'frameworks' => $this->frameworkBlueprints(),
+                'frameworks' => PerformanceLibrary::frameworks(),
                 'awardTypes' => SetupBlueprints::awardTypes(),
                 'offboardingPrograms' => SetupBlueprints::offboardingPrograms(),
 
@@ -143,7 +144,7 @@ class SetupWizardController extends Controller
                 // criteria catalogue as a list it can pick from, the instruments
                 // it can measure on, and the ladder a result is reported in
                 // unless it writes its own.
-                'criteria' => $this->criteriaCatalogue(),
+                'criteria' => PerformanceLibrary::criteria(),
                 'instruments' => SetupBlueprints::instruments(),
                 'bands' => RatingModel::defaultBands(),
                 'tones' => RatingModel::TONES,
@@ -466,53 +467,6 @@ class SetupWizardController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
 
         return back();
-    }
-
-    /**
-     * The appraisal blueprints with each line resolved to the criterion it
-     * measures — the client shows a framework's actual contents rather than a
-     * count, and the criteria catalogue stays defined in exactly one place.
-     *
-     * The criterion's own key rides along, so a company that opens a blueprint
-     * up to change it starts from lines that are still catalogue-backed rather
-     * than from copies of their wording.
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function frameworkBlueprints(): array
-    {
-        $catalogue = SetupBlueprints::criteria();
-
-        return array_map(function (array $framework) use ($catalogue): array {
-            $framework['items'] = array_map(fn (array $item): array => [
-                'criterion' => $item['criterion'],
-                'section' => $item['section'],
-                'weight' => $item['weight'],
-                'name' => $catalogue[$item['criterion']]['name'],
-                'description' => $catalogue[$item['criterion']]['description'],
-                'scale' => $catalogue[$item['criterion']]['scale'],
-            ], $framework['items']);
-
-            return $framework;
-        }, SetupBlueprints::frameworks());
-    }
-
-    /**
-     * The criteria catalogue as a list the client can offer, each entry keyed by
-     * what the server will resolve it back to. A company designing its own
-     * framework picks from these — the same "a criterion is chosen, not typed"
-     * rule the framework editor works by — and writes its own only where nothing
-     * here says what it means to do the job well.
-     *
-     * @return list<array{key: string, name: string, description: string, weight: float, scale: string}>
-     */
-    private function criteriaCatalogue(): array
-    {
-        return array_values(array_map(
-            fn (string $key, array $criterion): array => ['key' => $key] + $criterion,
-            array_keys(SetupBlueprints::criteria()),
-            SetupBlueprints::criteria(),
-        ));
     }
 
     /**

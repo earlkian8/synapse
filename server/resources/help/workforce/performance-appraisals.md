@@ -9,6 +9,10 @@ Appraisals in SYNAPSE are scored against your own **performance framework** — 
 - **department calibration** — how far each department's average sits from the cycle's, so an unusually generous or harsh department stands out;
 - the **appraisals** themselves: search, filter by status, and sort by employee, framework, result or status. **Export** downloads the cycle.
 
+## Setting up without leaving the page
+
+**Setup**, at the top of Performance Management, opens the guided setup: rating scales, criteria, frameworks and review cycles, each ready-made in a click or written your own way. While something is still missing — no framework yet, or no open cycle — a banner says what, and opens the guide at that step. See [Performance framework](/help/company-setup/performance-framework) for what each part means.
+
 ## Starting appraisals
 
 - **Launch cycle** opens appraisals for everyone active, or for the active staff of the departments you choose. Each person gets the framework that covers them — the most specific one for their position, then department, then employment type, then everyone — unless you choose one for the whole launch. Anyone already appraised in the cycle is skipped, so it is safe to run again as people join. You're told who was opened and who was left out, and why.

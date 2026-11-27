@@ -50,7 +50,7 @@ export function CriterionModal({
                     description="A dimension performance is measured on. Frameworks draw from this catalogue."
                 />
                 {open && (
-                    <FormBody
+                    <CriterionForm
                         key={criterion?.id ?? 'new'}
                         criterion={criterion}
                         scales={scales}
@@ -62,14 +62,20 @@ export function CriterionModal({
     );
 }
 
-function FormBody({
+/**
+ * The criterion editor's form, shared by this modal and the guided setup
+ * (ADR 0110). `onCancel`, when given, is a way back rather than a dismissal.
+ */
+export function CriterionForm({
     criterion,
     scales,
     onDone,
+    onCancel,
 }: {
     criterion: KpiCriterion | null;
     scales: RatingScaleOption[];
     onDone: () => void;
+    onCancel?: () => void;
 }) {
     const { data, setData, post, processing, errors } = useForm({
         name: criterion?.name ?? '',
@@ -181,10 +187,10 @@ function FormBody({
                 <Button
                     type="button"
                     variant="outline"
-                    onClick={onDone}
+                    onClick={onCancel ?? onDone}
                     disabled={processing}
                 >
-                    Cancel
+                    {onCancel ? 'Back' : 'Cancel'}
                 </Button>
                 <Button type="submit" disabled={processing}>
                     {processing && <Spinner />}

@@ -264,7 +264,13 @@ export type DepartmentCalibration = {
     top_band_share: number | null;
 };
 
-export type PerformancePermissions = { manage: boolean };
+export type PerformancePermissions = {
+    manage: boolean;
+    /** May open the guided setup (`setup.kpi.view`, ADR 0110). */
+    viewSetup?: boolean;
+    /** May change what it holds (`setup.kpi.manage`). */
+    manageSetup?: boolean;
+};
 
 export type PerformanceIndexPageProps = {
     evaluations: PerformanceEvaluation[];

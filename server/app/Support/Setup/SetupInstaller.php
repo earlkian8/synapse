@@ -412,6 +412,61 @@ class SetupInstaller
     }
 
     /**
+     * Rating scales from the shared library, by name, each created only if the
+     * company has none of that name (ADR 0110). The first scale a company has
+     * becomes its default.
+     *
+     * @param  list<string>  $names
+     * @return list<RatingScale>
+     */
+    public static function scales(array $names): array
+    {
+        return DB::transaction(fn (): array => array_map(
+            fn (string $name): RatingScale => self::scale($name, isDefault: true),
+            array_values(array_unique($names)),
+        ));
+    }
+
+    /**
+     * Criteria from the shared catalogue, by key, each with the scale it is
+     * measured on (ADR 0110). A criterion the company already has under that name
+     * is left as it is — they may have reworded its meaning.
+     *
+     * @param  list<string>  $keys
+     * @return list<KpiCriterion>
+     */
+    public static function criteria(array $keys): array
+    {
+        return DB::transaction(function () use ($keys): array {
+            $order = KpiCriterion::max('sort_order') ?? 0;
+            $criteria = [];
+
+            foreach (array_values(array_unique($keys)) as $key) {
+                $definition = SetupBlueprints::criterion($key);
+
+                if ($definition === null) {
+                    continue;
+                }
+
+                $scale = self::scale($definition['scale'], isDefault: true);
+
+                $criteria[] = KpiCriterion::firstOrCreate(
+                    ['name' => $definition['name']],
+                    [
+                        'description' => $definition['description'],
+                        'weight' => $definition['weight'],
+                        'rating_scale_id' => $scale->id,
+                        'is_active' => true,
+                        'sort_order' => ++$order,
+                    ],
+                );
+            }
+
+            return $criteria;
+        });
+    }
+
+    /**
      * A rating scale from the shared library, created only if the company has not
      * already defined one under that name.
      */

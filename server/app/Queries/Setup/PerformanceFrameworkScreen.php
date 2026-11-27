@@ -13,6 +13,7 @@ use App\Models\KpiCriterion;
 use App\Models\Position;
 use App\Models\RatingScale;
 use App\Models\ReviewTemplate;
+use App\Support\Performance\PerformanceLibrary;
 use App\Support\Performance\RatingModel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -41,6 +42,9 @@ class PerformanceFrameworkScreen implements SetupScreen
             'audiences' => $this->audiences(),
             'tones' => RatingModel::TONES,
             'defaultBands' => RatingModel::defaultBands(),
+
+            // What can be taken ready-made instead of written (ADR 0110).
+            'library' => PerformanceLibrary::forClient(),
 
             'can' => ['manage' => $request->user()->can('setup.kpi.manage')],
         ];

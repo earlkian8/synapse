@@ -25,6 +25,8 @@ const SIZES = {
     lg: 'sm:max-w-2xl',
     xl: 'sm:max-w-3xl',
     '2xl': 'sm:max-w-4xl',
+    // A workspace rather than a form: a guided setup with its own step rail.
+    '3xl': 'sm:max-w-6xl',
 } as const;
 
 export type ModalSize = keyof typeof SIZES;

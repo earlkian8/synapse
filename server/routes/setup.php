@@ -13,6 +13,7 @@ use App\Http\Controllers\Setup\KpiCriterionController;
 use App\Http\Controllers\Setup\KpiSetupController;
 use App\Http\Controllers\Setup\LeaveTypeController;
 use App\Http\Controllers\Setup\OffboardingProgramController;
+use App\Http\Controllers\Setup\PerformanceLibraryController;
 use App\Http\Controllers\Setup\PositionController;
 use App\Http\Controllers\Setup\RatingScaleController;
 use App\Http\Controllers\Setup\ReviewTemplateController;
@@ -165,6 +166,11 @@ Route::middleware(['auth', 'verified'])
         Route::delete('kpi/criteria/{kpiCriterion}', [KpiCriterionController::class, 'destroy'])->middleware('can:setup.kpi.manage')->name('kpi.criteria.destroy');
         Route::patch('kpi/criteria/{kpiCriterion}/restore', [KpiCriterionController::class, 'restore'])->middleware('can:setup.kpi.manage')->name('kpi.criteria.restore');
         Route::delete('kpi/criteria/{kpiCriterion}/force', [KpiCriterionController::class, 'forceDelete'])->middleware('can:setup.kpi.manage')->name('kpi.criteria.force-delete');
+
+        // The starter library (ADR 0110): ready-made scales, criteria and frameworks.
+        Route::post('kpi/library/scales', [PerformanceLibraryController::class, 'scales'])->middleware('can:setup.kpi.manage')->name('kpi.library.scales');
+        Route::post('kpi/library/criteria', [PerformanceLibraryController::class, 'criteria'])->middleware('can:setup.kpi.manage')->name('kpi.library.criteria');
+        Route::post('kpi/library/frameworks', [PerformanceLibraryController::class, 'framework'])->middleware('can:setup.kpi.manage')->name('kpi.library.frameworks');
 
         Route::post('kpi/periods', [EvaluationPeriodController::class, 'store'])->middleware('can:setup.kpi.manage')->name('kpi.periods.store');
         Route::post('kpi/periods/{evaluationPeriod}', [EvaluationPeriodController::class, 'update'])->middleware('can:setup.kpi.manage')->name('kpi.periods.update');

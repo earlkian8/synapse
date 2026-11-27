@@ -108,6 +108,74 @@ class PerformanceFrameworkWorkflow
         $this->log('deleted', "Permanently deleted appraisal framework \"{$name}\"{$channel}", null, $name);
     }
 
+    // ── The starter library (ADR 0110) ───────────────────────────────────────
+
+    /**
+     * Take ready-made rating scales. Returns the ones that were new; a scale the
+     * company already has by that name is left alone.
+     *
+     * @param  list<string>  $names
+     * @return list<RatingScale>
+     */
+    public function installScales(array $names, string $channel = ''): array
+    {
+        $before = RatingScale::query()->pluck('id');
+        $added = array_values(array_filter(
+            SetupInstaller::scales($names),
+            fn (RatingScale $scale): bool => ! $before->contains($scale->id),
+        ));
+
+        foreach ($added as $scale) {
+            $this->log('created', "Added rating scale \"{$scale->name}\" from the starter library{$channel}", $scale);
+        }
+
+        return $added;
+    }
+
+    /**
+     * Take ready-made criteria, with the scales they are measured on. Returns the
+     * ones that were new.
+     *
+     * @param  list<string>  $keys
+     * @return list<KpiCriterion>
+     */
+    public function installCriteria(array $keys, string $channel = ''): array
+    {
+        $before = KpiCriterion::query()->pluck('id');
+        $added = array_values(array_filter(
+            SetupInstaller::criteria($keys),
+            fn (KpiCriterion $criterion): bool => ! $before->contains($criterion->id),
+        ));
+
+        foreach ($added as $criterion) {
+            $this->log('created', "Added criterion \"{$criterion->name}\" from the starter library{$channel}", $criterion);
+        }
+
+        return $added;
+    }
+
+    /**
+     * Take a ready-made framework, under its own name or another, with every
+     * criterion and scale it measures on.
+     *
+     * @throws PerformanceFrameworkException when no ready-made framework has that key
+     */
+    public function installFramework(string $key, ?string $name = null, string $channel = ''): ReviewTemplate
+    {
+        $definition = SetupDefinition::framework(['source' => 'blueprint', 'blueprint' => $key, 'name' => $name]);
+
+        if ($definition === null) {
+            throw new PerformanceFrameworkException('That ready-made framework does not exist.');
+        }
+
+        $template = SetupInstaller::framework($definition);
+        $source = SetupBlueprints::find(SetupBlueprints::frameworks(), $key)['name'] ?? $key;
+
+        $this->log('created', "Created appraisal framework \"{$template->name}\" from the ready-made \"{$source}\"{$channel}", $template);
+
+        return $template;
+    }
+
     // ── Rating scales ────────────────────────────────────────────────────────
 
     /**

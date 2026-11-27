@@ -9,7 +9,8 @@ for the design and [ADR 0012](../decisions/0012-performance-management.md) for
 the original cut.
 
 > Status: **Active** · Route prefix: `/performance` · Config: `/setup/kpi`
-> Sidebar: Workforce → Performance Management (gated by `performance.view`);
+> Sidebar: Workforce → Performance Management (gated by `performance.view`; its
+> guided setup by `setup.kpi.view` / `.manage`);
 > Company Setup → Performance Framework (gated by `setup.kpi.view`)
 
 ## The four concepts
@@ -98,9 +99,47 @@ however it was started. Every change to an appraisal (open, rate, submit, sign o
 discard, launch) is `App\Support\Performance\AppraisalWorkflow`, shared by the
 screens and the assistant, so both refuse for the same reasons in the same words.
 
+## Guided setup
+
+[ADR 0110](../decisions/0110-performance-is-set-up-where-it-is-run.md). One guided
+setup, `SetupGuideModal`, opened from **Performance Management** (*Setup*, a banner while
+a framework or an open cycle is missing, and the empty-cycle action) and from
+**Company Setup** (*Guided setup*, *Add ready-made* on each part).
+
+- **Steps:** rating scales → criteria → frameworks → review cycles → start reviewing,
+  on a rail that shows which are done. It opens on the first unfinished step, and any
+  step can be taken.
+- **Each step:** what the company has; what it can take **ready-made** in a click; or
+  its own, in the same editor Company Setup uses, hosted in the panel (the modals export
+  `RatingScaleForm`, `CriterionForm`, `FrameworkForm`, `PeriodForm`).
+- **The starter library:** `App\Support\Performance\PerformanceLibrary` (scales from
+  `RatingScales::library()`, criteria and frameworks from `SetupBlueprints`, each
+  marked `installed` by name). The company setup wizard reads it too. Taken through
+  `POST /setup/kpi/library/scales` (`names`), `…/criteria` (`keys`) and
+  `…/frameworks` (`blueprint`, optional `name`): `setup.kpi.manage`,
+  `PerformanceLibraryRequest`, `PerformanceFrameworkWorkflow::installScales()` /
+  `installCriteria()` / `installFramework()`, logged, `back()`. A criterion brings
+  its scale. A framework brings its criteria and scales, and is the default only if
+  it is the company's first.
+- **Cycles:** the current quarter, half and year are suggested, already dated and
+  opening on save. A draft cycle has *Open it*.
+- **The last step** shows what is in place and launches the cycle in place on
+  Performance Management (the launch form is re-mounted, so it sees the new cycle), or
+  links there from Company Setup.
+- **Data on Performance Management:** `setup` is `Inertia::optional()`
+  (`PerformanceFrameworkScreen`, null without `setup.kpi.view`), fetched by
+  `useSetupGuide` when the guide opens and after each change. The last copy stays
+  on show while it reloads. `can.viewSetup` / `can.manageSetup` gate the entry points;
+  a view-only user sees the guide without the ready-made choices or editors.
+
 ## Configuration (`/setup/kpi`)
 
-Company Setup → **Performance Framework**, four tabs:
+Company Setup → **Performance Framework**, four parts in the order they build on each
+other: **Rating scales → Criteria → Frameworks → Review cycles**. They are shown as a
+bar of steps that also works as the tabs, and each step says whether an appraisal
+could use it yet. The screen opens on the first unfinished part. Scales are drawn as
+the evaluator sees them, and a framework's sections are one proportional bar.
+*Guided setup* and *Add ready-made* open the guide above.
 
 - **Frameworks** — sections and their weights, the criteria inside them (each on
   its own scale), the eligibility rule, the rating model (drawn live as the
