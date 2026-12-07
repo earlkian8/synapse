@@ -51,6 +51,7 @@ Route::middleware(['auth', 'verified'])
         Route::get('certificates/export', [TrainingCertificateController::class, 'export'])->middleware('can:training.view')->name('certificates.export');
         // HR, or the certificate's own holder (checked in the controller).
         Route::get('certificates/{certificate}', [TrainingCertificateController::class, 'show'])->name('certificates.show');
+        Route::get('certificates/{certificate}/pdf', [TrainingCertificateController::class, 'pdf'])->middleware('throttle:30,1')->name('certificates.pdf');
         Route::get('budget', [TrainingBudgetController::class, 'index'])->middleware('can:training.view')->name('budget');
         Route::post('budget', [TrainingBudgetController::class, 'store'])->middleware('can:training.manage')->name('budget.store');
 

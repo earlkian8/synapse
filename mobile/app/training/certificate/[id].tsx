@@ -1,4 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
+import { useState } from 'react';
 import { Share, StyleSheet } from 'react-native';
 import Animated from 'react-native-reanimated';
 
@@ -10,9 +12,11 @@ import { Page } from '@/components/ui/page';
 import { Pill } from '@/components/ui/pill';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AppText } from '@/components/ui/text';
+import { useToast } from '@/components/ui/toast';
 import { trainingApi } from '@/features/training/api';
 import { CertificateArt } from '@/features/training/components/certificate-art';
 import { STANDING, standingNote } from '@/features/training/meta';
+import { ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatDate } from '@/lib/format';
 import { enter } from '@/lib/motion';
@@ -22,12 +26,14 @@ import type { CertificateDetail } from '@/types/api';
 /**
  * One of the person's certificates (ADR 0094), drawn as the certificate it is,
  * with its standing in words and the details under it. Shared as text — the
- * person's own choice of where it goes.
+ * person's own choice of where it goes — or opened as the PDF in the company's
+ * own design (ADR 0111).
  */
 export default function CertificateScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { user, organization } = useAuth();
+  const toast = useToast();
 
   const { data, loading, refreshing, refresh, error, reload } = useQuery(() => trainingApi.certificate(id), [id]);
   const certificate = data?.data ?? null;
@@ -41,6 +47,23 @@ export default function CertificateScreen() {
     ].filter(Boolean);
 
     void Share.share({ message: `${holder} completed ${c.name}${c.issuer ? ` (${c.issuer})` : ''}. ${facts.join(', ')}.` });
+  };
+
+  // The certificate as the company designed it (ADR 0111): a PDF the phone's
+  // browser shows, shares and saves.
+  const [opening, setOpening] = useState(false);
+
+  const openPdf = async (c: CertificateDetail) => {
+    setOpening(true);
+
+    try {
+      const link = await trainingApi.certificateLink(c.id);
+      await WebBrowser.openBrowserAsync(link.data.url);
+    } catch (e) {
+      toast.show(e instanceof ApiError ? e.message : 'Couldn’t open the certificate. Try again.', 'error');
+    } finally {
+      setOpening(false);
+    }
   };
 
   return (
@@ -99,6 +122,14 @@ export default function CertificateScreen() {
           </Animated.View>
 
           <Animated.View entering={enter(3)} style={styles.actions}>
+            <Button
+              label="Open the PDF"
+              icon="certificate"
+              variant="tinted"
+              fullWidth
+              loading={opening}
+              onPress={() => void openPdf(certificate)}
+            />
             <Button label="Share" icon="share" variant="gray" onPress={() => share(certificate)} />
           </Animated.View>
         </>

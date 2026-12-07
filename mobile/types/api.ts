@@ -231,6 +231,10 @@ export type Award = {
   reason: string | null;
   award_type: { id: number; name: string; color: string | null } | null;
   granted_by: { id: number; name: string } | null;
+  /** Its certificate's number, once it has been opened (ADR 0111). */
+  certificate_no: string | null;
+  /** Set when the award comes with a certificate; the phone opens it through `certificateLink`. */
+  certificate_url: string | null;
 };
 
 export type Profile = {

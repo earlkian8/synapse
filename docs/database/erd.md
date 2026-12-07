@@ -473,6 +473,8 @@ erDiagram
         text description
         string color
         boolean is_active
+        boolean issues_certificate
+        bigint certificate_template_id FK "null = company default"
         datetime deleted_at
     }
     RATING_SCALE {
@@ -529,6 +531,41 @@ erDiagram
         date end_date
         string status "draft|open|closed"
         datetime deleted_at
+    }
+```
+
+### 2c. Certificate designs
+
+See [certificates tables](./certificates-tables.md) and
+[ADR 0111](../decisions/0111-companies-design-their-own-certificates.md). A design is
+chosen by a training program or an award type, or else the company's default for its
+kind is used, or else the kind's standard design (which is in code, not a row).
+`certificate_verifications` points at its record by `kind` + `subject_id`
+(`employee_certifications`, `employee_awards` or `offboarding_cases`) and has no
+foreign key, so the code outlives the record.
+
+```mermaid
+erDiagram
+    CERTIFICATE_TEMPLATE |o--o{ TRAINING_PROGRAM : "prints"
+    CERTIFICATE_TEMPLATE |o--o{ AWARD_TYPE : "prints"
+    USER |o--o{ CERTIFICATE_TEMPLATE : "created"
+
+    CERTIFICATE_TEMPLATE {
+        bigint id PK
+        string kind "training|award|employment"
+        string name
+        json design "layout, colours, fonts, page, extras"
+        json content "title, subtitle, body, footer, signatories"
+        boolean is_default "one per kind among live rows"
+        bigint created_by FK "users"
+        datetime deleted_at
+    }
+    CERTIFICATE_VERIFICATION {
+        bigint id PK
+        string code "unique, 10 characters"
+        string kind "training|award|employment"
+        bigint subject_id "unique with kind"
+        datetime created_at
     }
 ```
 
@@ -1272,6 +1309,7 @@ erDiagram
         string enrollment_mode "closed|open|approval"
         boolean issues_certificate
         int certificate_validity_months
+        bigint certificate_template_id FK "null = company default"
         decimal budget
         json ai_insights
         datetime deleted_at
@@ -1360,6 +1398,8 @@ erDiagram
         date awarded_on
         text reason
         bigint awarded_by FK "users"
+        string certificate_no "AW-<year>-<id>, given once"
+        datetime certificate_issued_at
     }
     EVENT {
         bigint id PK

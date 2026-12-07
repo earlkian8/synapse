@@ -48,7 +48,7 @@ RUN npm ci --no-audit --no-fund
 
 COPY server/ ./
 RUN mkdir -p storage/app/public storage/app/private storage/framework/cache/data \
-        storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
+        storage/framework/sessions storage/framework/views storage/logs storage/fonts bootstrap/cache \
     && composer dump-autoload --optimize --classmap-authoritative --no-dev \
     && npm run build \
     && rm -rf node_modules resources/js/actions resources/js/routes resources/js/wayfinder \

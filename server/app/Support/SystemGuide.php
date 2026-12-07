@@ -377,6 +377,13 @@ final class SystemGuide
             'assistant' => 'Everything on this screen.',
             'keywords' => ['award type', 'recognition program'],
         ],
+        'certificates' => [
+            'title' => 'Certificates', 'menu' => 'Company Setup', 'path' => '/setup/certificates', 'any' => ['setup.certificates.view'],
+            'about' => 'How the company\'s certificates look and what they say — for completed training, for awards and the Certificate of Employment — with the default design of each, and a code on every certificate that anyone can check at /verify.',
+            'tasks' => ['Design a certificate: layout, colours, typefaces, background, logo and seal', 'Write its words with fields such as {{recipient_name}}', 'Add up to three signatories with their signatures', 'Choose the default design of each kind', 'Preview a design as a PDF'],
+            'assistant' => 'Explaining it; designs are made and changed on this screen.',
+            'keywords' => ['certificate', 'certificate design', 'certificate template', 'training certificate', 'award certificate', 'certificate of employment', 'coe', 'signature', 'verify certificate', 'qr code'],
+        ],
         'kpi' => [
             'title' => 'Performance Framework', 'menu' => 'Company Setup', 'path' => '/setup/kpi', 'any' => ['setup.kpi.view'],
             'about' => 'Appraisal frameworks, KPI criteria, rating scales and review cycles.',

@@ -22,6 +22,7 @@ import {
     Route,
     Scale,
     ScrollText,
+    Stamp,
     ShieldCheck,
     SmilePlus,
     Target,
@@ -328,6 +329,14 @@ export const APP_NAVIGATION: AppNavGroup[] = [
                 icon: Trophy,
                 permission: 'setup.award-types.view',
                 summary: 'The awards you give',
+            },
+            {
+                // How the company's certificates look and read (ADR 0111).
+                title: 'Certificates',
+                href: '/setup/certificates',
+                icon: Stamp,
+                permission: 'setup.certificates.view',
+                summary: 'How your certificates look and read',
             },
             {
                 title: 'Performance Framework',

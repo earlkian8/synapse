@@ -351,7 +351,7 @@ final class HelpCenter
             'any' => ['training.view'],
             'keywords' => ['certificate', 'certificates', 'certification', 'expiry', 'expiring', 'expired', 'renew', 'compliance', 'print certificate'],
             'screens' => ['/training/certificates', '/training/certificates/*'],
-            'related' => ['training-programs', 'employee-records'],
+            'related' => ['training-programs', 'certificates', 'employee-records'],
         ],
         'training-budget' => [
             'category' => 'workforce', 'title' => 'Training budget and costs',
@@ -564,7 +564,15 @@ final class HelpCenter
             'any' => ['setup.award-types.view'],
             'keywords' => ['award type', 'recognition program', 'retire award'],
             'screens' => ['/setup/award-types'],
-            'related' => ['awards-and-recognition'],
+            'related' => ['awards-and-recognition', 'certificates'],
+        ],
+        'certificates' => [
+            'category' => 'company-setup', 'title' => 'Certificates',
+            'summary' => 'Design your training, award and employment certificates: layout, colours, typefaces, words with fields, signatures, and the code anyone can check them by.',
+            'any' => ['setup.certificates.view'],
+            'keywords' => ['certificate', 'certificate design', 'certificate template', 'signature', 'seal', 'logo', 'merge field', 'verify', 'qr code', 'certificate of employment', 'award certificate'],
+            'screens' => ['/setup/certificates', '/setup/certificates/*'],
+            'related' => ['training-certificates', 'award-types', 'offboarding-an-employee'],
         ],
         'performance-framework' => [
             'category' => 'company-setup', 'title' => 'Performance framework',

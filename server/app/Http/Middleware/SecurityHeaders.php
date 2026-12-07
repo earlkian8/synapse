@@ -34,9 +34,16 @@ class SecurityHeaders
 
         // Anti-clickjacking. CSP frame-ancestors is the modern control; the
         // X-Frame-Options header covers legacy browsers that ignore CSP.
-        $response->headers->set('X-Frame-Options', 'DENY');
-
-        $response->headers->set('Content-Security-Policy', $this->contentSecurityPolicy($nonce));
+        //
+        // A response that brings a policy of its own keeps it: a certificate's
+        // page (ADR 0111) is drawn in a frame on this app's own screens, so it
+        // sets a stricter policy than this one that allows exactly that.
+        if ($response->headers->has('Content-Security-Policy')) {
+            $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
+        } else {
+            $response->headers->set('X-Frame-Options', 'DENY');
+            $response->headers->set('Content-Security-Policy', $this->contentSecurityPolicy($nonce));
+        }
 
         // Don't leak full URLs (which can carry ids/tokens) to other origins.
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');

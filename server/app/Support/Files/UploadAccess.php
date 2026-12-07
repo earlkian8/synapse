@@ -11,6 +11,7 @@ use App\Models\EmployeeCertification;
 use App\Models\EmployeeDocument;
 use App\Models\ProblemReportAttachment;
 use App\Models\User;
+use App\Support\Certificates\CertificateAssets;
 use App\Support\Tenancy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -35,7 +36,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  *   workspace with them;
  * - a screenshot on a problem report (ADR 0096) — the reporter alone, in
  *   whichever workspace: the report is theirs, not the company's. Admins open
- *   it through the portal's own route.
+ *   it through the portal's own route;
+ * - a signature or background of a certificate design (ADR 0111) —
+ *   `setup.certificates.view`, in the workspace whose folder it is in. Printed
+ *   certificates embed them, so nobody else needs the file.
  */
 final class UploadAccess
 {
@@ -78,6 +82,7 @@ final class UploadAccess
             'discipline' => $user->can('discipline.view')
                 && DisciplinaryCaseAttachment::query()->where('path', $path)->exists(),
             'employee-photos' => $this->exists(Employee::query(), 'photo', $path),
+            'certificate-designs' => $user->can('setup.certificates.view') && CertificateAssets::owned($path),
             'profile-photos' => User::query()
                 ->where('profile_photo', $path)
                 ->whereHas('memberships', fn (Builder $q) => $q->whereKey($this->tenancy->id()))

@@ -28,7 +28,13 @@ type Props = AwardTypeSetupPageProps & {
  * offers on them — create, edit, archive, restore and delete. Rendered by the
  * Award Types screen and by the setup wizard's step for it, from the same props.
  */
-export function AwardTypesManager({ types, archived, can, heading }: Props) {
+export function AwardTypesManager({
+    types,
+    archived,
+    certificateDesigns,
+    can,
+    heading,
+}: Props) {
     const [form, setForm] = useState<{ open: boolean; type: AwardType | null }>(
         { open: false, type: null },
     );
@@ -180,6 +186,7 @@ export function AwardTypesManager({ types, archived, can, heading }: Props) {
 
             <AwardTypeFormSheet
                 type={form.type}
+                designs={certificateDesigns}
                 open={form.open}
                 onOpenChange={(open) => setForm((prev) => ({ ...prev, open }))}
             />
@@ -239,6 +246,7 @@ function TypeRow({
                     {[
                         type.points > 0 ? `${type.points} points` : null,
                         type.accepts_nominations ? 'Open to nominations' : null,
+                        type.issues_certificate ? 'With a certificate' : null,
                         type.description,
                     ]
                         .filter(Boolean)

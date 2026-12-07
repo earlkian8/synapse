@@ -22,12 +22,15 @@ class EmployeeAward extends Model
         'awarded_on',
         'reason',
         'awarded_by',
+        // `certificate_no` / `certificate_issued_at` are left out on purpose: the
+        // number is given the first time the certificate is issued (ADR 0111).
     ];
 
     protected function casts(): array
     {
         return [
             'awarded_on' => 'date',
+            'certificate_issued_at' => 'datetime',
         ];
     }
 

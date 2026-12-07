@@ -7,6 +7,7 @@ use App\Models\Concerns\HasHashid;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -44,6 +45,8 @@ class TrainingProgram extends Model
         'enrollment_mode',
         'issues_certificate',
         'certificate_validity_months',
+        // The design its certificates print with, when not the default (ADR 0111).
+        'certificate_template_id',
         'budget',
         'ai_insights',
     ];
@@ -59,6 +62,17 @@ class TrainingProgram extends Model
             'budget' => 'decimal:2',
             'ai_insights' => 'array',
         ];
+    }
+
+    /**
+     * The design its certificates print with, when not the company's default
+     * (ADR 0111). An archived design is not followed.
+     *
+     * @return BelongsTo<CertificateTemplate, $this>
+     */
+    public function certificateTemplate(): BelongsTo
+    {
+        return $this->belongsTo(CertificateTemplate::class);
     }
 
     /**

@@ -262,6 +262,16 @@ final class DataExportCatalogue
                 ['table' => 'employee_work_locations', 'scope' => 'work_locations'],
             ],
         ],
+        // ADR 0111. The pictures a design carries are named inside its settings,
+        // not in a column of their own, so they stay out of the archive's files.
+        'certificates' => [
+            'label' => 'Certificate designs', 'section' => 'Company Setup', 'permission' => 'setup.certificates.view',
+            'description' => 'How your training, award and employment certificates look and what they say, and the code each certificate given carries to be checked by.',
+            'tables' => [
+                ['table' => 'certificate_templates'],
+                ['table' => 'certificate_verifications'],
+            ],
+        ],
 
         // ── System ───────────────────────────────────────────────────────────
         'users' => [

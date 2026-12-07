@@ -125,6 +125,8 @@ class PermissionRegistry
             'setup.kpi.manage' => 'Manage KPI & evaluation criteria',
             'setup.award-types.view' => 'View award types',
             'setup.award-types.manage' => 'Manage award types',
+            'setup.certificates.view' => 'View certificate designs',
+            'setup.certificates.manage' => 'Design certificates & choose the default for each kind',
         ],
         'User Management' => [
             'users.view' => 'View users',

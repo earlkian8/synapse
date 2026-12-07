@@ -4,6 +4,7 @@ use App\Http\Controllers\Onboarding\OnboardingProgramController;
 use App\Http\Controllers\Recruitment\RecruitmentPipelineController;
 use App\Http\Controllers\Setup\AttendancePolicyController;
 use App\Http\Controllers\Setup\AwardTypeController;
+use App\Http\Controllers\Setup\CertificateTemplateController;
 use App\Http\Controllers\Setup\CompanyProfileController;
 use App\Http\Controllers\Setup\DepartmentController;
 use App\Http\Controllers\Setup\EvaluationPeriodController;
@@ -210,4 +211,25 @@ Route::middleware(['auth', 'verified'])
         Route::delete('award-types/{awardType}', [AwardTypeController::class, 'destroy'])->middleware('can:setup.award-types.manage')->name('award-types.destroy');
         Route::patch('award-types/{awardType}/restore', [AwardTypeController::class, 'restore'])->middleware('can:setup.award-types.manage')->name('award-types.restore');
         Route::delete('award-types/{awardType}/force', [AwardTypeController::class, 'forceDelete'])->middleware('can:setup.award-types.manage')->name('award-types.force-delete');
+
+        // Certificates — the company's own designs for training, award and
+        // employment certificates, and the editor they are made in (ADR 0111).
+        // Addressed by hashid; restore / force take it as a string. The literal
+        // paths come before the wildcard. The preview and the pictures are
+        // reads the editor makes as the design changes, so they are throttled.
+        Route::get('certificates', [CertificateTemplateController::class, 'index'])->middleware('can:setup.certificates.view')->name('certificates.index');
+        Route::get('certificates/create', [CertificateTemplateController::class, 'create'])->middleware('can:setup.certificates.manage')->name('certificates.create');
+        Route::get('certificates/standard/{kind}', [CertificateTemplateController::class, 'standard'])->middleware('can:setup.certificates.view')->name('certificates.standard');
+        Route::post('certificates/preview', [CertificateTemplateController::class, 'preview'])->middleware(['can:setup.certificates.manage', 'throttle:120,1'])->name('certificates.preview');
+        Route::post('certificates/preview/pdf', [CertificateTemplateController::class, 'previewPdf'])->middleware(['can:setup.certificates.manage', 'throttle:20,1'])->name('certificates.preview-pdf');
+        Route::post('certificates/assets', [CertificateTemplateController::class, 'asset'])->middleware(['can:setup.certificates.manage', 'throttle:30,1'])->name('certificates.assets');
+        Route::post('certificates', [CertificateTemplateController::class, 'store'])->middleware('can:setup.certificates.manage')->name('certificates.store');
+        Route::get('certificates/{certificateTemplate}', [CertificateTemplateController::class, 'edit'])->middleware('can:setup.certificates.view')->name('certificates.edit');
+        Route::get('certificates/{certificateTemplate}/sheet', [CertificateTemplateController::class, 'sheet'])->middleware('can:setup.certificates.view')->name('certificates.sheet');
+        Route::post('certificates/{certificateTemplate}', [CertificateTemplateController::class, 'update'])->middleware('can:setup.certificates.manage')->name('certificates.update');
+        Route::post('certificates/{certificateTemplate}/duplicate', [CertificateTemplateController::class, 'duplicate'])->middleware('can:setup.certificates.manage')->name('certificates.duplicate');
+        Route::patch('certificates/{certificateTemplate}/default', [CertificateTemplateController::class, 'makeDefault'])->middleware('can:setup.certificates.manage')->name('certificates.default');
+        Route::delete('certificates/{certificateTemplate}', [CertificateTemplateController::class, 'destroy'])->middleware('can:setup.certificates.manage')->name('certificates.destroy');
+        Route::patch('certificates/{certificateTemplate}/restore', [CertificateTemplateController::class, 'restore'])->middleware('can:setup.certificates.manage')->name('certificates.restore');
+        Route::delete('certificates/{certificateTemplate}/force', [CertificateTemplateController::class, 'forceDelete'])->middleware('can:setup.certificates.manage')->name('certificates.force-delete');
     });

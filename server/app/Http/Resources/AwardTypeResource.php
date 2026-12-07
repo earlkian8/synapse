@@ -25,6 +25,8 @@ class AwardTypeResource extends JsonResource
             'points' => (int) $this->points,
             'accepts_nominations' => (bool) $this->accepts_nominations,
             'is_active' => (bool) $this->is_active,
+            'issues_certificate' => (bool) $this->issues_certificate,
+            'certificate_template_id' => $this->certificate_template_id,
             'is_archived' => $this->deleted_at !== null,
             'awards_count' => (int) ($this->awards_count ?? 0),
         ];

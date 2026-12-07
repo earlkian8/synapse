@@ -27,6 +27,7 @@ A training program / cohort. Managed in the module (`/training`).
 | `enrollment_mode` | string(16), default `closed` | `closed \| open \| approval` — who may join themselves (ADR 0074). |
 | `issues_certificate` | boolean, default false | Completing it issues a certificate (ADR 0075). |
 | `certificate_validity_months` | unsigned smallint, nullable | Months a certificate is valid; null = never expires. Cleared when `issues_certificate` is off. |
+| `certificate_template_id` | FK → certificate_templates, nullable | The design its certificates print with; null = the company default ([ADR 0111](../decisions/0111-companies-design-their-own-certificates.md)). `nullOnDelete`. |
 | `budget` | decimal(12,2), nullable | What the program may spend, in pesos. |
 | `ai_insights` | json, nullable | The saved AI effectiveness read. |
 | timestamps + soft deletes | | A program with enrollments cannot be permanently deleted. |

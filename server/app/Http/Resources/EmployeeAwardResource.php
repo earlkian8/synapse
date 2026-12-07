@@ -42,6 +42,12 @@ class EmployeeAwardResource extends JsonResource
                 'color' => $this->awardType->color,
             ] : null),
 
+            // Its certificate (ADR 0111), when its type gives one.
+            'certificate_no' => $this->certificate_no,
+            'certificate_url' => $this->relationLoaded('awardType') && $this->awardType?->issues_certificate
+                ? route('awards.certificate', $this->id)
+                : null,
+
             'granted_by' => $this->whenLoaded('grantedBy', fn () => $this->grantedBy ? [
                 'id' => $this->grantedBy->id,
                 'name' => trim("{$this->grantedBy->first_name} {$this->grantedBy->last_name}"),

@@ -74,6 +74,16 @@ restore / permanent delete; each row shows how many awards it has been given for
 type that has been given out cannot be permanently deleted (archive instead); archived
 types still render on the past awards that used them.
 
+Each type also says whether its awards **come with a certificate** (on by default),
+and which **design** they print with, or *Company default*
+([Certificates](./certificates.md),
+[ADR 0111](../decisions/0111-companies-design-their-own-certificates.md)). An award's
+certificate is at `/awards/{award}/certificate` (*Open to print*, *Download PDF*),
+for whoever has `awards.view` and for its recipient. It is reached from the register's
+row menu, from *Your certificate* on the recipient's own award on the wall, and in the
+mobile app from *Open the certificate*. It is numbered `AW-<year>-<id>` the first time
+it is issued, and that first issue is logged.
+
 ## Permissions
 
 `awards.view` (the register), `awards.manage` (give / edit / remove recognitions,

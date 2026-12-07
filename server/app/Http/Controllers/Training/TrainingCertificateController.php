@@ -5,20 +5,22 @@ namespace App\Http\Controllers\Training;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\TrainingCertificateResource;
 use App\Models\EmployeeCertification;
-use App\Models\Organization;
 use App\Models\TrainingProgram;
-use App\Support\Tenancy;
+use App\Support\Certificates\CertificateDocuments;
+use App\Support\Certificates\CertificateRenderer;
 use App\Support\Training\TrainingCertificates;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * The certificates training has issued (ADR 0075): the register with each
  * one's standing — valid, expiring, expired or renewed — its CSV export, and a
- * certificate to print. The register needs `training.view`; a certificate can
- * be printed by whoever may see the register, and by its own holder.
+ * certificate to print, in the company's design (ADR 0111). The register needs
+ * `training.view`; a certificate can be seen and downloaded by whoever may see
+ * the register, and by its own holder.
  */
 class TrainingCertificateController extends Controller
 {
@@ -84,9 +86,42 @@ class TrainingCertificateController extends Controller
     }
 
     /**
-     * One certificate, laid out to print — for HR, and for its holder.
+     * One certificate, drawn in the design its program prints with (ADR 0111)
+     * — for HR, and for its holder.
      */
-    public function show(Request $request, EmployeeCertification $certificate): Response
+    public function show(Request $request, EmployeeCertification $certificate, CertificateDocuments $documents, CertificateRenderer $renderer): Response
+    {
+        $own = $this->authorizeCertificate($request, $certificate);
+        $user = $request->user();
+
+        $certificate = TrainingCertificates::register()->whereKey($certificate->id)->firstOrFail();
+        $theirs = TrainingCertificates::register()->where('employee_id', $certificate->employee_id)->get();
+
+        return Inertia::render('training/certificate', [
+            'certificate' => TrainingCertificateResource::listing(collect([$certificate]), $request, $theirs)[0],
+            'sheet' => $renderer->screen($documents->training($certificate)),
+            'pdf_url' => route('training.certificates.pdf', $certificate),
+            'back' => $own && $user->cannot('training.view') ? '/training/me?tab=certificates' : '/training/certificates',
+        ]);
+    }
+
+    /**
+     * The certificate as a PDF, to download and print.
+     */
+    public function pdf(Request $request, EmployeeCertification $certificate, CertificateDocuments $documents, CertificateRenderer $renderer): HttpResponse
+    {
+        $this->authorizeCertificate($request, $certificate);
+
+        return $renderer->respond($documents->training($certificate));
+    }
+
+    /**
+     * A certificate training issued may be seen by whoever may see the
+     * register, and by its own holder — anyone else is told it isn't there.
+     *
+     * @return bool Whether it is the viewer's own.
+     */
+    private function authorizeCertificate(Request $request, EmployeeCertification $certificate): bool
     {
         abort_unless($certificate->fromTraining(), 404);
 
@@ -95,18 +130,6 @@ class TrainingCertificateController extends Controller
 
         abort_unless($own || $user->can('training.view'), 404);
 
-        $certificate = TrainingCertificates::register()->whereKey($certificate->id)->firstOrFail();
-        $theirs = TrainingCertificates::register()->where('employee_id', $certificate->employee_id)->get();
-        $organization = app(Tenancy::class)->organization();
-
-        return Inertia::render('training/certificate', [
-            'certificate' => TrainingCertificateResource::listing(collect([$certificate]), $request, $theirs)[0],
-            'organization' => [
-                'name' => $organization instanceof Organization ? $organization->name : null,
-                'logo' => $organization instanceof Organization ? $organization->logo_url : null,
-            ],
-            'completed_on' => $certificate->enrollment?->completed_at?->toDateString(),
-            'back' => $own && $user->cannot('training.view') ? '/training/me?tab=certificates' : '/training/certificates',
-        ]);
+        return $own;
     }
 }

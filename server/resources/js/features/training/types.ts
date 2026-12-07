@@ -1,3 +1,8 @@
+import type {
+    CertificateDesignOption,
+    CertificateSheet,
+} from '@/features/certificate-designs/types';
+
 export type ProgramStatus = 'upcoming' | 'ongoing' | 'completed';
 
 export type TrainingEnrollmentStatus =
@@ -78,6 +83,8 @@ export type TrainingProgram = {
     enrollment_mode: EnrollmentMode;
     issues_certificate: boolean;
     certificate_validity_months: number | null;
+    /** The design its certificates print with (ADR 0111); null follows the company default. */
+    certificate_template_id: number | null;
     budget: number | null;
     ai_insights: TrainingInsight | null;
     enrollments_count: number;
@@ -219,6 +226,7 @@ export type TrainingIndexPageProps = {
     archived: TrainingProgram[];
     requests: TrainingEnrollment[];
     stats: TrainingStats;
+    certificate_designs: CertificateDesignOption[];
     can: TrainingPermissions;
     nav: TrainingNavCounts;
 };
@@ -233,6 +241,7 @@ export type TrainingShowPageProps = {
     enrollable: EnrollableEmployee[];
     analytics: TrainingAnalytics;
     ai_available: boolean;
+    certificate_designs: CertificateDesignOption[];
     can: TrainingPermissions;
     nav: TrainingNavCounts;
 };
@@ -367,8 +376,9 @@ export type CertificatesPageProps = {
 
 export type CertificatePageProps = {
     certificate: TrainingCertificate;
-    organization: { name: string | null; logo: string | null };
-    completed_on: string | null;
+    /** The certificate in its program's design (ADR 0111). */
+    sheet: CertificateSheet;
+    pdf_url: string;
     back: string;
 };
 

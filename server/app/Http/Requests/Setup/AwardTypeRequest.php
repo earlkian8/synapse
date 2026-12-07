@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Setup;
 
+use App\Support\TenantRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -25,6 +26,11 @@ class AwardTypeRequest extends FormRequest
             'points' => ['nullable', 'integer', 'min:0', 'max:10000'],
             'accepts_nominations' => ['boolean'],
             'is_active' => ['boolean'],
+            // ADR 0111: whether an award of the type comes with a certificate, and
+            // the design it prints with (null is the company default). Left out,
+            // they keep what they were.
+            'issues_certificate' => ['sometimes', 'boolean'],
+            'certificate_template_id' => ['sometimes', 'nullable', 'integer', TenantRule::exists('certificate_templates')->where('kind', 'award')->whereNull('deleted_at')],
         ];
     }
 

@@ -38,7 +38,7 @@ class AwardController extends Controller
                 'employee:id,first_name,middle_name,last_name,suffix,employee_no,photo,department_id,position_id',
                 'employee.department:id,name',
                 'employee.position:id,title',
-                'awardType:id,name,color',
+                'awardType:id,name,color,issues_certificate',
                 'grantedBy:id,first_name,last_name',
             ])
             ->latestFirst()

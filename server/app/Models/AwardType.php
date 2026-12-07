@@ -6,6 +6,7 @@ use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\HasHashid;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -26,6 +27,10 @@ class AwardType extends Model
         'color',
         'points',
         'accepts_nominations',
+        // Whether an award of the type comes with a certificate, and the design
+        // it prints with when not the default (ADR 0111).
+        'issues_certificate',
+        'certificate_template_id',
         'is_active',
     ];
 
@@ -33,6 +38,7 @@ class AwardType extends Model
     protected $attributes = [
         'points' => 0,
         'accepts_nominations' => true,
+        'issues_certificate' => true,
     ];
 
     protected function casts(): array
@@ -41,7 +47,19 @@ class AwardType extends Model
             'is_active' => 'boolean',
             'points' => 'integer',
             'accepts_nominations' => 'boolean',
+            'issues_certificate' => 'boolean',
         ];
+    }
+
+    /**
+     * The design an award of this type prints with, when not the company's
+     * default (ADR 0111). An archived design is not followed.
+     *
+     * @return BelongsTo<CertificateTemplate, $this>
+     */
+    public function certificateTemplate(): BelongsTo
+    {
+        return $this->belongsTo(CertificateTemplate::class);
     }
 
     /**

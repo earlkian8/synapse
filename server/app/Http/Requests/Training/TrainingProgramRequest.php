@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Training;
 
 use App\Models\TrainingProgram;
+use App\Support\TenantRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -31,6 +32,8 @@ class TrainingProgramRequest extends FormRequest
             'issues_certificate' => ['sometimes', 'boolean'],
             // Months a certificate stays valid; blank = it never expires.
             'certificate_validity_months' => ['nullable', 'integer', 'min:1', 'max:240'],
+            // The design its certificates print with (ADR 0111); null is the company default.
+            'certificate_template_id' => ['sometimes', 'nullable', 'integer', TenantRule::exists('certificate_templates')->where('kind', 'training')->whereNull('deleted_at')],
             'budget' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
         ];
     }
@@ -42,6 +45,7 @@ class TrainingProgramRequest extends FormRequest
     {
         return [
             'certificate_validity_months.max' => 'A certificate can be valid for at most 240 months (20 years).',
+            'certificate_template_id.exists' => 'That certificate design has been archived. Choose another.',
         ];
     }
 }

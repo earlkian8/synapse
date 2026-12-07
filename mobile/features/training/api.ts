@@ -15,4 +15,7 @@ export const trainingApi = {
   calendarLink: (sessionId: number) =>
     api.post<{ data: { url: string; expires_at: string } }>(`/training/sessions/${sessionId}/calendar-link`),
   certificate: (id: number | string) => api.get<{ data: CertificateDetail }>(`/training/certificates/${id}`),
+  /** A link to the certificate as a PDF in the company's design, that works for a few minutes without a token. */
+  certificateLink: (id: number | string) =>
+    api.post<{ data: { url: string; expires_at: string } }>(`/training/certificates/${id}/link`),
 };

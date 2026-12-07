@@ -4,6 +4,7 @@ namespace App\Queries\Setup;
 
 use App\Http\Resources\AwardTypeResource;
 use App\Models\AwardType;
+use App\Support\Certificates\CertificateTemplates;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
@@ -18,6 +19,8 @@ class AwardTypesScreen implements SetupScreen
         return [
             'types' => AwardTypeResource::collection($this->listing()->get())->resolve($request),
             'archived' => AwardTypeResource::collection($this->listing()->onlyTrashed()->get())->resolve($request),
+            // The designs an award type can print its certificates with (ADR 0111).
+            'certificateDesigns' => CertificateTemplates::options('award'),
             'can' => ['manage' => $request->user()->can('setup.award-types.manage')],
         ];
     }

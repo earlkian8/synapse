@@ -5,6 +5,8 @@ namespace App\Support\Offboarding;
 use App\Models\OffboardingCase;
 use App\Models\User;
 use App\Support\ActivityLogger;
+use App\Support\Certificates\CertificateDocuments;
+use App\Support\Certificates\CertificateRenderer;
 use App\Support\Documents\DocumentRenderer;
 use App\Support\OffboardingProvisioner;
 use App\Support\OrganizationClock;
@@ -26,11 +28,17 @@ use Symfony\Component\HttpFoundation\Response;
  * carries the same number — and that first issue is what the audit trail
  * records.
  *
- * Rendered under the company's letterhead by {@see DocumentRenderer}.
+ * The clearance form is rendered under the company's letterhead by
+ * {@see DocumentRenderer}; the certificate in the company's own design for it
+ * (ADR 0111), by {@see CertificateRenderer}.
  */
 class OffboardingDocuments
 {
-    public function __construct(private readonly DocumentRenderer $documents) {}
+    public function __construct(
+        private readonly DocumentRenderer $documents,
+        private readonly CertificateDocuments $designs,
+        private readonly CertificateRenderer $certificates,
+    ) {}
 
     /**
      * Whether the exit can have a Certificate of Employment yet.
@@ -88,16 +96,7 @@ class OffboardingDocuments
 
         $this->issue($case, $by, $channel);
 
-        $issued = CarbonImmutable::parse(OrganizationClock::today());
-
-        return $this->render('documents.certificate-of-employment', [
-            'case' => $case,
-            'employee' => $case->employee,
-            'issued' => $issued,
-            'issuedDay' => $issued->format('jS'),
-            'from' => $case->employee?->date_hired,
-            'to' => $case->last_working_day ?? $case->completed_at,
-        ]);
+        return $this->certificates->pdf($this->designs->employment($case));
     }
 
     /**

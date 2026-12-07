@@ -12,6 +12,7 @@ use App\Models\TrainingEnrollment;
 use App\Models\TrainingProgram;
 use App\Models\TrainingSession;
 use App\Support\ActivityLogger;
+use App\Support\Certificates\CertificateTemplates;
 use App\Support\Training\TrainingBudgets;
 use App\Support\Training\TrainingInsights;
 use App\Support\Training\TrainingSessions;
@@ -71,6 +72,7 @@ class TrainingController extends Controller
             'archived' => TrainingProgramResource::collection($archived)->resolve($request),
             'requests' => TrainingEnrollmentResource::collection($requests)->resolve($request),
             'stats' => $this->stats($programs),
+            'certificate_designs' => CertificateTemplates::options('training'),
             'can' => $this->permissions($request),
             'nav' => $this->navCounts($request),
         ]);
@@ -121,6 +123,7 @@ class TrainingController extends Controller
             'enrollable' => $this->enrollableEmployees($trainingProgram),
             'analytics' => $trainingProgram->analytics(),
             'ai_available' => $insights->enabled(),
+            'certificate_designs' => CertificateTemplates::options('training'),
             'can' => $this->permissions($request),
             'nav' => $this->navCounts($request),
         ]);

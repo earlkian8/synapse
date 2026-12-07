@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Awards\AwardCertificateController;
 use App\Http\Controllers\Awards\AwardController;
 use App\Http\Controllers\Awards\AwardExportController;
 use App\Http\Controllers\Awards\AwardNominationController;
@@ -72,6 +73,11 @@ Route::middleware(['auth', 'verified'])
         });
 
         Route::delete('kudos/{kudos}', [KudosController::class, 'destroy'])->whereNumber('kudos')->middleware('can:awards.manage')->name('kudos.destroy');
+
+        // An award's certificate (ADR 0111): whoever may see the awards, or its
+        // recipient (checked in the controller).
+        Route::get('{employeeAward}/certificate', [AwardCertificateController::class, 'show'])->whereNumber('employeeAward')->name('certificate');
+        Route::get('{employeeAward}/certificate/pdf', [AwardCertificateController::class, 'pdf'])->whereNumber('employeeAward')->middleware('throttle:30,1')->name('certificate.pdf');
 
         Route::patch('{employeeAward}', [EmployeeAwardController::class, 'update'])->middleware('can:awards.manage')->name('update');
         Route::delete('{employeeAward}', [EmployeeAwardController::class, 'destroy'])->middleware('can:awards.manage')->name('destroy');

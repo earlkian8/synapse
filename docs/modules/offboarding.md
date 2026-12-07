@@ -146,7 +146,10 @@ toolbar · table · pagination), from the shared table kit
   after 3 days). **`ExitInterviewQuestionnaire`** — the fixed survey, its validation
   and `summarize()`.
 - **`OffboardingDocuments`** — the clearance form and the Certificate of Employment
-  as PDFs (Dompdf, remote fetching off, logo embedded). **`MyExit`** — one person's
+  as PDFs (Dompdf, remote fetching off, logo embedded). The Certificate of Employment
+  prints with the company's default employment design, or the standard letter, with
+  a verification code and QR code ([Certificates](./certificates.md),
+  [ADR 0111](../decisions/0111-companies-design-their-own-certificates.md)). **`MyExit`** — one person's
   view of leaving, for the web and the app.
 - Controllers `ResignationController`, `ExitInterviewController`,
   `MyOffboardingController` and `OffboardingDocumentController` share the

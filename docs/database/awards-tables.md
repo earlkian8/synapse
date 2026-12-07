@@ -21,6 +21,8 @@ The Company-Setup catalogue of recognitions the organisation gives. Managed at
 | `is_active` | boolean | Inactive types are hidden from the give-award picker. |
 | `points` | integer | Points the award credits (0–10,000; default 0). |
 | `accepts_nominations` | boolean | Whether colleagues may nominate for it (default true). |
+| `issues_certificate` | boolean | Whether an award of the type comes with a certificate (default true; [ADR 0111](../decisions/0111-companies-design-their-own-certificates.md)). |
+| `certificate_template_id` | FK → certificate_templates, nullable | The design its certificates print with; null = the company default. `nullOnDelete`. |
 | timestamps + soft deletes | | A type that has been given out cannot be permanently deleted. |
 
 ## `employee_awards`
@@ -36,6 +38,8 @@ One recognition given to an employee. Managed in the Awards module (`/awards`).
 | `awarded_on` | date | When the recognition was given (`≤ today`). Indexed. |
 | `reason` | text, nullable | Why it was given. |
 | `awarded_by` | FK → users, nullable | Who granted it; `nullOnDelete`. |
+| `certificate_no` | string(40), nullable | `AW-<year awarded>-<id>`, given the first time its certificate is issued and kept (ADR 0111). |
+| `certificate_issued_at` | timestamp, nullable | When the certificate was first issued. |
 | timestamps | | |
 
 **Indexes:** `employee_id`, `award_type_id`, `awarded_on`.

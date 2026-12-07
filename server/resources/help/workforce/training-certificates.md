@@ -37,4 +37,4 @@ From an expiring or expired certificate's menu, choose **Renew by enrolling agai
 
 ## Printing
 
-Open a certificate to see it laid out on a landscape page, then choose **Print or save as PDF**. Holders can open and print their own from **My training**.
+Open a certificate to see it as it prints, in your company's design for the program. See [Certificates](/help/company-setup/certificates). **Download PDF** saves it, and **Open to print** opens the PDF to print. Holders can open and download their own from **My training**, and from the mobile app.

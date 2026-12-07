@@ -41,6 +41,8 @@ final class Uploads
         'attendance/punches',
         'problem-reports',
         'discipline',
+        // Signatures and backgrounds of certificate designs (ADR 0111).
+        'certificate-designs',
         self::LOGOS,
     ];
 

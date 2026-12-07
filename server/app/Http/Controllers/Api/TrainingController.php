@@ -130,6 +130,24 @@ class TrainingController extends Controller
     }
 
     /**
+     * A link to one of the person's certificates as a PDF in the company's
+     * design (ADR 0111), which works for a few minutes without a token — the
+     * phone hands it to its browser, which shows, shares and saves it.
+     */
+    public function certificateLink(Request $request, EmployeeCertification $certificate): JsonResponse
+    {
+        $employee = $this->employee($request);
+        abort_unless($employee !== null && $certificate->fromTraining() && $certificate->employee_id === $employee->id, 404);
+
+        $expires = now()->addMinutes(self::LINK_MINUTES);
+
+        return response()->json(['data' => [
+            'url' => URL::temporarySignedRoute('api.documents.certificate-pdf', $expires, ['kind' => 'training', 'subject' => $certificate->id, 'user' => $request->user()->id]),
+            'expires_at' => $expires->toIso8601String(),
+        ]]);
+    }
+
+    /**
      * One of the person's certificates, with what the printed one says.
      */
     public function certificate(Request $request, EmployeeCertification $certificate): JsonResponse

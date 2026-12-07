@@ -20,6 +20,10 @@ export type EmployeeAward = {
         color: string | null;
     } | null;
     granted_by?: { id: number; name: string } | null;
+    /** Its certificate (ADR 0111): numbered once it is first opened. */
+    certificate_no?: string | null;
+    /** Set when its type gives a certificate. */
+    certificate_url?: string | null;
 };
 
 export type AwardType = {
@@ -31,6 +35,10 @@ export type AwardType = {
     points: number;
     accepts_nominations: boolean;
     is_active: boolean;
+    /** Whether an award of the type comes with a certificate (ADR 0111). */
+    issues_certificate: boolean;
+    /** The design it prints with; null follows the company default. */
+    certificate_template_id: number | null;
     is_archived: boolean;
     awards_count: number;
 };

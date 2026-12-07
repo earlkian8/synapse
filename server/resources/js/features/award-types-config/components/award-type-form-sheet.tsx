@@ -1,4 +1,5 @@
 import { useForm } from '@inertiajs/react';
+import { FormField } from '@/components/form-field';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,16 +16,28 @@ import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { AWARD_COLOR_PRESETS } from '@/features/awards/constants';
 import type { AwardType } from '@/features/awards/types';
+import {
+    CERTIFICATE_DESIGN_HINT,
+    CertificateDesignSelect,
+} from '@/features/certificate-designs/components/certificate-design-select';
+import type { CertificateDesignOption } from '@/features/certificate-designs/types';
 import { cn } from '@/lib/utils';
 import { awardTypesConfigRoutes } from '../routes';
 
 type Props = {
     type: AwardType | null;
+    /** The company's award certificate designs (ADR 0111). */
+    designs: CertificateDesignOption[];
     open: boolean;
     onOpenChange: (open: boolean) => void;
 };
 
-export function AwardTypeFormSheet({ type, open, onOpenChange }: Props) {
+export function AwardTypeFormSheet({
+    type,
+    designs,
+    open,
+    onOpenChange,
+}: Props) {
     const isEditing = Boolean(type);
 
     return (
@@ -46,6 +59,7 @@ export function AwardTypeFormSheet({ type, open, onOpenChange }: Props) {
                     <FormBody
                         key={type?.id ?? 'new'}
                         type={type}
+                        designs={designs}
                         onDone={() => onOpenChange(false)}
                     />
                 )}
@@ -56,9 +70,11 @@ export function AwardTypeFormSheet({ type, open, onOpenChange }: Props) {
 
 function FormBody({
     type,
+    designs,
     onDone,
 }: {
     type: AwardType | null;
+    designs: CertificateDesignOption[];
     onDone: () => void;
 }) {
     const isEditing = Boolean(type);
@@ -69,6 +85,8 @@ function FormBody({
         points: type?.points ? String(type.points) : '',
         accepts_nominations: type?.accepts_nominations ?? true,
         is_active: type?.is_active ?? true,
+        issues_certificate: type?.issues_certificate ?? true,
+        certificate_template_id: type?.certificate_template_id ?? null,
     });
 
     const submit = (event: React.FormEvent) => {
@@ -171,6 +189,43 @@ function FormBody({
                             setData('accepts_nominations', v)
                         }
                     />
+                </div>
+
+                <div className="rounded-lg border border-sidebar-border/70 px-3 py-2.5 dark:border-sidebar-border">
+                    <div className="flex items-center justify-between">
+                        <div className="pr-3">
+                            <Label className="text-sm">
+                                Comes with a certificate
+                            </Label>
+                            <p className="text-xs text-muted-foreground">
+                                The recipient and HR can open it, download it
+                                and print it.
+                            </p>
+                        </div>
+                        <Switch
+                            checked={data.issues_certificate}
+                            onCheckedChange={(v) =>
+                                setData('issues_certificate', v)
+                            }
+                            aria-label="Comes with a certificate"
+                        />
+                    </div>
+                    {data.issues_certificate && (
+                        <FormField
+                            label="Design"
+                            hint={CERTIFICATE_DESIGN_HINT}
+                            error={errors.certificate_template_id}
+                            className="mt-3"
+                        >
+                            <CertificateDesignSelect
+                                value={data.certificate_template_id}
+                                onChange={(value) =>
+                                    setData('certificate_template_id', value)
+                                }
+                                options={designs}
+                            />
+                        </FormField>
+                    )}
                 </div>
 
                 <div className="flex items-center justify-between rounded-lg border border-sidebar-border/70 px-3 py-2.5 dark:border-sidebar-border">

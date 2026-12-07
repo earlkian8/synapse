@@ -8,6 +8,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\OrganizationSwitchController;
+use App\Http\Controllers\Public\CertificateVerificationController;
 use App\Http\Controllers\Public\InvitationController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\WorkspaceController;
@@ -23,6 +24,18 @@ Route::get('/', HomeController::class)->name('home');
 Route::get('invite/{token}', [InvitationController::class, 'show'])
     ->middleware('throttle:20,1')
     ->name('invite.show');
+
+// Checking a printed certificate (ADR 0111). Public on purpose: the employer or
+// client holding the paper has no account here. The QR code opens the code's own
+// address; the address printed beside it opens a box to type the code into.
+// Throttled like the other public lookups — a code is safe while guessing is slow.
+Route::middleware('throttle:30,1')->group(function () {
+    Route::get('verify', [CertificateVerificationController::class, 'index'])->name('certificates.verify.index');
+    Route::post('verify', [CertificateVerificationController::class, 'lookup'])->name('certificates.verify.lookup');
+    Route::get('verify/{code}', [CertificateVerificationController::class, 'show'])
+        ->where('code', '[A-Za-z0-9-]{1,24}')
+        ->name('certificates.verify');
+});
 
 // Uploaded files (ADR 0087). The bucket is private and serves nothing: a file is
 // streamed only to somebody signed in to the workspace it belongs to who may see

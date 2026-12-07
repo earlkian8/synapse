@@ -1,4 +1,5 @@
-import { Award, Pencil, Trash2 } from 'lucide-react';
+import { Link } from '@inertiajs/react';
+import { Award, Pencil, ScrollText, Trash2 } from 'lucide-react';
 import {
     DataTable,
     EmptyTableRow,
@@ -40,6 +41,10 @@ export function AwardsTable({
     onEdit,
     onRemove,
 }: Props) {
+    // A row's menu: its certificate (ADR 0111), and editing for managers.
+    const hasActions =
+        canManage || awards.some((award) => award.certificate_url);
+
     return (
         <TableCard>
             <DataTable>
@@ -50,13 +55,13 @@ export function AwardsTable({
                         <TableHead>Reason</TableHead>
                         <TableHead>Awarded</TableHead>
                         <TableHead>Given by</TableHead>
-                        {canManage && <TableHead className="w-10" />}
+                        {hasActions && <TableHead className="w-10" />}
                     </TableRow>
                 </TableHeader>
                 <TableBody>
                     {awards.length === 0 && (
                         <EmptyTableRow
-                            colSpan={canManage ? 6 : 5}
+                            colSpan={hasActions ? 6 : 5}
                             icon={Award}
                             title={
                                 filtered
@@ -128,34 +133,56 @@ export function AwardsTable({
                             <TableCell className="text-sm text-muted-foreground">
                                 {award.granted_by?.name ?? '—'}
                             </TableCell>
-                            {canManage && (
+                            {hasActions && (
                                 <TableCell className="text-right">
-                                    <DropdownMenu>
-                                        <DropdownMenuTrigger asChild>
-                                            <RowMenuTrigger
-                                                label={`Actions for ${award.employee?.full_name ?? 'this recognition'}`}
-                                            />
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent
-                                            align="end"
-                                            className="w-44"
-                                        >
-                                            <DropdownMenuItem
-                                                onSelect={() => onEdit(award)}
+                                    {(canManage || award.certificate_url) && (
+                                        <DropdownMenu>
+                                            <DropdownMenuTrigger asChild>
+                                                <RowMenuTrigger
+                                                    label={`Actions for ${award.employee?.full_name ?? 'this recognition'}`}
+                                                />
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent
+                                                align="end"
+                                                className="w-44"
                                             >
-                                                <Pencil className="size-4" />
-                                                Edit
-                                            </DropdownMenuItem>
-                                            <DropdownMenuSeparator />
-                                            <DropdownMenuItem
-                                                variant="destructive"
-                                                onSelect={() => onRemove(award)}
-                                            >
-                                                <Trash2 className="size-4" />
-                                                Remove
-                                            </DropdownMenuItem>
-                                        </DropdownMenuContent>
-                                    </DropdownMenu>
+                                                {award.certificate_url && (
+                                                    <DropdownMenuItem asChild>
+                                                        <Link
+                                                            href={
+                                                                award.certificate_url
+                                                            }
+                                                        >
+                                                            <ScrollText className="size-4" />
+                                                            Certificate
+                                                        </Link>
+                                                    </DropdownMenuItem>
+                                                )}
+                                                {canManage && (
+                                                    <>
+                                                        <DropdownMenuItem
+                                                            onSelect={() =>
+                                                                onEdit(award)
+                                                            }
+                                                        >
+                                                            <Pencil className="size-4" />
+                                                            Edit
+                                                        </DropdownMenuItem>
+                                                        <DropdownMenuSeparator />
+                                                        <DropdownMenuItem
+                                                            variant="destructive"
+                                                            onSelect={() =>
+                                                                onRemove(award)
+                                                            }
+                                                        >
+                                                            <Trash2 className="size-4" />
+                                                            Remove
+                                                        </DropdownMenuItem>
+                                                    </>
+                                                )}
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
+                                    )}
                                 </TableCell>
                             )}
                         </TableRow>

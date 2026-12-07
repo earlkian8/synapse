@@ -33,6 +33,7 @@ class TrainingProgramResource extends JsonResource
             'enrollment_mode' => $this->enrollment_mode ?? 'closed',
             'issues_certificate' => (bool) $this->issues_certificate,
             'certificate_validity_months' => $this->certificate_validity_months === null ? null : (int) $this->certificate_validity_months,
+            'certificate_template_id' => $this->certificate_template_id,
             'budget' => $this->budget === null ? null : (float) $this->budget,
             'ai_insights' => $this->ai_insights ?? null,
 

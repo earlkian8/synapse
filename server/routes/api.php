@@ -24,6 +24,7 @@ use App\Http\Controllers\Api\WorkspaceController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\Public\CalendarFeedController as CalendarSubscriptionController;
 use App\Http\Controllers\Public\CertificateDownloadController;
+use App\Http\Controllers\Public\SignedCertificateController;
 use App\Http\Controllers\Public\TrainingSessionCalendarController;
 use Illuminate\Support\Facades\Route;
 
@@ -68,6 +69,13 @@ Route::get('documents/certificate/{case}/{user}', CertificateDownloadController:
     ->whereNumber('user')
     ->middleware(['signed', 'throttle:20,1'])
     ->name('api.documents.certificate');
+
+// A training or award certificate opened from the app (ADR 0111), the same way.
+Route::get('documents/certificates/{kind}/{subject}/{user}', SignedCertificateController::class)
+    ->whereIn('kind', SignedCertificateController::KINDS)
+    ->whereNumber(['subject', 'user'])
+    ->middleware(['signed', 'throttle:20,1'])
+    ->name('api.documents.certificate-pdf');
 
 // A training session for the phone's calendar (ADR 0094), the same way: the
 // browser has no token, so the short-lived signature in the address is the key.
@@ -139,6 +147,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // The employee's own 201 profile and recognitions.
     Route::get('profile', [ProfileController::class, 'show'])->name('api.profile.show');
     Route::get('awards', [AwardController::class, 'index'])->name('api.awards.index');
+    Route::post('awards/{employeeAward}/certificate-link', [AwardController::class, 'certificateLink'])->whereNumber('employeeAward')->middleware('throttle:30,1')->name('api.awards.certificate-link');
 
     // One's own sign-in account (ADR 0082) — the name, email and password, never
     // the HR record — and one's own week of shifts (ADR 0083).
@@ -182,6 +191,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('training/enrollments/{enrollment}', [TrainingController::class, 'withdraw'])->whereNumber('enrollment')->name('api.training.withdraw');
         Route::post('training/sessions/{session}/calendar-link', [TrainingController::class, 'sessionLink'])->whereNumber('session')->middleware('throttle:30,1')->name('api.training.session-link');
         Route::get('training/certificates/{certificate}', [TrainingController::class, 'certificate'])->whereNumber('certificate')->name('api.training.certificate');
+        Route::post('training/certificates/{certificate}/link', [TrainingController::class, 'certificateLink'])->whereNumber('certificate')->middleware('throttle:30,1')->name('api.training.certificate-link');
     });
 
     // Mood check-ins (ADR 0102): this month's questions, one's own months, and

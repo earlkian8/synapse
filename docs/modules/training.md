@@ -137,6 +137,15 @@ issues them to everyone who had completed. Standing is derived: valid, **expirin
 same name). `training:certificate-reminders` (daily) tells each holder once, and HR
 with a count.
 
+A certificate prints with the program's chosen **design**, or the company's default
+for training certificates ([Certificates](./certificates.md),
+[ADR 0111](../decisions/0111-companies-design-their-own-certificates.md)). The
+program form offers *Design* under *Certificate* while it issues them. The
+certificate page shows the page with *Open to print* and *Download PDF* (a real PDF,
+`/training/certificates/{id}/pdf`), and the mobile app opens the PDF through a
+10-minute signed link. Every certificate carries a code and a QR code that anyone can
+check at `/verify`.
+
 ## Budget & costs (ADR 0075)
 
 A program's `budget`; costs recorded on a program (category, amount, the day it was

@@ -3,19 +3,25 @@
 namespace App\Support\Documents;
 
 use App\Models\Organization;
+use App\Support\Certificates\CertificateFonts;
+use App\Support\Certificates\CertificateRenderer;
 use App\Support\Files\Uploads;
 use App\Support\Tenancy;
 use Dompdf\Dompdf;
 use Dompdf\Options;
+use Illuminate\Support\Facades\File;
 
 /**
  * Renders the papers the system generates as PDFs under the company's
- * letterhead (ADR 0077): an exit's clearance form and certificate, and a
- * discipline case's notices (ADR 0105).
+ * letterhead (ADR 0077): an exit's clearance form, a discipline case's notices
+ * (ADR 0105), and — through {@see CertificateRenderer} — every certificate
+ * (ADR 0111).
  *
  * Dompdf from Blade, with remote fetching and PHP off and its reach confined to
- * `resources/views/documents`: the company's logo is read from storage and
- * embedded, never fetched over the network.
+ * `resources/views/documents` and the bundled certificate fonts: the company's
+ * logo is read from storage and embedded, never fetched over the network. The
+ * metrics Dompdf works out for a bundled font are kept in `storage/fonts`, so a
+ * face is measured once, not on every page.
  */
 class DocumentRenderer
 {
@@ -26,15 +32,32 @@ class DocumentRenderer
      */
     public function render(string $view, array $data, string $orientation = 'portrait'): string
     {
+        return $this->pdf(view($view, [...$data, 'company' => $this->letterhead()])->render(), 'A4', $orientation);
+    }
+
+    /**
+     * A finished HTML page as a PDF. `$paper` is a named size, or the page's
+     * width and height in points.
+     *
+     * @param  string|array{0: float, 1: float}  $paper
+     */
+    public function pdf(string $html, string|array $paper = 'A4', string $orientation = 'portrait'): string
+    {
+        $fonts = storage_path('fonts');
+        File::ensureDirectoryExists($fonts);
+
         $options = new Options;
         $options->set('isRemoteEnabled', false);
         $options->set('isPhpEnabled', false);
+        $options->set('isFontSubsettingEnabled', true);
         $options->set('defaultFont', 'DejaVu Sans');
-        $options->set('chroot', [resource_path('views/documents')]);
+        $options->set('fontDir', $fonts);
+        $options->set('fontCache', $fonts);
+        $options->set('chroot', [resource_path('views/documents'), CertificateFonts::directory()]);
 
         $dompdf = new Dompdf($options);
-        $dompdf->loadHtml(view($view, [...$data, 'company' => $this->letterhead()])->render(), 'UTF-8');
-        $dompdf->setPaper('A4', $orientation);
+        $dompdf->loadHtml($html, 'UTF-8');
+        $dompdf->setPaper(is_array($paper) ? [0, 0, $paper[0], $paper[1]] : $paper, $orientation);
         $dompdf->render();
 
         return (string) $dompdf->output();

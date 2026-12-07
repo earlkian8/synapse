@@ -19,12 +19,15 @@ export type FeedItem = {
     message: string | null;
     points: number;
     award_type?: { name: string; color: string | null } | null;
+    /** Whether an award comes with a certificate (ADR 0111). */
+    has_certificate?: boolean;
     can_remove: boolean;
 };
 
 /** The person's own standing. */
 export type RecognitionMe = {
     has_employee: boolean;
+    employee_id: number | null;
     balance: number;
     kudos_left: number;
     kudos_points: number;

@@ -1,4 +1,4 @@
-import { useForm } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
 import { GraduationCap } from 'lucide-react';
 import { FormField } from '@/components/form-field';
 import {
@@ -14,6 +14,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
+import {
+    CERTIFICATE_DESIGN_HINT,
+    CertificateDesignSelect,
+} from '@/features/certificate-designs/components/certificate-design-select';
+import type { CertificateDesignOption } from '@/features/certificate-designs/types';
 import { cn } from '@/lib/utils';
 import {
     ENROLLMENT_MODE_HINTS,
@@ -76,6 +81,10 @@ function FormBody({
     onDone: () => void;
 }) {
     const isEditing = Boolean(program);
+    // The company's training certificate designs (ADR 0111), from the page.
+    const designs =
+        usePage<{ certificate_designs?: CertificateDesignOption[] }>().props
+            .certificate_designs ?? [];
     const { data, setData, post, processing, errors } = useForm({
         name: program?.name ?? '',
         provider: program?.provider ?? '',
@@ -88,6 +97,7 @@ function FormBody({
         issues_certificate: program?.issues_certificate ?? false,
         certificate_validity_months:
             program?.certificate_validity_months ?? ('' as number | ''),
+        certificate_template_id: program?.certificate_template_id ?? null,
         budget: program?.budget ?? ('' as number | ''),
     });
 
@@ -263,6 +273,22 @@ function FormBody({
                                 }
                                 placeholder="Never expires"
                                 className="sm:w-48"
+                            />
+                        </FormField>
+                    )}
+
+                    {data.issues_certificate && (
+                        <FormField
+                            label="Design"
+                            hint={CERTIFICATE_DESIGN_HINT}
+                            error={errors.certificate_template_id}
+                        >
+                            <CertificateDesignSelect
+                                value={data.certificate_template_id}
+                                onChange={(value) =>
+                                    setData('certificate_template_id', value)
+                                }
+                                options={designs}
                             />
                         </FormField>
                     )}

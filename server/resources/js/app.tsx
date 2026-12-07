@@ -38,6 +38,10 @@ createInertiaApp({
             // before anybody has an account (ADR 0063).
             case name.startsWith('legal/'):
                 return null;
+            // Checking a certificate (ADR 0111) is for whoever was handed one,
+            // who has no account here.
+            case name === 'verify-certificate':
+                return null;
             // Company setup is pre-dashboard chrome: a brand-new company has
             // nothing for the sidebar to link to yet, and the wizard carries its
             // own rail. See RequireCompanySetup.

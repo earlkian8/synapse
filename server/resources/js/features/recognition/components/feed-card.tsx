@@ -1,4 +1,5 @@
-import { ArrowRight, Award, Trash2 } from 'lucide-react';
+import { Link } from '@inertiajs/react';
+import { ArrowRight, Award, ScrollText, Trash2 } from 'lucide-react';
 import { PersonAvatar } from '@/components/person-avatar';
 import { Button } from '@/components/ui/button';
 import { ago } from '../constants';
@@ -11,9 +12,12 @@ import type { FeedItem } from '../types';
 export function FeedCard({
     item,
     onRemove,
+    mine = false,
 }: {
     item: FeedItem;
     onRemove?: (item: FeedItem) => void;
+    /** It is the viewer's own — an award of theirs offers its certificate. */
+    mine?: boolean;
 }) {
     const tint = item.award_type?.color ?? '#0ABFBF';
 
@@ -99,6 +103,16 @@ export function FeedCard({
                     >
                         {item.message}
                     </p>
+                )}
+
+                {item.kind === 'award' && item.has_certificate && mine && (
+                    <Link
+                        href={`/awards/${item.id}/certificate`}
+                        className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-foreground underline-offset-4 hover:underline"
+                    >
+                        <ScrollText className="size-3.5" />
+                        Your certificate
+                    </Link>
                 )}
             </div>
         </article>

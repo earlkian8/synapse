@@ -61,7 +61,7 @@ final class RecognitionFeed
 
         $awards = EmployeeAward::query()
             ->where('awarded_on', '>=', OrganizationClock::now()->subDays(self::DAYS)->toDateString())
-            ->with([...$people, 'awardType:id,name,color,points'])
+            ->with([...$people, 'awardType:id,name,color,points,issues_certificate'])
             ->latest('id')
             ->limit(self::LIMIT)
             ->get()
@@ -78,6 +78,9 @@ final class RecognitionFeed
                     'name' => $award->awardType->name,
                     'color' => $award->awardType->color,
                 ] : null,
+                // Whether it comes with a certificate (ADR 0111) — its recipient
+                // can open it from the wall.
+                'has_certificate' => (bool) $award->awardType?->issues_certificate,
                 'can_remove' => false,
             ]);
 
@@ -121,6 +124,7 @@ final class RecognitionFeed
 
         return [
             'has_employee' => $employee !== null,
+            'employee_id' => $employee?->id,
             'balance' => $employee ? $ledger->balance($employee) : 0,
             'kudos_left' => $employee ? $ledger->kudosLeftThisMonth($employee) : 0,
             'kudos_points' => (int) ($organization?->kudos_points ?? 0),

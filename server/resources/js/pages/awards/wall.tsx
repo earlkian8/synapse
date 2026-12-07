@@ -140,6 +140,11 @@ export default function RecognitionWall() {
                                             <FeedCard
                                                 item={item}
                                                 onRemove={setRemoving}
+                                                mine={
+                                                    me.employee_id !== null &&
+                                                    item.to?.id ===
+                                                        me.employee_id
+                                                }
                                             />
                                         </li>
                                     ))}

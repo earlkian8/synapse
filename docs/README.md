@@ -40,6 +40,7 @@ commit history rather than repeating them.
 - [Performance Management](./modules/performance.md) — weighted KPI evaluations across review periods, with a derived overall score.
 - [Training & Development](./modules/training.md) — training programs with a derived lifecycle + scored employee enrollments.
 - [Awards & Recognition](./modules/awards.md) — a recognition feed over a typed, colour-coded award catalogue.
+- [Certificates](./modules/certificates.md) — each company's own designs for training, award and employment certificates; a public check by code.
 - [Events & Meetings](./modules/events.md) — scheduled events/meetings with a derived lifecycle + an invitee roster.
 - [Offboarding](./modules/offboarding.md) — structured employee exits: a department-grouped clearance checklist + the separation bridge.
 - [Promotion Readiness](./modules/promotion-readiness.md) — an ML score of each employee's readiness for promotion, from their appraisal record.
@@ -87,6 +88,7 @@ commit history rather than repeating them.
 - [performance tables](./database/performance-tables.md) — KPI criteria, evaluation periods, evaluations + per-criterion scores.
 - [training tables](./database/training-tables.md) — training programs (derived status) + employee enrollments.
 - [awards tables](./database/awards-tables.md) — award types (catalogue) + employee awards (recognition feed).
+- [certificates tables](./database/certificates-tables.md) — certificate designs + the verification codes printed on certificates.
 - [events tables](./database/events-tables.md) — events (derived status) + event attendees (invitee roster).
 - [offboarding tables](./database/offboarding-tables.md) — clearance templates, exit cases + clearance checklist.
 - [work schedule & holiday tables](./database/work-schedule-holidays-tables.md) — work schedules + the holiday calendar.
