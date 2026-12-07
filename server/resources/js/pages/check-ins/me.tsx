@@ -14,6 +14,7 @@ import { CheckInFlow } from '@/features/check-ins/components/check-in-flow';
 import { CheckInsNav } from '@/features/check-ins/components/check-ins-nav';
 import { MoodFace } from '@/features/check-ins/components/mood-face';
 import { MoodYear } from '@/features/check-ins/components/mood-year';
+import { PulseCard } from '@/features/check-ins/components/pulse-card';
 import { WhoSeesThis } from '@/features/check-ins/components/who-sees-this';
 import {
     MOOD_WORDS,
@@ -29,11 +30,14 @@ import type {
 /**
  * My check-in (ADR 0102): this month's six questions when they wait — or, once
  * answered, the month as it was told, with a way to change it until the month ends —
- * and the last twelve months as a row of faces to look back through.
+ * and the last twelve months as a row of faces to look back through. Once a quarter
+ * the check-in also asks the quarterly questions (ADR 0115); a card beside it says
+ * where they stand, and opens the check-in to answer or change them.
  */
 export default function MyCheckIns() {
     const { overview } = usePage<MyCheckInPageProps>().props;
-    const { current, history, questions } = overview;
+    const { current, history, questions, pulse } = overview;
+    const pulseOn = pulse?.enabled === true;
     const [editing, setEditing] = useState(false);
     const [picked, setPicked] = useState<string | null>(null);
 
@@ -55,7 +59,7 @@ export default function MyCheckIns() {
                             ? 'Check-ins are turned off in this workspace.'
                             : current
                               ? `You checked in for ${overview.period_label}. You can change it for ${overview.days_left} more ${overview.days_left === 1 ? 'day' : 'days'}.`
-                              : `Six quick questions about how ${monthName(overview.period)} is going. ${overview.days_left} ${overview.days_left === 1 ? 'day' : 'days'} left to answer.`
+                              : `Six quick questions about how ${monthName(overview.period)} is going${pulse?.ask && !pulse.current ? `, and this quarter’s eight` : ''}. ${overview.days_left} ${overview.days_left === 1 ? 'day' : 'days'} left to answer.`
                     }
                     actions={<CheckInsNav current="me" />}
                 />
@@ -79,6 +83,7 @@ export default function MyCheckIns() {
                                 <CheckInFlow
                                     questions={questions}
                                     periodLabel={overview.period_label}
+                                    pulse={pulse}
                                     initial={
                                         editing && current
                                             ? {
@@ -140,7 +145,14 @@ export default function MyCheckIns() {
                         </div>
 
                         <aside className="flex flex-col gap-4">
-                            <WhoSeesThis />
+                            {pulse && pulseOn && overview.enabled && (
+                                <PulseCard
+                                    pulse={pulse}
+                                    asking={asking}
+                                    onOpen={() => setEditing(true)}
+                                />
+                            )}
+                            <WhoSeesThis pulse={pulseOn} />
                         </aside>
                     </div>
                 )}

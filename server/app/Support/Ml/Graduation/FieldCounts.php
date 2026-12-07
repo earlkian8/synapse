@@ -3,7 +3,9 @@
 namespace App\Support\Ml\Graduation;
 
 use App\Models\Employee;
+use App\Support\CheckIns\CheckInPulseQuestions;
 use App\Support\CheckIns\CheckInResults;
+use App\Support\Ml\AttritionFeatureMapper;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -99,6 +101,29 @@ class FieldCounts
         return $this->remember('trained', fn (): int => $this->activeEmployees()
             ->whereHas('trainingEnrollments', fn (Builder $q) => $q->where('status', 'completed')
                 ->where('completed_at', '>=', now()->subYear()))
+            ->count());
+    }
+
+    /** Active employees who completed a training in the last three years — the attrition input. */
+    public function trainedRecently(): int
+    {
+        return $this->remember('trained_3y', fn (): int => $this->activeEmployees()
+            ->whereHas('trainingEnrollments', fn (Builder $q) => $q->where('status', 'completed')
+                ->where('completed_at', '>=', now()->subYears(AttritionFeatureMapper::TRAINING_YEARS)))
+            ->count());
+    }
+
+    /**
+     * Active employees who answered at least one quarterly question recently enough
+     * for the attrition model to read it (ADR 0115).
+     */
+    public function pulseAnswered(): int
+    {
+        return $this->remember('pulse', fn (): int => $this->activeEmployees()
+            ->whereHas('checkInPulses', fn (Builder $q) => $q
+                ->where('submitted_at', '>=', now()->subDays(AttritionFeatureMapper::PULSE_WINDOW_DAYS))
+                ->where(fn (Builder $any) => collect(CheckInPulseQuestions::keys())
+                    ->each(fn (string $key) => $any->orWhereNotNull($key))))
             ->count());
     }
 

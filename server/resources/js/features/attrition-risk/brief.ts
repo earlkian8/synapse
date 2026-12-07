@@ -1,4 +1,8 @@
-import { daysSince, levelChange } from '@/features/prediction-insights/lib';
+import {
+    count,
+    daysSince,
+    levelChange,
+} from '@/features/prediction-insights/lib';
 import { SURFACES } from '@/features/prediction-insights/surfaces';
 import type {
     NextStep,
@@ -6,12 +10,14 @@ import type {
     Verdict,
 } from '@/features/prediction-insights/types';
 import { personHref } from '@/features/prediction-insights/use-prediction-context';
-import { TIER_LABELS } from './constants';
+import { TIER_LABELS, inputsRead } from './constants';
 import {
     actionableReasons,
     evidenceFor,
     formatInput,
     neverPromoted,
+    quarterlyAnswered,
+    readsQuarterly,
     reasonText,
 } from './explain';
 import { notableSigns } from './signs';
@@ -110,9 +116,20 @@ export function attritionVerdict(
         notes.push(changed);
     }
 
-    if (score.confidence < 0.75) {
+    // Not answered: the score rests on time here and training alone, which by
+    // design never reads Stable or High (ADR 0115). Said first, because it is the
+    // reason the result is what it is.
+    const unanswered = readsQuarterly(score) && quarterlyAnswered(score) === 0;
+
+    if (unanswered) {
         notes.push(
-            `Be careful with this one: only ${Math.round(score.confidence * 8)} of the 8 things the system looks at are on their record.`,
+            'They have not answered the quarterly questions in the last six months, so this rests on their time here and their training alone, and reads At watch until they do. The questions are optional; a conversation tells you more.',
+        );
+    } else if (score.confidence < 0.75) {
+        const inputs = inputsRead(run, score.features).length;
+
+        notes.push(
+            `Be careful with this one: only ${Math.round(score.confidence * inputs)} of the ${inputs} things the system looks at are on their record${readsQuarterly(score) ? ', counting the quarterly questions they skipped' : ''}.`,
         );
     }
 
@@ -243,6 +260,28 @@ function stepFor(
                   }
                 : null;
 
+        // Their own quarterly answers (ADR 0115): the step is the reading's.
+        case 'exhaustion':
+        case 'physical_stress':
+        case 'work_life_balance':
+            return signStep('strain', because, employeeId, context);
+        case 'job_security':
+            return signStep('job_insecurity', because, employeeId, context);
+        case 'commitment':
+            return signStep('weak_commitment', because, employeeId, context);
+        case 'deserved_promotion':
+            return signStep('passed_over', because, employeeId, context);
+        case 'environment_satisfaction':
+            return signStep(
+                'workplace_discomfort',
+                because,
+                employeeId,
+                context,
+            );
+        case 'trainings_3y':
+        case 'training_useful':
+            return signStep('stalled_growth', because, employeeId, context);
+
         case 'withdrawal':
         case 'absences_90d':
         case 'lates_90d':
@@ -260,8 +299,35 @@ function stepFor(
     }
 }
 
-/** What to ask about a clear sign the result itself does not rest on. */
+/**
+ * What to ask about a reading: a quarterly answer that raises the risk (ADR 0115), or
+ * a clear sign on record the result itself does not rest on.
+ */
 const SIGN_STEPS: Record<string, { title: string; prompt: string }> = {
+    strain: {
+        title: 'Look at what is wearing them down',
+        prompt: 'What is wearing you down at work right now?',
+    },
+    job_insecurity: {
+        title: 'Talk about where their job stands',
+        prompt: 'Is anything making you unsure about your job here?',
+    },
+    weak_commitment: {
+        title: 'Ask what would make the work matter more to them',
+        prompt: 'What would make you feel more part of what we do here?',
+    },
+    passed_over: {
+        title: 'Talk about their next step here',
+        prompt: 'What would a fair next step look like for you here?',
+    },
+    workplace_discomfort: {
+        title: 'Ask about the people and conditions around them',
+        prompt: 'What would make your workplace better to work in?',
+    },
+    stalled_growth: {
+        title: 'Talk about training that would help them grow',
+        prompt: 'What would you like to learn next?',
+    },
     recognition_gap: {
         title: 'Recognise their work',
         prompt: 'Do you feel your work is noticed?',
@@ -283,6 +349,49 @@ const SIGN_STEPS: Record<string, { title: string; prompt: string }> = {
         prompt: 'How are things in the team lately?',
     },
 };
+
+/** Where a reading's step can be acted on, when the app has a place for it. */
+function signLink(
+    key: string,
+    employeeId: number,
+    context: PredictionContext | null,
+): NextStep['link'] {
+    if (key === 'recognition_gap') {
+        return { href: '/awards', label: 'Open Awards' };
+    }
+
+    if (key === 'stalled_growth') {
+        return { href: '/training', label: 'Find training' };
+    }
+
+    const readiness = context?.signals.promotion;
+
+    return key === 'passed_over' && readiness
+        ? {
+              href: personHref('promotion', employeeId),
+              label: `See their promotion readiness (${SURFACES.promotion.labels[readiness.tier] ?? readiness.tier})`,
+          }
+        : undefined;
+}
+
+function signStep(
+    key: string,
+    because: string,
+    employeeId: number,
+    context: PredictionContext | null,
+): { step: NextStep; prompt: string } {
+    const copy = SIGN_STEPS[key];
+
+    return {
+        step: {
+            key,
+            title: copy.title,
+            because,
+            link: signLink(key, employeeId, context),
+        },
+        prompt: copy.prompt,
+    };
+}
 
 /**
  * What to do next, most useful first: talk, then the reasons worth acting on, then the
@@ -324,21 +433,14 @@ export function attritionSteps(
     }
 
     for (const sign of notableSigns(score)) {
-        const copy = SIGN_STEPS[sign.key];
-
-        if (copy) {
-            add(
-                {
-                    key: sign.key,
-                    title: copy.title,
-                    because: `${sign.detail}.`,
-                    link:
-                        sign.key === 'recognition_gap'
-                            ? { href: '/awards', label: 'Open Awards' }
-                            : undefined,
-                },
-                copy.prompt,
+        if (SIGN_STEPS[sign.key]) {
+            const found = signStep(
+                sign.key,
+                `${sign.detail}.`,
+                employeeId,
+                context,
             );
+            add(found.step, found.prompt);
         }
     }
 
@@ -350,8 +452,9 @@ export function attritionSteps(
         {
             key: 'stay',
             title: 'Have a one-on-one talk',
-            because:
-                'The system cannot see their workload, how they get on with their manager, or other job offers. They can tell you.',
+            because: readsQuarterly(score)
+                ? 'The system cannot see how they get on with their manager, other job offers, or what is happening at home. They can tell you.'
+                : 'The system cannot see their workload, how they get on with their manager, or other job offers. They can tell you.',
             prompts: [
                 ...new Set([
                     ...prompts,
@@ -374,6 +477,24 @@ export type Help = {
 
 function scenarioTitle(scenario: RiskScenario, score: RiskScore): string {
     switch (scenario.key) {
+        case 'training':
+            return `More training (${count(Number(scenario.changes.trainings_3y), 'programme')} in 3 years)`;
+        // A quarterly answer at its best for staying: what the person would have to
+        // feel, which HR can only help bring about.
+        case 'job_security':
+            return 'If their job felt secure';
+        case 'work_life_balance':
+            return 'If balancing work and life were easy';
+        case 'exhaustion':
+            return 'If they were no longer exhausted';
+        case 'physical_stress':
+            return 'If the work no longer strained them physically';
+        case 'deserved_promotion':
+            return 'If they felt they got the promotion they deserve';
+        case 'environment_satisfaction':
+            return 'If they were satisfied with the work environment';
+        case 'training_useful':
+            return 'If training helped them';
         case 'promotion':
             return 'A promotion now';
         case 'regular':
@@ -387,7 +508,11 @@ function scenarioTitle(scenario: RiskScenario, score: RiskScore): string {
     }
 }
 
-/** What could help, most helpful first (ADR 0099's scenarios, in words). */
+/**
+ * What could help, most helpful first (the scenarios of ADRs 0099 and 0115, in words).
+ * The model is held to the direction of each answer, so a change to an answer can
+ * only lower the score or leave it.
+ */
 export function whatCouldHelp(score: RiskScore, run: RiskRun): Help[] {
     const tiers = run.reference?.tiers ?? { medium_from: 33, high_from: 66 };
     const tierOf = (value: number): RiskTier =>

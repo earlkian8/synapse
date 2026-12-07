@@ -2,12 +2,15 @@
 
 namespace App\Http\Requests\CheckIns;
 
+use App\Support\CheckIns\CheckInPulseQuestions;
 use App\Support\CheckIns\CheckInQuestions;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
  * This month's check-in (ADR 0102): an answer to every question in
  * {@see CheckInQuestions}, each on its own scale, and an optional private note.
+ * Once a quarter, optionally, `pulse`: the quarterly questions (ADR 0115), each
+ * answered or null for skipped.
  */
 class CheckInRequest extends FormRequest
 {
@@ -16,7 +19,7 @@ class CheckInRequest extends FormRequest
      */
     public function rules(): array
     {
-        return CheckInQuestions::rules();
+        return CheckInQuestions::rules() + CheckInPulseQuestions::rules();
     }
 
     /**

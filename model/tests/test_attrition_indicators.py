@@ -1,32 +1,78 @@
-"""Behavioural indicators of emotional states (synapse_ml.attrition.indicators) and the
-withdrawal input the model reads: each level must follow from the recorded inputs alone,
-never be guessed from a missing one, and every candidate must learn only from the rows
-it is fitted on."""
+"""Readings of emotional states (synapse_ml.attrition.indicators): each level must follow
+from the recorded inputs alone, never be guessed from a missing one; the general model
+reads every emotional reading, through the answers it is built from, and none of the
+behavioural ones."""
 
 from __future__ import annotations
 
 import numpy as np
-import pandas as pd
 import pytest
 
 from synapse_ml.attrition import features, indicators, survey
 from synapse_ml.attrition import model as models
 from synapse_ml.explain import shapley
 
-# ---- levels -------------------------------------------------------------------------------
+# ---- emotional: the person's own answers ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("exhaustion", "stress", "balance", "level"),
+    [
+        (0, 0, 2, "Low"),       # never exhausted or stressed, balance easy: 0
+        (1, 0, 2, "Low"),       # 1
+        (1, 1, 2, "Moderate"),  # 2
+        (0, 1, 0, "Moderate"),  # 1 + balance difficult (2) = 3
+        (2, 1, 1, "High"),      # 4
+        (2, 2, 1, "High"),      # 5
+        (2, 2, 0, "Severe"),    # 6
+    ],
+)
+def test_strain_adds_exhaustion_stress_and_how_hard_balance_is(exhaustion, stress, balance, level):
+    record = {"exhaustion": exhaustion, "physical_stress": stress, "work_life_balance": balance}
+    assert indicators.level_label("strain", record) == level
+
+
+def test_strain_needs_all_three_answers():
+    assert indicators.level_label("strain", {"exhaustion": 2, "physical_stress": 2}) is None
+    assert indicators.level_label("strain", {"exhaustion": 2, "physical_stress": 2, "work_life_balance": np.nan}) is None
+
+
+@pytest.mark.parametrize(
+    ("key", "record", "level"),
+    [
+        ("job_insecurity", {"job_security": 1}, "Secure"),
+        ("job_insecurity", {"job_security": 0}, "Insecure"),
+        ("weak_commitment", {"commitment": 2}, "Strong"),
+        ("weak_commitment", {"commitment": 0}, "Weak"),
+        ("passed_over", {"deserved_promotion": 0}, "Passed over"),
+        ("workplace_discomfort", {"environment_satisfaction": 0}, "Dissatisfied"),
+        ("workplace_discomfort", {"environment_satisfaction": 1}, "Mixed"),
+    ],
+)
+def test_single_answer_readings_turn_the_answer_round(key, record, level):
+    assert indicators.level_label(key, record) == level
+
+
+@pytest.mark.parametrize(
+    ("trainings", "useful", "level"),
+    [(2, 1, "Growing"), (8, 1, "Growing"), (2, 0, "Some"), (0, 1, "Some"), (0, 0, "Stalled")],
+)
+def test_stalled_growth_reads_training_received_and_whether_it_helped(trainings, useful, level):
+    assert indicators.level_label("stalled_growth", {"trainings_3y": trainings, "training_useful": useful}) == level
+
+
+@pytest.mark.parametrize(("levels", "strengths"), [(2, [0, 3]), (3, [0, 2, 3]), (4, [0, 1, 2, 3])])
+def test_every_reading_shares_one_strength_scale(levels, strengths):
+    indicator = next(i for i in indicators.CATALOGUE if len(i.levels) == levels)
+    assert [indicator.strength(level) for level in range(levels)] == strengths
+
+
+# ---- behavioural: what the record shows -----------------------------------------------------
 
 
 @pytest.mark.parametrize(
     ("absences", "lates", "level"),
-    [
-        (0, 0, "None"),
-        (1, 0, "Low"),  # 1–2 days absent, never late: bands 1 + 0
-        (2, 2, "Low"),  # bands 1 + 1
-        (4, 4, "Moderate"),  # bands 2 + 2
-        (8, 0, "Moderate"),  # band 3 alone
-        (8, 4, "High"),  # bands 3 + 2
-        (40, 40, "High"),  # beyond the top band is still the top band
-    ],
+    [(0, 0, "None"), (1, 0, "Low"), (2, 2, "Low"), (4, 4, "Moderate"), (8, 0, "Moderate"), (8, 4, "High"), (40, 40, "High")],
 )
 def test_withdrawal_adds_the_two_attendance_bands(absences, lates, level):
     assert indicators.level_label("withdrawal", {"absences_90d": absences, "lates_90d": lates}) == level
@@ -34,18 +80,11 @@ def test_withdrawal_adds_the_two_attendance_bands(absences, lates, level):
 
 def test_withdrawal_needs_both_counts():
     assert indicators.level_label("withdrawal", {"absences_90d": 12}) is None
-    assert indicators.level_label("withdrawal", {"absences_90d": 12, "lates_90d": np.nan}) is None
 
 
 @pytest.mark.parametrize(
     ("ever", "wait", "level"),
-    [
-        (1, 0.5, "Progressing"),
-        (0, 0.5, "Not yet promoted"),
-        (1, 4.0, "Plateaued"),
-        (0, 4.0, "Stalled"),
-        (1, 2.99, "Progressing"),  # whole years completed: 2.99 is still "1 to 2 years"
-    ],
+    [(1, 0.5, "Progressing"), (0, 0.5, "Not yet promoted"), (1, 4.0, "Plateaued"), (0, 4.0, "Stalled"), (1, 2.99, "Progressing")],
 )
 def test_career_stagnation_reads_promotion_and_the_wait(ever, wait, level):
     assert indicators.level_label("career_stagnation", {"ever_promoted": ever, "years_since_promotion": wait}) == level
@@ -56,71 +95,47 @@ def test_workload_strain_reads_overtime(overtime, level):
     assert indicators.level_label("workload_strain", {"overtime_hours_90d": overtime}) == level
 
 
-@pytest.mark.parametrize(
-    ("record", "level"),
-    [
-        ({"overtime_hours_90d": 5}, "Balanced"),  # little effort: no reward input needed
-        ({"overtime_hours_90d": 40, "monthly_salary": 18_000, "years_since_promotion": 0.5}, "Imbalanced"),
-        ({"overtime_hours_90d": 15, "monthly_salary": 50_000, "years_since_promotion": 4}, "Some strain"),
-        ({"overtime_hours_90d": 40, "monthly_salary": 50_000, "years_since_promotion": 1}, "Balanced"),
-        ({"overtime_hours_90d": 40, "years_since_promotion": 5}, "Imbalanced"),  # one shortfall is enough
-        ({"overtime_hours_90d": 40, "years_since_promotion": 1}, None),  # pay unknown: not "balanced"
-        ({"monthly_salary": 18_000}, None),
-    ],
-)
-def test_effort_reward_weighs_effort_against_reward(record, level):
-    assert indicators.level_label("effort_reward", record) == level
+# ---- how a model reads them -----------------------------------------------------------------
 
 
-# ---- evidence and readings ------------------------------------------------------------
+def test_the_general_model_reads_every_emotional_reading_and_no_behavioural_one():
+    players = {f: [f] for f in features.FEATURES}
+    definitions = indicators.definitions(players)
+    read = {d["key"]: d["read"] for d in definitions}
+
+    assert {k for k, r in read.items() if r == "inputs"} == {i.key for i in indicators.CATALOGUE if i.kind == "emotional"}
+    assert {k for k, r in read.items() if r == "none"} == {i.key for i in indicators.CATALOGUE if i.kind == "behavioural"}
+    assert all(d["not_read"] and "own model" in d["not_read"] for d in definitions if d["read"] == "none")
 
 
-def test_the_profile_counts_who_left_at_each_level():
-    records = pd.DataFrame({"absences_90d": [0, 0, 12, 12], "lates_90d": [0, 0, 12, 12]})
-    table = indicators.profile(records, [0, 1, 1, 1])
+def test_an_organisation_s_own_model_reads_the_signals_it_kept():
+    players = {f: [f] for f in features.FEATURES + ["absences_90d", "lates_90d"]}
 
-    assert set(table) == {"withdrawal"}  # only the indicators the columns can place people on
-    assert table["withdrawal"] == [
-        {"band": "None", "people": 2, "left": 1, "rate": 0.5},
-        {"band": "High", "people": 2, "left": 2, "rate": 1.0},
-    ]
+    assert indicators.status(indicators.BY_KEY["withdrawal"], players) == "inputs"
+    assert indicators.not_read(indicators.BY_KEY["rest"], players, local=True).startswith("Your own model")
 
 
-def test_how_a_model_reads_each_indicator_follows_its_inputs():
-    players = {"tenure_years": ["tenure_years"], "years_since_promotion": ["years_since_promotion"],
-               "ever_promoted": ["ever_promoted"], "monthly_salary": ["monthly_salary"],
-               "withdrawal": ["absences_90d", "lates_90d"], "employment_type": ["employment_type"]}
-    read = {d["key"]: d["read"] for d in indicators.definitions(players)}
-
-    assert read == {"withdrawal": "direct", "career_stagnation": "inputs", "workload_strain": "none", "effort_reward": "none",
-                    "team_mood": "none", "recognition_gap": "none", "rest": "none"}
-    # A model reading absences and lateness apart still reads withdrawal, through them.
-    apart = {**{k: v for k, v in players.items() if k != "withdrawal"}, "absences_90d": ["absences_90d"], "lates_90d": ["lates_90d"]}
-    assert indicators.status(indicators.BY_KEY["withdrawal"], apart) == "inputs"
-    unread = [d for d in indicators.definitions(players) if d["read"] == "none"]
-    assert all(d["not_read"] for d in unread)
-
-
-def test_a_reading_carries_its_points_and_the_survey_s_rate():
-    players = {"withdrawal": ["absences_90d", "lates_90d"], "years_since_promotion": ["years_since_promotion"],
-               "ever_promoted": ["ever_promoted"]}
-    evidence = {"overall_rate": 0.28, "indicators": {"withdrawal": [{"band": "High", "people": 27, "left": 14, "rate": 0.5185}]}}
-    record = {"absences_90d": 8, "lates_90d": 6, "years_since_promotion": 4, "ever_promoted": 0, "overtime_hours_90d": 0}
-    contributions = {"withdrawal": 12.34, "years_since_promotion": -2.0, "ever_promoted": 0.5}
+def test_a_reading_carries_its_strength_points_and_the_survey_s_rate():
+    players = {f: [f] for f in features.FEATURES}
+    evidence = {"overall_rate": 0.43, "indicators": {"strain": [{"band": "Severe", "people": 40, "left": 30, "rate": 0.75}]}}
+    record = {"exhaustion": 2, "physical_stress": 2, "work_life_balance": 0, "job_security": 1, "absences_90d": 0,
+              "lates_90d": 0}
+    contributions = {"exhaustion": 6.0, "physical_stress": 3.04, "work_life_balance": 2.0, "job_security": -1.2}
 
     by_key = {r["key"]: r for r in indicators.readings(record, players, contributions, evidence)}
 
-    assert by_key["withdrawal"] == {
-        "key": "withdrawal", "level": "High", "rank": 3, "read": "direct", "points": 12.3,
-        "inputs": {"absences_90d": 8, "lates_90d": 6},
-        "evidence": {"rate": 0.5185, "people": 27, "overall_rate": 0.28},
+    assert by_key["strain"] == {
+        "key": "strain", "kind": "emotional", "level": "Severe", "rank": 3, "strength": 3, "read": "inputs", "points": 11.0,
+        "inputs": {"exhaustion": 2, "physical_stress": 2, "work_life_balance": 0},
+        "evidence": {"rate": 0.75, "people": 40, "overall_rate": 0.43},
     }
-    assert by_key["career_stagnation"]["points"] == -1.5  # its two inputs' points together
-    assert by_key["workload_strain"]["points"] is None and by_key["workload_strain"]["read"] == "none"
-    assert "effort_reward" in by_key  # no overtime is "balanced" whatever the reward
+    assert by_key["job_insecurity"]["level"] == "Secure" and by_key["job_insecurity"]["points"] == -1.2
+    assert by_key["withdrawal"]["read"] == "none" and by_key["withdrawal"]["points"] is None
+    assert by_key["withdrawal"]["kind"] == "behavioural"
+    assert "weak_commitment" not in by_key  # not answered: no reading
 
 
-# ---- the withdrawal input --------------------------------------------------------------
+# ---- on the survey ---------------------------------------------------------------------------
 
 
 @pytest.fixture(scope="module")
@@ -128,35 +143,32 @@ def tidy():
     return survey.load()[0]
 
 
-def test_the_served_pipeline_reads_absences_and_lateness_as_one_withdrawal_input(tidy):
-    prep = features.preprocessor(scale=True).fit(tidy[features.FEATURES])
+def test_every_emotional_reading_has_the_survey_s_leave_rate_at_each_level(tidy):
+    table = indicators.profile(tidy[features.RECORDED_FEATURES], tidy[survey.TARGET])
+
+    assert set(table) == {i.key for i in indicators.CATALOGUE if i.kind == "emotional"}
+    for key, bands in table.items():
+        assert sum(b["people"] for b in bands) == len(tidy), key
+
+
+def test_more_strain_went_with_more_leaving(tidy):
+    bands = indicators.profile(tidy[features.RECORDED_FEATURES], tidy[survey.TARGET])["strain"]
+    assert bands[-1]["rate"] > bands[0]["rate"]
+
+
+def test_a_composite_input_can_still_be_tried(tidy):
+    strain = ["exhaustion", "physical_stress", "work_life_balance"]
+    prep = features.preprocessor(indicators={"strain": strain}).fit(tidy[features.FEATURES])
     branches = {name: list(columns) for name, _, columns in prep.transformers_ if len(columns)}
 
-    assert branches["withdrawal"] == ["absences_90d", "lates_90d"]
-    assert branches["num"] == features.DIRECT_FEATURES
-    # One column for the two counts: 4 direct + withdrawal + 4 employment types.
-    assert prep.transform(tidy[features.FEATURES]).shape[1] == len(features.DIRECT_FEATURES) + 1 + 4
+    assert branches["strain"] == strain
+    assert prep.transform(tidy[features.FEATURES]).shape[1] == len(features.FEATURES) - len(strain) + 1
 
 
-def test_withdrawal_is_the_equal_weight_mean_of_the_standardised_bands(tidy):
-    prep = features.preprocessor(scale=False).fit(tidy[features.FEATURES])
-    column = len(features.DIRECT_FEATURES)
-    got = prep.transform(tidy[features.FEATURES])[:, column]
-
-    bands = pd.DataFrame({f: tidy[f].map(lambda v, f=f: features.band_of(f, v)) for f in ("absences_90d", "lates_90d")})
-    expected = ((bands - bands.mean()) / bands.std(ddof=0)).mean(axis=1)
-    assert got == pytest.approx(expected.to_numpy())
-
-
-def test_reading_the_counts_apart_restores_the_previous_layout(tidy):
-    prep = features.preprocessor(indicators=False).fit(tidy[features.FEATURES])
-    assert [name for name, _, columns in prep.transformers_ if len(columns)] == ["num", "cat"]
-
-
-def test_an_organisation_that_tracks_no_attendance_still_fits(tidy):
+def test_an_organisation_where_no_one_answered_still_fits(tidy):
     X = tidy[features.FEATURES].copy()
-    X[["absences_90d", "lates_90d"]] = np.nan
-    fitted = models.fit(models.svm(), X, tidy[survey.TARGET])
+    X[features.PULSE_INPUTS] = np.nan
+    fitted = models.fit(models.forest(), X, tidy[survey.TARGET])
     assert np.isfinite(fitted.predict_proba(X.head(3))).all()
 
 
@@ -173,108 +185,17 @@ def test_grouped_players_reveal_their_inputs_together():
     assert base + sum(contributions.values()) == pytest.approx(predict([row])[0])
 
 
-# ---- candidates (notebook §5) ----------------------------------------------------------
+def test_past_ten_players_the_values_are_sampled_and_still_add_up():
+    names = [f"x{i}" for i in range(13)]
+    row, typical = {n: float(i + 1) for i, n in enumerate(names)}, dict.fromkeys(names, 0.0)
 
+    def predict(rows):
+        return [sum(r[n] for n in names) + r["x0"] * r["x1"] for r in rows]
 
-def test_candidates_learn_only_from_the_rows_they_are_fitted_on():
-    train = pd.DataFrame({"overtime_hours_90d": [0, 5, 18, 38], "monthly_salary": [10_000, 20_000, 20_000, 50_000],
-                          "years_since_promotion": [0.5, 2, 4, 7], "tenure_years": [1, 2, 4, 8],
-                          "department_group": ["sales", "sales", "production", "production"]})
-    other = train.assign(overtime_hours_90d=[120, 120, 120, 120], monthly_salary=[70_000] * 4)
-    names = tuple(indicators.CANDIDATES)
-    fitted = indicators.CandidateIndicators(names).fit(train)
+    [(base, contributions)] = shapley([row], [names], typical, predict)
 
-    added = fitted.transform(train)
-    assert set(names) <= set(added.columns)
-    assert added["workload_strain"].mean() == pytest.approx(0.0)  # standardised on these rows
-    # Pay against the group's own median: 10k and 20k against sales' 15k.
-    assert added["pay_inequity"].tolist()[:2] == pytest.approx([np.log(10 / 15), np.log(20 / 15)])
-    # New rows are placed on the training rows' scale, not re-standardised on their own.
-    assert fitted.transform(other)["workload_strain"].mean() > 1
-    with pytest.raises(ValueError):
-        indicators.CandidateIndicators(("mood",)).fit(train)
+    assert base + sum(contributions.values()) == pytest.approx(predict([row])[0])
+    assert contributions["x5"] == pytest.approx(6.0)  # additive: exact even when sampled
+    assert contributions["x0"] + contributions["x1"] == pytest.approx(1 + 2 + 2)
+    assert shapley([row], [names], typical, predict) == shapley([row], [names], typical, predict)
 
-
-def test_stagnation_is_the_share_of_tenure_spent_waiting():
-    frame = pd.DataFrame({"tenure_years": [8.0, 4.0, 0.1], "years_since_promotion": [2.0, 4.0, 0.1],
-                          "overtime_hours_90d": 0, "monthly_salary": 20_000})
-    added = indicators.CandidateIndicators(("career_stagnation",)).fit(frame).transform(frame)
-    assert added["career_stagnation"].tolist() == pytest.approx([0.25, 1.0, 0.4])
-
-
-# ---- the department answer (Q3) --------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("answer", "group"),
-    [
-        ("Production", "production"),
-        ("Assistant leader of filling line", "production"),
-        ("Sales.", "sales"),
-        ("Secretary to the Mayor's Office", "public_sector"),  # not administration
-        ("City Accountant", "public_sector"),  # not finance
-        ("PAF, AFP", "uniformed"),
-        ("Human resourse", "hr_admin"),
-        ("IT support personnel", "it"),
-        ("Operations Dept", "operations"),
-        ("okay", "other"),
-        ("", "other"),
-    ],
-)
-def test_department_answers_are_grouped(answer, group):
-    assert survey.department_group(answer) == group
-
-
-def test_small_department_groups_join_other(tidy):
-    counts = tidy["department_group"].value_counts()
-    assert (counts.drop(survey.OTHER_DEPARTMENT) >= survey.MIN_DEPARTMENT_GROUP).all()
-    merged = survey.merge_small_groups(pd.Series(["sales"] * 10 + ["it"] * 3))
-    assert merged.value_counts().to_dict() == {"sales": 10, "other": 3}
-
-
-# ---- what only an organisation's own records hold (ADR 0102) -------------------------------
-
-
-@pytest.mark.parametrize(
-    ("key", "record", "level"),
-    [
-        ("team_mood", {"team_mood": 4.2}, "Good"),
-        ("team_mood", {"team_mood": 3.4}, "Steady"),
-        ("team_mood", {"team_mood": 2.6}, "Strained"),
-        ("team_mood", {"team_mood": 1.9}, "Low"),
-        ("recognition_gap", {"months_since_recognition": 2}, "Recent"),
-        ("recognition_gap", {"months_since_recognition": 11.9}, "Within a year"),
-        ("recognition_gap", {"months_since_recognition": 18}, "Over a year"),
-        ("recognition_gap", {"months_since_recognition": 60}, "Over two years"),
-        ("rest", {"leave_days_365d": 12}, "Regular"),
-        ("rest", {"leave_days_365d": 2}, "Little"),
-        ("rest", {"leave_days_365d": 0}, "None taken"),
-        ("rest", {}, None),
-    ],
-)
-def test_the_own_records_indicators_read_their_signal(key, record, level):
-    assert indicators.level_label(key, record) == level
-
-
-def test_why_an_own_records_indicator_is_unread_depends_on_whose_model_it_is():
-    general = {d["key"]: d for d in indicators.definitions({"tenure_years": ["tenure_years"]})}
-    local = {d["key"]: d for d in indicators.definitions({"tenure_years": ["tenure_years"]}, local=True)}
-    read_by_local = {d["key"]: d for d in indicators.definitions({"team_mood": ["team_mood"], "team_engagement": ["team_engagement"],
-                                                                  "team_leave_thoughts": ["team_leave_thoughts"]}, local=True)}
-
-    assert general["team_mood"]["own_records"] is True
-    assert "survey the general model learned from never asked it" in general["team_mood"]["not_read"]
-    assert "left it out" in local["team_mood"]["not_read"]
-    assert read_by_local["team_mood"]["read"] == "inputs" and read_by_local["team_mood"]["not_read"] is None
-    # The survey-tested ones keep the survey's reason.
-    assert general["workload_strain"]["not_read"] == indicators.BY_KEY["workload_strain"].not_read
-
-
-def test_signals_are_read_one_input_each_beside_withdrawal(tidy):
-    X = tidy[features.FEATURES].assign(team_mood=3.0, months_since_recognition=np.linspace(0, 30, len(tidy)))
-    prep = features.preprocessor(scale=True, signals=["team_mood", "months_since_recognition"]).fit(X)
-    branches = {name: list(columns) for name, _, columns in prep.transformers_ if len(columns)}
-
-    assert branches["signals"] == ["team_mood", "months_since_recognition"]
-    assert branches["withdrawal"] == ["absences_90d", "lates_90d"]
-    assert prep.transform(X).shape[1] == len(features.DIRECT_FEATURES) + 1 + 2 + 4

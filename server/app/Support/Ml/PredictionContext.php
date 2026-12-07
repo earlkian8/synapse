@@ -255,8 +255,8 @@ final class PredictionContext
 
     /**
      * Attendance by month, the current month included: the days worked, absences,
-     * late arrivals and overtime — the same counts the attrition model reads over 90
-     * days ({@see AttritionFeatureMapper}), spread out so a change shows.
+     * late arrivals and overtime — the same counts attrition's behavioural readings
+     * use over 90 days ({@see AttritionFeatureMapper}), spread out so a change shows.
      *
      * @return array<string, mixed>
      */

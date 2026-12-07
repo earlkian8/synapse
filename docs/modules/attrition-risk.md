@@ -9,7 +9,9 @@ behind each score — so a retention conversation can happen before a resignatio
 after. Predictions come from the standalone **ML inference service** (FastAPI, see
 `model/api`), called server-side; everything is tenant-scoped (ADR 0005). See
 [ADR 0043](../decisions/0043-attrition-risk-trained-on-the-attrition-surveys.md) for the
-design and [attrition-risk tables](../database/attrition-risk-tables.md) for the schema.
+design, [ADR 0115](../decisions/0115-attrition-reads-how-people-say-the-job-feels.md) for
+the current model and its quarterly questions, and
+[attrition-risk tables](../database/attrition-risk-tables.md) for the schema.
 
 > Status: **Active** · Route prefix: `/analytics/attrition`
 > Sidebar: Analytics & AI → Attrition Risk (gated by `analytics.attrition.view`)
@@ -37,24 +39,31 @@ design and [attrition-risk tables](../database/attrition-risk-tables.md) for the
     against about 2 in 10"). A reason that looks wrong by itself says so and says not to
     act on it alone. Clear signs outside the score follow, labelled as such. **What to
     do**: a one-on-one talk with questions built from the person's own reasons, then a
-    step per reason worth acting on and per clear sign. **What could help**: a promotion,
-    regular employment, a raise, or all of them, as *would lower the risk*, *little
-    difference* or *would not help*. **Their other results**, each opening the person
+    step per reason worth acting on and per clear sign. **What could help**: more
+    training, or one quarterly answer at its best for staying ("If their job felt
+    secure"), or all of them, as *would lower the risk* or *little difference*. An
+    organisation's own model may also offer a promotion, regular employment or a raise.
+    Someone who hasn't answered the quarterly questions in six months is noted first:
+    the result rests on tenure and training alone and reads *At watch* until they do. **Their other results**, each opening the person
     there. Last, **Explain this score**: on request an LLM explains it
     ([ADR 0106](../decisions/0106-ai-explains-each-prediction-in-plain-words.md)). It never
     sees the person's name, pay or leave types; it is saved on the result and shown again
     only to viewers who may see everything it read.
-  - *Their record*: every **sign of how they may be feeling** (the behavioural indicators
-    of [ADR 0101](../decisions/0101-the-attrition-model-reads-withdrawal.md) and
-    [0102](../decisions/0102-confidential-mood-check-ins-and-what-only-your-records-hold.md),
-    named as feelings, with what each was read from and no, slight, clear or strong sign);
+  - *Their record*: **in their own words**, the emotional readings of their quarterly
+    answers ([ADR 0115](../decisions/0115-attrition-reads-how-people-say-the-job-feels.md)),
+    or a note that they haven't answered; then **what their record suggests**, the
+    behavioural indicators of [ADR 0101](../decisions/0101-the-attrition-model-reads-withdrawal.md)
+    and [0102](../decisions/0102-confidential-mood-check-ins-and-what-only-your-records-hold.md).
+    Each is named as a feeling, with what it was read from and no, slight, clear or
+    strong sign;
     their earlier results as a dot per check in a row per group; attendance by month,
     appraisals, employment and promotions, leave, training and awards, each only for a
     viewer who may open that module.
   - *How we got this*: the score as a sum — a typical employee's score, each reason's
     exact points ([ADR 0098](../decisions/0098-the-predictive-screens-say-why.md)) with the
-    usual value and the leave rate behind it, and the total; every input with its recorded
-    value or "Not on record", and the share on record; which signs count in the score, by
+    usual value and the leave rate behind it, and the total; every input the run's model
+    read with its recorded value, or "Not answered in the last six months" or "Not on
+    record", and the share on record; which signs count in the score, by
     their research names, and why the others do not; and what the system learned from.
     Runs from before ADR 0098 say their reasons were not kept.
 
@@ -63,26 +72,27 @@ design and [attrition-risk tables](../database/attrition-risk-tables.md) for the
 `App\Support\Ml\AttritionRiskAssessor` is the single source of truth for "assess
 attrition risk":
 
-1. Gather all **active** employees with their promotions and four 90-day attendance
+1. Gather all **active** employees with their promotions, their latest quarterly
+   answers, their training completions over three years, and four 90-day attendance
    aggregates (tracked days, absences, late arrivals, overtime minutes).
-2. `App\Support\Ml\AttritionFeatureMapper` maps each to the model's eight inputs:
+2. `App\Support\Ml\AttritionFeatureMapper` maps each to the model's ten inputs
+   (`AttritionRiskAssessor::KEY_FEATURES`):
 
    | Input | From |
    |---|---|
-   | `employment_type` | Employee record (`regular`, `probationary`, `part_time`, `contractual`) |
    | `tenure_years` | `date_hired` |
-   | `monthly_salary` | `basic_salary` |
-   | `ever_promoted`, `years_since_promotion` | Latest promotion; never promoted = the whole tenure |
-   | `absences_90d` | Attendance days with status `absent` (leave, rest days, holidays excluded) |
-   | `lates_90d` | Attendance days with `late_minutes > 0` |
-   | `overtime_hours_90d` | Sum of worked `overtime_minutes` ÷ 60 |
+   | `trainings_3y` | Completed training enrolments in the last three years; sent only when the organisation has a training programme |
+   | `job_security`, `work_life_balance`, `exhaustion`, `physical_stress`, `commitment`, `deserved_promotion`, `environment_satisfaction`, `training_useful` | The person's latest [quarterly answers](./check-ins.md#the-quarterly-questions) within 184 days, as their codes; a skipped answer is not sent |
 
-   Values go in their natural units; the model bands them itself, and reads absences and
-   late arrivals together as **withdrawal** — the ERP never computes an indicator
-   ([ADR 0101](../decisions/0101-the-attrition-model-reads-withdrawal.md)). An employee with **no
-   attendance tracked** in the window gets no attendance inputs (they are imputed, and
-   confidence drops to 5/8) rather than zeros that would claim a perfect record. No
-   demographic or protected attribute is ever sent.
+   It also sends the **signals** (`SIGNAL_FEATURES`). The general model does not read
+   them, but every score stores them for the organisation's own model: the promotion
+   history (never promoted = the whole tenure), `monthly_salary`, absences, late
+   arrivals and overtime over 90 days, the team's check-in result, time since
+   recognition, and leave taken. Values go in their natural units, and the model
+   bands them itself. A missing input is imputed to the typical value, so it is never a
+   reason, and confidence is the share of the ten that were sent. Someone with **no
+   attendance tracked** gets no attendance signals, rather than zeros that would claim
+   a perfect record. No demographic or protected attribute is ever sent.
 3. The batch is scored by the inference service (`MlClient::predict('attrition', …)`).
 4. The result is persisted as an `AttritionRiskRun` header (model version, tier counts,
    average risk and confidence, and the `reference` its scores are read against,
@@ -98,38 +108,52 @@ Nothing about the model itself (algorithm, version, metrics) reaches the browser
 
 ## The model
 
-An **RBF support-vector machine**, isotonically calibrated, trained on the merged export
-of an attrition survey (`model/data/raw/attrition_dataset.csv`), cleaned by
-`model/synapse_ml/attrition/survey.py`: 199 usable responses, 55 who resigned
-voluntarily and 144 still employed. See `model/notebooks/01_attrition_model.ipynb`. The
-survey data lives in the git-ignored `model/data/` (see `model/data/README.md`).
+A **random forest held to the direction of every input** (300 trees, leaves of at least
+5, both outcomes weighted equally). It is trained on the **Saudi Employee Attrition
+survey**: 1,190 responses from seven sectors after one duplicate, of whom 514 left.
+Cleaning is in `model/synapse_ml/attrition/survey.py`, and the workings in
+`model/notebooks/01_attrition_model.ipynb`. The survey data lives in the git-ignored
+`model/data/` (see `model/data/README.md`). See
+[ADR 0115](../decisions/0115-attrition-reads-how-people-say-the-job-feels.md).
 
-- **Its inputs:** employment type, tenure, pay, time since the last promotion and whether
-  there was one, and **withdrawal**: absences and late arrivals over 90 days, read
-  together as a behavioural indicator of emotional disengagement
-  ([ADR 0101](../decisions/0101-the-attrition-model-reads-withdrawal.md)). Overtime is
-  recorded but not an input: its leave rate is flat across its bands.
-- **How good it is:** ROC-AUC **0.715** on 30 splits no choice was made on (chance is
-  0.50; the model before withdrawal scored 0.698), **0.678** in nested cross-validation
-  (before: 0.671), PR-AUC 0.44 against a 0.28 base rate, permutation test p = 0.01. Real,
-  but modest; the survey's ceiling is about 0.67–0.72.
-- **Emotional factors:** four behavioural indicators are read for every person
-  (`synapse_ml/attrition/indicators.py`): withdrawal (in the score), career stagnation
-  (in the score through the promotion inputs), workload strain and effort–reward
-  imbalance (tested, not in the score — both rest on overtime and made it less
-  accurate). Pay against peers was tested and dropped. They indicate a feeling; they do
-  not measure one.
-- **Its limit:** the survey's two sources reached different populations, and a model
-  trained on one does not rank the other well. Treat scores as a provisional,
-  population-level prior until the model is retrained on this organisation's own
-  departures.
-- **Reading the score:** it is *relative*, not a probability — 70 means the profile
-  looks much more like people who left than people who stayed. Tiers cut at 33 / 66.
-- **Factors** are exact Shapley values against a typical employee (the medians and modes
-  the pipeline's imputers learned): a typical employee's score plus every factor is the
-  score, an input not on record is never a reason, and effects under two points are
-  shown together as "smaller effects". Withdrawal is one factor, with the two counts it
-  was read from. Each factor carries the survey's leave rates for the employee's band or
+- **Its inputs:** tenure, training programmes completed in three years, and the eight
+  quarterly answers. Pay, the employer (sector, department, job title) and who a
+  person is (age, gender, marital status, degree, health) are not read. Other job
+  offers aren't either: they are close to the outcome, and not something people tell
+  their employer.
+- **Held to directions** (`features.DIRECTION`): a less favourable answer or less
+  tenure or training never lowers a score. Every reason therefore points the way its
+  evidence does, and every "what could help" can only help. The cost is 0.035 ROC-AUC
+  against the same forest unconstrained (0.739). That forest gave 80% of people at
+  least one backwards reason ("exhausted: lowers the risk").
+- **How good it is:**
+  - ROC-AUC **0.703** in 10× repeated grouped cross-validation; on splits no choice
+    was made on, and nested, also 0.703.
+  - PR-AUC 0.59 against a 0.43 base rate; permutation test p = 0.01.
+  - Tenure and training alone score 0.666.
+  - Fitted without a sector, it ranks that sector's people at 0.58 to 0.83. This is
+    the evidence that it reads people, not one market.
+- **Emotional factors:** twelve readings (`synapse_ml/attrition/indicators.py`).
+  - **Emotional**, from the answers: strain, job insecurity, weak commitment, passed
+    over, workplace discomfort and stalled growth. All are in the score, through their
+    answers.
+  - **Behavioural**, from the record: withdrawal, career stagnation, workload strain,
+    team mood, recognition gap and rest. Only the organisation's own model can read
+    these.
+  - Behaviour indicates a feeling; it does not measure one.
+- **Fairness:** among people who stayed, 12.1% of women were flagged High against 5.3%
+  of men, and 14.2% of 21–30-year-olds against 3.5% of 41–50-year-olds (notebook §11).
+  Neither gender nor age is an input; the gap is in how the groups answered. Use a
+  score to decide whom to talk to, never anything more.
+- **Reading the score:** it is *relative*, not a probability. 70 means the answers
+  and record look much more like people who left than people who stayed. Tiers cut at
+  **38 / 62**. With no answers the score stays between 41 and 60, so someone who
+  hasn't answered always reads *At watch*. Out of fold: Stable 217 people (9% left),
+  At watch 797 (48%), High 176 (64%).
+- **Factors** are exact Shapley values against a typical employee, from the medians
+  and modes the pipeline's imputers learned. A typical employee's score plus every
+  factor is the score. An input not on record is never a reason. Effects under one
+  point are shown together as "smaller effects". Each factor carries the survey's leave rates for the employee's band or
   level and the typical one (`model/artifacts/attrition/evidence.json`, written by the
   notebook beside the model; an organisation's own model stores its records' table). See
   [ADR 0098](../decisions/0098-the-predictive-screens-say-why.md).
@@ -159,16 +183,17 @@ surface stays *General model* until the first assessment stores scores. The chec
 A trained model is judged by how often it ranks someone who resigned above someone who
 stayed (ROC-AUC), against the general model and a coin flip.
 
-The field list shows **used in every score**: employment type, hire date, salary, time
-since last promotion, and the three 90-day attendance counts. **Kept for your own
+The field list shows **used in every score**: hire date, training completions over
+three years, and the quarterly answers. **Learned by your own model**: time since
+last promotion, absences, late arrivals, overtime and salary. **Kept for your own
 model** ([ADR 0102](../decisions/0102-confidential-mood-check-ins-and-what-only-your-records-hold.md)):
 team mood, engagement and thoughts of leaving (the department's latest shown check-in
-result, never the person's answers), time since last recognition, and leave taken over
-the last year. Every score stores them (`AttritionRiskAssessor::SIGNAL_FEATURES`); the
+result, never the person's monthly answers), time since last recognition, and leave
+taken over the last year. Every score stores them (`AttritionRiskAssessor::SIGNAL_FEATURES`); the
 general model can't read them, and the organisation's own model is fitted with and
 without them and keeps them only when they win in 90% of re-checks. **Recorded, but not
-used**: department, training completions, and departure type (counted against the
-people who left — it is what the organisation's own model learns from). **Not recorded
+used**: employment type, department, and departure type (counted against the people
+who left, since it is what the organisation's own model learns from). **Not recorded
 anywhere**: pay against market.
 
 ## The assistant
@@ -182,8 +207,13 @@ Reads need `analytics.attrition.view`; everything else `analytics.attrition.mana
   first), `get_attrition_risk` (score and tier, confidence, what moves it, the behavioural
   indicators — never effort–reward imbalance, which is read from pay — the inputs on
   record and those estimated, the previous assessment), `get_attrition_model_status`.
-- **Pay never reaches the model.** `monthly_salary` is not stated, a factor it drove is
-  left out, and the card says only that pay is one of the inputs.
+- **Pay never reaches the model.** `monthly_salary` is not stated, and a factor it
+  drove (an organisation's own model) is left out with "Pay also moved it; it is not
+  discussed here."
+- **Quarterly answers** are given as the person's own words ("How the job feels, from
+  their own quarterly answers: …"), or as "Has not answered the quarterly questions in
+  the last six months". Runs from before ADR 0115 are read against the earlier eight
+  inputs (`EARLIER_INPUTS`).
 - The guidance treats a score as a prompt for a supportive check-in — never grounds for
   discipline, dismissal or holding someone back, never to be told to the person.
 - **Reads come from the stored runs**, never the live model, so they work while the
@@ -210,7 +240,7 @@ on the Workforce and Attendance groups.
 
 ## Running it locally
 
-1. `model/`: place the two survey exports in `data/raw/` (see `data/README.md`), then
+1. `model/`: place the Saudi survey workbook in `data/raw/saudi-attrition/` (see `data/README.md`), then
    execute `notebooks/01_attrition_model.ipynb` once (writes `artifacts/attrition/`).
 2. `model/`: `.venv/Scripts/python.exe -m api` (port 8001; `/health` should list
    `attrition`).

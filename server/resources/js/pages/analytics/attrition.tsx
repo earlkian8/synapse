@@ -58,7 +58,7 @@ export default function AttritionRisk() {
                 onRun={runAssessment}
                 onViewRun={viewRun}
                 onDeleteRun={deleteRun}
-                emptyText="Run an assessment to see who may be thinking of leaving. It looks at everyone’s employment, pay, promotions and attendance, and changes nothing on their records."
+                emptyText="Run an assessment to see who may be thinking of leaving. It reads everyone’s time here, their training and their answers to the quarterly check-in questions, and changes nothing on their records."
                 reminder="These results tell you who to talk to first. They are never a reason to discipline anyone or hold them back, and the decision is always yours."
             />
 

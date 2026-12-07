@@ -356,6 +356,26 @@ class Employee extends Model
         return $this->hasMany(CheckIn::class);
     }
 
+    /**
+     * Their answers to the quarterly questions (ADR 0115), one row a quarter.
+     *
+     * @return HasMany<CheckInPulse, $this>
+     */
+    public function checkInPulses(): HasMany
+    {
+        return $this->hasMany(CheckInPulse::class);
+    }
+
+    /**
+     * Their latest quarter's answers — what the attrition model reads.
+     *
+     * @return HasOne<CheckInPulse, $this>
+     */
+    public function latestCheckInPulse(): HasOne
+    {
+        return $this->hasOne(CheckInPulse::class)->latestOfMany('quarter');
+    }
+
     public function awards(): HasMany
     {
         return $this->hasMany(EmployeeAward::class);

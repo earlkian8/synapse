@@ -14,8 +14,9 @@ inputs the reference model reads — so every page, factor and range renders unc
 and the comparison below is like for like.
 
 **Attrition may learn more than the general model can.** The ERP also sends signals
-no survey asked (``attrition_features.SIGNALS``: team mood from check-ins, time since
-recognition, leave taken — ADR 0102). The local model is fitted with and without them,
+no survey question matched (``attrition_features.SIGNALS``: attendance, overtime, the
+promotion history, pay, team mood from check-ins, time since recognition, leave taken —
+ADR 0102). The local model is fitted with and without them,
 out of fold, and keeps them only when the model with them ranks better in at least
 ``MUST_WIN`` of resamples of the people — so a signal is in an organisation's model
 because its own records showed it helps, never because a theory said it should.
@@ -205,7 +206,7 @@ def fit(ex_model: str, X: pd.DataFrame, y: pd.Series, groups: np.ndarray, signal
         return PromotionReadinessModel(SEED).fit(X, y, complete=False)
     if ex_model == "performance":
         return PerformanceForecastModel.for_sample(len(X), SEED).fit(X, y, groups=groups)
-    return attrition_model.fit(attrition_model.svm(signals=signals or None), X, y)
+    return attrition_model.fit(attrition_model.forest(signals=signals or None), X, y)
 
 
 def predict(ex_model: str, fitted: Any, records: list[dict[str, Any]], X: pd.DataFrame) -> dict[str, np.ndarray]:
@@ -403,6 +404,9 @@ def _choose_signals(ex: Examples, without: dict[str, np.ndarray], comparison: di
 SIGNAL_NAMES = {
     "team_mood": "team mood", "team_engagement": "team engagement", "team_leave_thoughts": "how many on the team think of leaving",
     "months_since_recognition": "time since recognition", "leave_days_365d": "leave taken",
+    "absences_90d": "absences", "lates_90d": "late arrivals", "overtime_hours_90d": "overtime",
+    "years_since_promotion": "time since promotion", "ever_promoted": "whether they were ever promoted",
+    "monthly_salary": "pay",
 }
 
 
@@ -420,9 +424,9 @@ def _signals_finding(result: Mapping[str, Any]) -> str:
 
 
 def _recorded(rows: Sequence[Mapping[str, Any]]) -> pd.DataFrame:
-    """Attrition: every recorded input of every example, overtime included — not a model
-    input, but what workload strain and effort–reward imbalance are read from — and the
-    organisation's own signals."""
+    """Attrition: every recorded input of every example and the organisation's own
+    signals — what the behavioural readings are read from, whether or not the model
+    keeps them."""
     columns = attrition_features.RECORDED_FEATURES + attrition_features.SIGNALS
     frame = pd.DataFrame([{c: dict(row.get("features") or {}).get(c) for c in columns} for row in rows], columns=columns)
     for column in columns:

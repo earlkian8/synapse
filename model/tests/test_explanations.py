@@ -20,8 +20,8 @@ from api.main import app
 from api.main import registry as service_registry
 from api.registry import FACTOR_FLOOR, _baseline
 from synapse_ml.attrition import evidence, indicators
+from synapse_ml.attrition.features import FAVOURABLE
 from synapse_ml.attrition.features import FEATURES as ATTRITION_FEATURES
-from synapse_ml.attrition.features import INDICATORS
 from synapse_ml.explain import shapley
 from synapse_ml.paths import ARTIFACTS_DIR
 from synapse_ml.performance.model import PerformanceForecastModel
@@ -32,12 +32,19 @@ needs_attrition = pytest.mark.skipif(
     not ATTRITION.exists(), reason="no trained attrition model — execute notebooks/01_attrition_model.ipynb first"
 )
 
+# A new hire, untrained, strained and insecure, as the ERP sends them: two recorded
+# figures, their latest quarterly answers (codes), and two signals.
 ERP_EMPLOYEE = {
-    "employment_type": "regular",
     "tenure_years": 1.9,
-    "monthly_salary": 22_076.0,
-    "ever_promoted": 1,
-    "years_since_promotion": 0.67,
+    "trainings_3y": 0,
+    "job_security": 0,
+    "work_life_balance": 0,
+    "exhaustion": 2,
+    "physical_stress": 2,
+    "commitment": 1,
+    "deserved_promotion": 0,
+    "environment_satisfaction": 1,
+    "training_useful": 0,
     "absences_90d": 7,
     "lates_90d": 0,
 }
@@ -89,7 +96,7 @@ def test_the_evidence_table_counts_who_left_per_band():
     X = pd.DataFrame(
         {
             "absences_90d": [0, 0, 1, 2, 7, 8],
-            "employment_type": ["regular", "regular", "regular", "part_time", "part_time", "regular"],
+            "job_security": [1, 1, 1, 0, 0, 1],
         }
     )
     table = evidence.profile(X, [0, 1, 0, 0, 1, 1], source="survey")
@@ -100,7 +107,10 @@ def test_the_evidence_table_counts_who_left_per_band():
         {"band": "1–2 days", "people": 2, "left": 0, "rate": 0.0},
         {"band": "6–10 days", "people": 2, "left": 2, "rate": 1.0},
     ]
-    assert {row["band"] for row in table["features"]["employment_type"]} == {"part_time", "regular"}
+    assert table["features"]["job_security"] == [
+        {"band": "No", "people": 2, "left": 1, "rate": 0.5},
+        {"band": "Yes", "people": 4, "left": 2, "rate": 0.5},
+    ]
 
 
 def test_evidence_says_whether_the_data_points_the_way_the_model_does():
@@ -145,45 +155,51 @@ def test_attrition_reasons_carry_values_bands_and_survey_evidence(client):
     hidden = len(ATTRITION_FEATURES) * FACTOR_FLOOR * 100
     assert abs(result["baseline"] + shown - result["score"]) <= hidden
 
+    assert result["factors"]
     for factor in result["factors"]:
-        if factor["feature"] in INDICATORS:  # an indicator's value is its level, from its inputs
-            assert factor["value"] == indicators.level_label(factor["feature"], ERP_EMPLOYEE)
-            assert factor["components"] == {k: ERP_EMPLOYEE[k] for k in INDICATORS[factor["feature"]]}
-        else:
-            assert factor["value"] == pytest.approx(ERP_EMPLOYEE[factor["feature"]]) or factor["value"] == ERP_EMPLOYEE[factor["feature"]]
+        assert factor["feature"] in ATTRITION_FEATURES
+        assert factor["value"] == pytest.approx(ERP_EMPLOYEE[factor["feature"]])
         assert factor["band"] == evidence.band_label(factor["feature"], factor["value"])
         assert factor["band"] != factor["typical_band"]  # the typical band moves nothing
         assert 0 <= factor["evidence"]["rate"] <= 1 and factor["evidence"]["people"] > 0
 
 
 @needs_attrition
-def test_withdrawal_is_one_reason_with_the_survey_s_rate_at_its_level(client):
-    withdrawn = {**ERP_EMPLOYEE, "absences_90d": 8, "lates_90d": 6}
-    [result] = client.post("/predict/attrition", json={"instances": [{"ref": "1", "features": withdrawn}]}).json()["results"]
-    [reason] = [f for f in result["factors"] if f["feature"] == "withdrawal"]
+def test_an_answer_reason_names_the_survey_s_answer_and_its_group(client):
+    [result] = client.post("/predict/attrition", json={"instances": [{"ref": "1", "features": ERP_EMPLOYEE}]}).json()["results"]
+    by_feature = {f["feature"]: f for f in result["factors"]}
 
-    assert not {"absences_90d", "lates_90d"} & {f["feature"] for f in result["factors"]}
-    assert reason["value"] == reason["band"] == "High" and reason["direction"] == "up"
-    assert reason["group"] == "emotional"
-    assert reason["components"] == {"absences_90d": 8, "lates_90d": 6}
-    assert reason["evidence"]["people"] > 0
+    assert by_feature["work_life_balance"]["band"] == "Difficult" and by_feature["work_life_balance"]["direction"] == "up"
+    assert by_feature["work_life_balance"]["typical_band"] == "Medium"
+    assert by_feature["work_life_balance"]["group"] == "emotional"
+    assert by_feature["work_life_balance"]["evidence"]["consistent"] is True
 
 
 @needs_attrition
-def test_each_result_reads_the_behavioural_indicators_it_can(client):
+def test_a_strained_insecure_new_hire_scores_above_the_typical_employee(client):
+    [result] = client.post("/predict/attrition", json={"instances": [{"ref": "1", "features": ERP_EMPLOYEE}]}).json()["results"]
+
+    assert result["score"] > result["baseline"]
+    # Every answer less favourable than the typical one adds to the score, never takes away.
+    assert all(f["direction"] == "up" for f in result["factors"]), result["factors"]
+
+
+@needs_attrition
+def test_each_result_reads_its_emotional_states_and_its_behaviour(client):
     record = {**ERP_EMPLOYEE, "overtime_hours_90d": 40}
     [result] = client.post("/predict/attrition", json={"instances": [{"ref": "1", "features": record}]}).json()["results"]
     by_key = {r["key"]: r for r in result["indicators"]}
 
-    assert set(by_key) == {"withdrawal", "career_stagnation", "workload_strain", "effort_reward"}
-    assert by_key["withdrawal"]["read"] == "direct"
-    reason = next((f for f in result["factors"] if f["feature"] == "withdrawal"), None)
-    if reason is not None:
-        assert by_key["withdrawal"]["points"] == pytest.approx(reason["impact"] * 100, abs=0.06)
-    assert by_key["career_stagnation"]["read"] == "inputs"
-    # Not read by the score: a reading with no points, and the overtime that places it.
+    assert by_key["strain"]["level"] == "Severe" and by_key["strain"]["read"] == "inputs"
+    assert by_key["strain"]["points"] == pytest.approx(
+        sum(f["impact"] * 100 for f in result["factors"] if f["feature"] in ("exhaustion", "physical_stress", "work_life_balance")),
+        abs=FACTOR_FLOOR * 100 * 3 + 0.1,
+    )
+    assert by_key["stalled_growth"]["level"] == "Stalled"
+    # Not read by the score: a reading with no points, and the record that places it.
     assert by_key["workload_strain"]["read"] == "none" and by_key["workload_strain"]["points"] is None
     assert by_key["workload_strain"]["level"] == "High" and by_key["workload_strain"]["inputs"] == {"overtime_hours_90d": 40}
+    assert by_key["withdrawal"]["kind"] == "behavioural" and by_key["withdrawal"]["read"] == "none"
 
 
 @needs_attrition
@@ -199,75 +215,62 @@ def test_the_attrition_reference_states_the_typical_employee_and_the_survey(clie
     reference = body["reference"]
 
     assert body["results"][0]["score"] == pytest.approx(reference["baseline"], abs=0.1)
-    assert reference["tiers"] == {"medium_from": 33.0, "high_from": 66.0}
-    assert set(reference["typical"]) <= set(ATTRITION_FEATURES)
+    assert reference["tiers"] == {"medium_from": 38.0, "high_from": 62.0}
+    assert set(reference["typical"]) == set(ATTRITION_FEATURES)
     if reference["evidence"] is not None:  # written by `python -m synapse_ml.attrition.evidence`
         assert reference["evidence"]["source"] == "survey"
         assert set(reference["evidence"]["features"]) == set(ATTRITION_FEATURES)
         # The survey holds what the survey asked: not what only an organisation's records hold.
         assert set(reference["evidence"]["indicators"]) == {i.key for i in indicators.CATALOGUE if not i.own_records}
     assert [d["key"] for d in reference["indicators"]] == [i.key for i in indicators.CATALOGUE]
-    assert {d["key"]: d["read"] for d in reference["indicators"]}["withdrawal"] == "direct"
+    read = {d["key"]: d["read"] for d in reference["indicators"]}
+    assert read["strain"] == "inputs" and read["withdrawal"] == "none"
 
 
-# ---- attrition: what the model would score with a change HR can make ---------------------
-
-
-PROBATIONER = {
-    "employment_type": "probationary",
-    "tenure_years": 0.5,
-    "monthly_salary": 14_000.0,
-    "ever_promoted": 0,
-    "years_since_promotion": 0.5,
-    "absences_90d": 0,
-    "lates_90d": 3,
-}
+# ---- attrition: what the model would score with one thing changed -------------------------
 
 
 @needs_attrition
 def test_each_scenario_is_the_model_s_own_score_for_the_changed_record():
     model = service_registry.get("attrition")
-    [scenarios] = service_registry.scenarios(model, [PROBATIONER])
+    [scenarios] = service_registry.scenarios(model, [ERP_EMPLOYEE])
 
-    assert [s["key"] for s in scenarios] == ["promotion", "regular", "pay_band", "together"]
+    adverse = [k for k, best in FAVOURABLE.items() if ERP_EMPLOYEE[k] != best]
+    assert [s["key"] for s in scenarios] == ["training", *adverse, "together"]
     for scenario in scenarios:
-        _, [direct] = service_registry.score(model, [{**PROBATIONER, **scenario["changes"]}])
+        _, [direct] = service_registry.score(model, [{**ERP_EMPLOYEE, **scenario["changes"]}])
         assert scenario["score"] == pytest.approx(direct)
 
     by_key = {s["key"]: s["changes"] for s in scenarios}
-    assert by_key["promotion"] == {"years_since_promotion": 0.0, "ever_promoted": 1}
-    assert by_key["regular"] == {"employment_type": "regular"}
-    # The lowest figure of the next band the model reads pay in (₱15k–25k).
-    assert by_key["pay_band"] == {"monthly_salary": 15_000.0}
-    assert by_key["together"] == {**by_key["promotion"], **by_key["regular"], **by_key["pay_band"]}
+    assert by_key["training"] == {"trainings_3y": 1.0}  # into the next band: none → one
+    assert by_key["exhaustion"] == {"exhaustion": 0} and by_key["job_security"] == {"job_security": 1}
+    assert by_key["together"] == {k: v for key in ["training", *adverse] for k, v in by_key[key].items()}
 
 
 @needs_attrition
 def test_only_changes_that_apply_to_the_record_are_scored():
     model = service_registry.get("attrition")
-    settled = {"employment_type": "regular", "monthly_salary": 75_000.0, "years_since_promotion": 2.0, "ever_promoted": 1}
-    part_timer = {"employment_type": "part_time"}
+    settled = {"trainings_3y": 9, **FAVOURABLE, "commitment": 0}
+    one_change = {"trainings_3y": 9, **FAVOURABLE, "job_security": 0}
 
-    [settled_scenarios, part_timer_scenarios, nothing_recorded] = service_registry.scenarios(
-        model, [settled, part_timer, {}]
-    )
+    [settled_scenarios, one, nothing_recorded] = service_registry.scenarios(model, [settled, one_change, {}])
 
-    # Already regular, already in the top pay band: only a promotion is left, so
-    # there is no "together" either.
-    assert [s["key"] for s in settled_scenarios] == ["promotion"]
-    # Part-time is an arrangement, not a step to regular; nothing else is recorded.
-    assert part_timer_scenarios == []
+    # Trained to the top band, every answer already the one HR would work towards, and
+    # commitment is not something HR can change directly: nothing to offer.
+    assert settled_scenarios == []
+    # One change: no "together".
+    assert [s["key"] for s in one] == ["job_security"]
     # A scenario never rests on an imputed value.
     assert nothing_recorded == []
 
 
 @needs_attrition
 def test_the_service_returns_the_scenarios_with_each_result(client):
-    response = client.post("/predict/attrition", json={"instances": [{"ref": "1", "features": PROBATIONER}, {"ref": "2", "features": {}}]})
-    [probationer, empty] = response.json()["results"]
+    response = client.post("/predict/attrition", json={"instances": [{"ref": "1", "features": ERP_EMPLOYEE}, {"ref": "2", "features": {}}]})
+    [employee, empty] = response.json()["results"]
 
-    assert {s["key"] for s in probationer["scenarios"]} == {"promotion", "regular", "pay_band", "together"}
-    assert all(0 <= s["score"] <= 100 for s in probationer["scenarios"])
+    assert {"training", "job_security", "together"} <= {s["key"] for s in employee["scenarios"]}
+    assert all(0 <= s["score"] <= 100 for s in employee["scenarios"])
     assert empty["scenarios"] is None
 
 
@@ -358,7 +361,8 @@ def test_the_reference_curve_is_monotone_and_holds_its_range(performance):
 @needs_attrition
 def test_the_general_model_ignores_the_signals_without_a_warning_but_reads_them_as_indicators(client):
     record = {**ERP_EMPLOYEE, "team_mood": 2.4, "team_engagement": 2.1, "team_leave_thoughts": 0.42,
-              "months_since_recognition": 30, "leave_days_365d": 0}
+              "months_since_recognition": 30, "leave_days_365d": 0, "years_since_promotion": 1.9, "ever_promoted": 0,
+              "monthly_salary": 18_000.0, "overtime_hours_90d": 12.5}
     plain, with_signals = client.post("/predict/attrition", json={"instances": [
         {"ref": "1", "features": ERP_EMPLOYEE}, {"ref": "2", "features": record}]}).json()["results"]
     body = client.post("/predict/attrition", json={"instances": [{"ref": "2", "features": record}]}).json()
@@ -369,5 +373,6 @@ def test_the_general_model_ignores_the_signals_without_a_warning_but_reads_them_
     assert by_key["team_mood"]["level"] == "Low" and by_key["team_mood"]["read"] == "none"
     assert by_key["recognition_gap"]["level"] == "Over two years"
     assert by_key["rest"]["level"] == "None taken" and by_key["rest"]["points"] is None
+    assert by_key["career_stagnation"]["level"] == "Not yet promoted"
     definitions = {d["key"]: d for d in body["reference"]["indicators"]}
     assert "never asked it" in definitions["team_mood"]["not_read"]

@@ -15,12 +15,13 @@ of artifact are served:
   (:mod:`synapse_ml.explain`) for any other classifier, each read against the leave
   rates of the data the model learned from (:mod:`synapse_ml.attrition.evidence`).
   Each attrition result also carries ``scenarios``: the score of the same record
-  with a change HR can make (a promotion, regular employment, a raise into the next
-  pay band), so the page can say what the model would weigh differently — and
-  ``indicators``: the behavioural indicators of emotional states the record can be
-  read on (:mod:`synapse_ml.attrition.indicators`), with the points the score gives
-  each one it reads. An indicator the pipeline derives from several inputs
-  (withdrawal) is one input of the explanation, not several.
+  with one thing changed — more training, or a quarterly answer at its best for
+  staying ("if they felt their job was secure") — so the page can say what the model
+  would weigh differently; and ``indicators``: the readings of emotional states the
+  record can be placed on (:mod:`synapse_ml.attrition.indicators`) — from the person's
+  own answers and from their record — with the points the score gives each one it
+  reads. An indicator a pipeline derives from several inputs is one input of the
+  explanation, not several.
 
 Beside these **reference** models, an organisation that has graduated a surface has
 its own model of the same class, fitted on its records (``synapse_ml.local``). It is
@@ -40,7 +41,7 @@ import pandas as pd
 
 from synapse_ml.attrition import evidence as attrition_evidence
 from synapse_ml.attrition import indicators as attrition_indicators
-from synapse_ml.attrition.features import BAND_EDGES, FEATURE_GROUPS, INDICATORS, SIGNALS, TIER_CUTS
+from synapse_ml.attrition.features import BAND_EDGES, FAVOURABLE, FEATURE_GROUPS, INDICATORS, SIGNALS, TIER_CUTS
 from synapse_ml.attrition.features import FEATURE_LABELS as ATTRITION_FEATURE_LABELS
 from synapse_ml.explain import shapley
 from synapse_ml.local import store as local_store
@@ -53,20 +54,22 @@ _SPECS = {
     "attrition": "classifier",
 }
 
-# Attrition's tier cut-offs on the probability scale (mirrors its notebook). The served
-# models carry their own tiers and bands.
-TIER_BINS = ((0.33, "low"), (0.66, "medium"), (1.01, "high"))
+# Attrition's tier cut-offs on the score scale (``features.TIER_CUTS``, chosen in its
+# notebook). The other served models carry their own tiers and bands.
+TIER_BINS = ((TIER_CUTS["low_below"], "low"), (TIER_CUTS["medium_below"], "medium"), (1.01, "high"))
 
 # Demographic / protected attributes are never surfaced as decision factors — both
 # for fairness and because the HR app deliberately does not feed them (the model
 # imputes a constant, which would otherwise show up as spurious "drivers").
 PROTECTED_FEATURES = {"gender", "marital_status", "age", "education_level", "city_tier"}
 
-# Contributions smaller than this (two risk points) are not offered as a reason.
-# On the attrition model real drivers move a score by 10–35 points; below ~2 the
-# effect is the model's own noise and reads as contradiction, not insight. (They are
+# Contributions smaller than this (one risk point) are not offered as a reason. The
+# attrition model is held to each input's direction (``features.DIRECTION``), so no
+# reason can point against its evidence; its effects are moderate — a few points
+# each, a dozen at most — and at two points one person in six would be given no
+# reason at all. Under one point an answer barely moves the score. (Such effects are
 # still part of the score: the page shows them together as "smaller effects".)
-FACTOR_FLOOR = 0.02
+FACTOR_FLOOR = 0.01
 
 FEATURE_LABELS = dict(ATTRITION_FEATURE_LABELS)
 
@@ -246,11 +249,11 @@ class Registry:
 
     def scenarios(self, model: LoadedModel, feature_dicts: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
         """Per instance, the attrition score the model gives the same record with one
-        change HR can make — a promotion now, regular employment, a raise into the next
-        pay band — and with all of them together. One batched ``predict`` for a run.
+        thing changed (:func:`_levers`) — more training, a quarterly answer at its best
+        for staying — and with all of them together. One batched ``predict`` for a run.
 
-        Only changes that apply to the record are scored (a regular employee is not
-        offered regular employment), and only on inputs the caller recorded, so a
+        Only changes that apply to the record are scored (someone who already feels
+        secure is not offered security), and only on inputs the caller recorded, so a
         scenario never rests on an imputed value. Each scenario is what the model
         weighs, not a promise of what would happen: the page says so.
         """
@@ -438,8 +441,9 @@ def _shapley_factors(
                 }
             )
         if with_readings:
-            # The record as the caller sent it: overtime is not a model input, but it is
-            # what workload strain and effort–reward imbalance are read from.
+            # The record as the caller sent it: attendance, overtime and the promotion
+            # history are not inputs of the general model, but they are what the
+            # behavioural readings are read from.
             record = {**{k: _number(v) for k, v in sent.items() if k in BAND_EDGES or k in SIGNALS}, **row}
             readings = attrition_indicators.readings(record, players, contributions, model.evidence) or None
             results.append((round(baseline, 1), factors, readings))
@@ -454,14 +458,32 @@ _REGULARISABLE = {"probationary", "contractual"}
 
 
 def _levers(model: LoadedModel, feats: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
-    """The changes HR could make to one record, as input overrides (empty: not
-    applicable). Every lever needs the inputs it changes to be recorded."""
+    """The changes that could be made to one record, as input overrides, for the inputs
+    the model reads. Every lever needs the inputs it changes to be recorded.
+
+    * ``training`` — training programmes into the next band the model reads them in
+      (none → one; one to three → four; four to six → seven).
+    * a quarterly answer (``features.FAVOURABLE``) — the answer best for staying, where
+      the person gave another: "if they felt their job was secure". Commitment is not
+      offered; it is not something HR can change directly.
+    * ``promotion``, ``regular``, ``pay_band`` — for an organisation's own model that
+      reads the promotion history, employment type or pay (ADR 0099).
+    """
     known = set(model.features)
 
     def has(*names: str) -> bool:
         return all(name in known and _recorded(feats.get(name)) for name in names)
 
     levers: list[tuple[str, dict[str, Any]]] = []
+
+    if has("trainings_3y"):
+        above = [edge for edge in BAND_EDGES["trainings_3y"] if edge > float(feats["trainings_3y"])]
+        if above:
+            levers.append(("training", {"trainings_3y": float(np.ceil(above[0]))}))
+
+    for key, best in FAVOURABLE.items():
+        if has(key) and round(float(feats[key])) != best:
+            levers.append((key, {key: best}))
 
     # A promotion now: promoted here, and no wait since.
     if has("years_since_promotion") and not (
@@ -477,8 +499,7 @@ def _levers(model: LoadedModel, feats: dict[str, Any]) -> list[tuple[str, dict[s
 
     # A raise into the next band the model reads pay in (no lever from the top band).
     if has("monthly_salary"):
-        edges = BAND_EDGES.get("monthly_salary", [])
-        above = [edge for edge in edges if edge > float(feats["monthly_salary"])]
+        above = [edge for edge in BAND_EDGES["monthly_salary"] if edge > float(feats["monthly_salary"])]
         if above:
             levers.append(("pay_band", {"monthly_salary": float(above[0])}))
 

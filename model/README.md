@@ -6,7 +6,7 @@ service that serves them to Laravel. Each task uses a deliberately chosen algori
 
 | Notebook | Algorithm | Task | Target | Dataset (`data/raw/`) |
 |---|---|---|---|---|
-| `01_attrition_model` | **SVM (RBF)**, isotonically calibrated, with a withdrawal indicator | Attrition-risk scoring | `left` | `attrition_dataset.csv` (merged survey export) |
+| `01_attrition_model` | **Random Forest**, held to each input's direction (monotone) | Attrition-risk scoring | `left` | `saudi-attrition/Original Dataset of Employee Attrition.xlsx` |
 | `02_performance_model` | **Gradient Boosting** (monotone) + conformal intervals | Next-appraisal forecast (0–100, with range and band confidence) | next `performance_score` | `employee_promotion_prediction.csv` |
 | `03_promotion_model` | **Logistic Regression** (calibrated, one submodel per history pattern) | Promotion-readiness scoring | `promoted` | `employee_promotion_prediction.csv` |
 
@@ -96,39 +96,46 @@ Every notebook opens a logged run first (`run = sm.start_run("<model>")`), which
 Every score the service returns is explained by exact Shapley values against a typical
 record (`synapse_ml/explain.py`; ADR 0098): the typical record's score (`baseline`) plus
 every factor is the score.
-Each attrition result also carries `scenarios` (ADR 0099): the score of the same record
-with a promotion now, regular employment, a raise into the next pay band, and all that
-apply together — one more batched `predict`, only on inputs the caller recorded.
+Each attrition result also carries `scenarios` (ADRs 0099, 0115): the score of the same
+record with more training, or one quarterly answer at its best for staying (and, for an
+organisation's own model that reads them, a promotion now, regular employment or a raise
+into the next pay band), and all that apply together — one more batched `predict`, only on inputs the caller recorded.
 
 Library versions, data shapes, CV scores and artifact paths are all logged, so the full
 story of a run survives a dead kernel or cleared outputs.
 
 ## The attrition model
 
-Trained on two exports of one nine-question survey, merged and cleaned by
-`synapse_ml/attrition/survey.py`: consenting respondents only; *resigned voluntarily*
-(`left = 1`) vs *still employed* (`left = 0`), with retirement, contract end and dismissal
-excluded; double-submissions dropped; every dropped row counted by reason.
+Trained on the **Saudi Employee Attrition survey** (1,191 responses from seven sectors;
+1,190 after one exact duplicate, 514 of whom left), cleaned by
+`synapse_ml/attrition/survey.py`. It is meant for any company, not one market
+(`../docs/decisions/0115-attrition-reads-how-people-say-the-job-feels.md`):
 
-Each answer is encoded in the unit the ERP records (years, pesos, hours, days, times) and
-the pipeline bands it back with the survey's own edges, so a live employee's exact figures
-score exactly like the survey answer they correspond to. The free-text department answer
-is grouped (`department_group`) for audit and for the pay-against-peers test; it is not an
-input.
+- **Ten inputs.** Two are recorded by the ERP: `tenure_years`, and `trainings_3y`
+  (training programmes completed in three years). Eight are asked in the ERP's
+  check-in once a quarter, in the survey's words (`features.PULSE`;
+  `tests/test_pulse_parity.py` holds the server to them).
+- **Not read.** Pay (one currency, no signal), the employer (sector, department, job
+  title), who a person is, and other job offers (close to the outcome itself). Five
+  more answers added nothing once these were in (notebook §5).
+- **Monotone.** Each input is held to its direction (`features.DIRECTION`), so a less
+  favourable answer never lowers a score. That costs 0.035 ROC-AUC against the
+  unconstrained forest, which gave 80% of people a reason pointing against its own
+  evidence (notebook §4).
+- **Readings** (`synapse_ml/attrition/indicators.py`): six emotional readings from the
+  answers, and six behavioural readings from the record, which only an organisation's
+  own model can learn (ADRs 0101, 0102).
+- **Results.**
+  - ROC-AUC 0.703 in 10× repeated grouped cross-validation; 0.703 on unseen splits and
+    in nested CV.
+  - Permutation p = 0.01.
+  - Leave-one-sector-out: 0.58 to 0.83.
+  - Tenure and training alone: 0.666.
+  - Tiers at 0.38 / 0.62, so someone with no answers always reads *At watch*.
+  - The fairness check (§11) is reported, not hidden.
 
-**Emotional factors, read from behaviour** (ADR 0101). The survey asked nothing about
-feelings, so `synapse_ml/attrition/indicators.py` defines theory-backed behavioural
-indicators from the answers it has: withdrawal (absences + lateness), career stagnation,
-workload strain (overtime) and effort–reward imbalance — plus pay against peers, tested
-only. Notebook §5 adds each one inside every training fold and scores it on 30 splits no
-choice was made on. Only **withdrawal** earned its place: it replaces the two counts as
-one input. The others are reported as readings with the reason the score does not use
-them.
-
-With only 199 usable rows the notebook reports repeated grouped cross-validation, unseen
-splits, nested cross-validation, a permutation test and a cross-survey check rather than
-a single split. See `../docs/decisions/0043-attrition-risk-trained-on-the-attrition-surveys.md`
-and `../docs/decisions/0101-the-attrition-model-reads-withdrawal.md`.
+See also `../docs/decisions/0043-attrition-risk-trained-on-the-attrition-surveys.md`
+for the design the model sits in.
 
 ## The performance and promotion models
 

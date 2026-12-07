@@ -10,7 +10,7 @@ import type {
     PlainReason,
     PointsRow,
 } from '@/features/prediction-insights/types';
-import { INPUT_FIELDS, RISK_GROUPS } from './constants';
+import { INPUT_FIELDS, PULSE_INPUTS, RISK_GROUPS } from './constants';
 import { notableSigns } from './signs';
 import type { RiskFactor, RiskRun, RiskScore, RiskTier } from './types';
 
@@ -34,7 +34,10 @@ const FEW = 10;
 const BIG = 12;
 const MEDIUM = 5;
 
-/** The tiers on the 0–100 scale (the service's cuts: 33 / 66). */
+/**
+ * The tiers on the 0–100 scale: the run's own cuts (38 / 62 since ADR 0115), or 33 /
+ * 66 for a run from before runs carried them.
+ */
 export function riskLevels(run: RiskRun): Level<RiskTier>[] {
     const tiers = run.reference?.tiers ?? { medium_from: 33, high_from: 66 };
     const bounds: Record<RiskTier, [number, number]> = {
@@ -110,6 +113,36 @@ export function attendancePhrase(
         : `absent ${count(days, 'day')} and late ${count(times, 'time')}`;
 }
 
+/**
+ * Whether this score was read by a model that asks the quarterly questions (ADR
+ * 0115): it holds an answer or the training count, or its readings say their kind.
+ * Scores from before them read employment type, pay and attendance instead.
+ */
+export function readsQuarterly(score: RiskScore): boolean {
+    if (
+        'trainings_3y' in score.features ||
+        PULSE_INPUTS.some((key) => key in score.features)
+    ) {
+        return true;
+    }
+
+    if ('employment_type' in score.features) {
+        return false;
+    }
+
+    return (score.explanation?.indicators ?? []).some(
+        (reading) => reading.kind !== undefined,
+    );
+}
+
+/** How many quarterly answers the score had (none: not answered in six months). */
+export function quarterlyAnswered(score: RiskScore): number {
+    return PULSE_INPUTS.filter(
+        (key) =>
+            score.features[key] !== undefined && score.features[key] !== null,
+    ).length;
+}
+
 /** Whether the record says this person was never promoted here. */
 export function neverPromoted(
     features: Record<string, number | string>,
@@ -140,6 +173,45 @@ export function reasonText(
     switch (factor.feature) {
         case 'tenure_years':
             return `They have been with the company for ${n < 1 ? 'only ' : ''}${yearsInWords(value)}`;
+        case 'trainings_3y':
+            return n === 0
+                ? 'They have had no training programmes in the last 3 years'
+                : `They have completed ${count(Math.round(n), 'training programme')} in the last 3 years`;
+        // Their own quarterly answers (ADR 0115), said as theirs.
+        case 'job_security':
+            return Math.round(n) >= 1
+                ? 'They say their job feels secure'
+                : 'They say their job does not feel secure';
+        case 'work_life_balance':
+            return [
+                'They find it difficult to balance work and life',
+                'They find balancing work and life only somewhat easy',
+                'They find it easy to balance work and life',
+            ][Math.round(n)];
+        case 'exhaustion':
+            return [
+                'They say they are not mentally or emotionally exhausted',
+                'They say they are sometimes mentally or emotionally exhausted',
+                'They say they are mentally or emotionally exhausted',
+            ][Math.round(n)];
+        case 'physical_stress':
+            return [
+                'They say the work does not strain them physically',
+                'They say the work sometimes strains them physically',
+                'They say the work strains them physically',
+            ][Math.round(n)];
+        case 'commitment':
+            return `They say their commitment to the company is ${['low', 'moderate', 'strong'][Math.round(n)]}`;
+        case 'deserved_promotion':
+            return Math.round(n) >= 1
+                ? 'They feel they are getting the promotion they deserve'
+                : 'They feel they are not getting the promotion they deserve';
+        case 'environment_satisfaction':
+            return `They are ${['dissatisfied', 'somewhat satisfied', 'satisfied'][Math.round(n)]} with the work environment`;
+        case 'training_useful':
+            return Math.round(n) >= 1
+                ? 'They say the training here has helped them'
+                : 'They say the training here has not helped them';
         case 'years_since_promotion':
             if (!neverPromoted(features)) {
                 return `They were last promoted ${yearsInWords(value)} ago`;

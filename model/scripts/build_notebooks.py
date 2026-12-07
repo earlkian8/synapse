@@ -1,8 +1,9 @@
 """
 Generate the Synapse HR-ERP "Predictive Workforce Analytics" notebooks with nbformat.
 
-    notebooks/01_attrition_model.ipynb     — calibrated SVM attrition risk with a behavioural
-                                             indicator of emotional disengagement (attrition survey)
+    notebooks/01_attrition_model.ipynb     — Random Forest (monotone) attrition risk on the Saudi Employee
+                                             Attrition survey: two recorded inputs and eight
+                                             emotional factors asked each quarter
     notebooks/02_performance_model.ipynb   — Gradient Boosting forecast with conformal intervals
     notebooks/03_promotion_model.ipynb     — calibrated Logistic Regression promotion readiness
 
@@ -64,7 +65,7 @@ log = run.log
 """
 
 # ======================================================================================
-# 1) ATTRITION — calibrated SVM classification on the merged attrition survey
+# 1) ATTRITION — Random Forest on the Saudi Employee Attrition survey
 # ======================================================================================
 
 
@@ -73,140 +74,134 @@ def build_attrition() -> nbf.NotebookNode:
     cells = []
 
     cells.append(md("""
-# 01 · Attrition Risk — a calibrated SVM on the attrition survey
+# 01 · Attrition Risk — a Random Forest on the Saudi Employee Attrition survey
 
 **Goal** — a 0–100 **flight-risk score** for every active employee that HR can act on
-*before* a resignation, served from data the Synapse ERP actually holds.
+*before* a resignation, that any company can use, and that reads how people feel about
+their job — not only what their record shows.
 
-**Data** — one merged export of a nine-question survey (`data/raw/attrition_dataset.csv`)
-asking people about an employer they worked for: employment type, tenure, monthly salary,
-time since their last promotion, their overtime / absences / lateness over their last three
-months — and how it ended. Its `Dataset Source` column says where each response was gathered.
-Every predictor has an ERP answer (employee record, promotions, 90 days of attendance).
+**Data** — the Saudi Employee Attrition survey (`data/raw/saudi-attrition/`): 1,191 people
+in fifteen sectors answered 34 questions about the organisation they last left — or the one
+they work for, if they never left one. Its `Attrition` column says which.
 
-**Target** — `left = 1` for *I resigned voluntarily*, `0` for *I am still employed there*.
-Retirement, contract end and dismissal are exits the employee did not choose, so they are
-excluded rather than counted as attrition.
+**Target** — `left = 1` for people who left the organisation they describe, `0` for people
+still there.
 
-**Algorithm — an RBF support-vector machine**, isotonically calibrated, chosen by the
-comparison in §4: it scores each person by how close their answers sit to those of the people
-who left, which suits a small, banded table whose signal is in non-monotone shapes (new hires
-*and* mid-tenure staff leave most).
+**Inputs — ten, and none about the employer or the person's identity.**
 
-**Emotional factors, read from behaviour** — the survey asked nothing about feelings, so §5
-builds theory-backed *behavioural indicators* of emotional states from the answers it has —
-withdrawal (absences + lateness → disengagement), workload strain (overtime → burnout),
-effort–reward imbalance (overtime against pay and promotion), career stagnation and pay
-relative to peers — and keeps only what improves prediction on splits no choice was made on.
-**Withdrawal** earns its place and is a model input; the others are tested and reported.
-Overtime is recorded but not an input.
+* *Recorded by the ERP* — tenure, and training programmes completed in the last three years.
+* *Answered by the person* — eight of the survey's own questions, asked in the ERP's
+  check-in once a quarter: job security, work–life balance, mental or emotional exhaustion,
+  physical stress, commitment to the organisation, getting the promotion they deserve,
+  satisfaction with the work environment, and whether training helped. These are the
+  **emotional factors**: states the research on leaving names (§5 lists the theory), read
+  from the person's own answers rather than guessed from their record.
 
-**Where the logic lives** — this notebook is the narrative. Cleaning is
-`synapse_ml.attrition.survey`, the feature contract `…features`, the models `…model`, the
-evaluation protocol `…evaluation` — all tested under `tests/`.
+Sector, department, job title, pay in riyals, benefits, and who a person is (gender, age,
+marital status, education, health) are never inputs. A model built on them would describe
+Saudi employers; one built on how a job feels describes any job — §6 checks that it does.
 
-**Honesty up front** — about 200 usable rows is small and the signal is moderate. The notebook
-says exactly how moderate (§4–§8) rather than presenting one lucky split.
+**Algorithm — a Random Forest, each input held to one direction** (a less favourable answer
+never lowers a score), with both outcomes weighted equally — chosen in §4, which also states
+what holding it to those directions costs. **Where the logic lives** — this notebook is the narrative; cleaning is
+`synapse_ml.attrition.survey`, the contract `…features`, the readings `…indicators`, the
+models `…model`, the protocol `…evaluation` — all tested under `tests/`.
 """))
 
     cells.append(code(SETUP_CELL.format(model_name="attrition")))
 
     cells.append(md("## 1 · Load & clean the survey"))
     cells.append(code("""
-from synapse_ml.attrition import evaluation, features, model as models, survey
+from synapse_ml.attrition import evaluation, features, indicators, model as models, survey
 
 df, report = survey.load()
 for line in report.lines():
     log.info("cleaning · %s", line)
-merged = survey.write_merged(df)
-log.info("wrote merged dataset · %s (%d rows)", merged.relative_to(MODEL_DIR), len(df))
+cleaned = survey.write_cleaned(df)
+log.info("wrote cleaned dataset · %s (%d rows)", cleaned.relative_to(MODEL_DIR), len(df))
 
 X, y = df[features.FEATURES], df[survey.TARGET]
 groups = df["pattern"]           # identical answer sets stay on one side of every split
 rate = float(y.mean())
 log.info("rows=%d · left=%d (%.1f%%) · stayed=%d", len(y), y.sum(), rate * 100, (1 - y).sum())
-log.info("model inputs (%d): %s · recorded, not modelled: %s", len(features.FEATURES),
-         ", ".join(features.FEATURES), ", ".join(features.EXCLUDED))
-log.info("read as indicators: %s", {k: " + ".join(v) for k, v in features.INDICATORS.items()})
-log.info("department answers (Q3, free text) → groups:\\n%s", df["department_group"].value_counts().to_string())
+log.info("model inputs (%d) · recorded by the ERP: %s · asked each quarter: %s", len(features.FEATURES),
+         ", ".join(features.ERP_INPUTS), ", ".join(features.PULSE_INPUTS))
+for item, reason in features.EXCLUDED.items():
+    log.info("not read · %s — %s", item, reason)
 df.head()
 """))
     cells.append(code("""
-by_source = pd.crosstab(df["source"], y.map({0: "stayed", 1: "left"}))
-by_source["left rate"] = (by_source["left"] / by_source.sum(axis=1)).round(2)
-log.info("outcome by source:\\n%s", by_source.to_string())
+by_sector = pd.crosstab(df["sector_group"], y.map({0: "stayed", 1: "left"}))
+by_sector["left rate"] = (by_sector["left"] / by_sector.sum(axis=1)).round(2)
+by_sector = by_sector.sort_values("left rate")
+log.info("outcome by sector (sectors under %d people pooled as other):\\n%s", survey.MIN_SECTOR, by_sector.to_string())
 
-fig, ax = plt.subplots(figsize=(5, 3.2))
-by_source[["stayed", "left"]].plot(kind="bar", stacked=True, ax=ax, color=["#4c72b0", "#dd8452"], rot=0)
-ax.set_title(f"Outcome by source · overall left rate {rate:.0%}")
+fig, ax = plt.subplots(figsize=(7, 3.6))
+by_sector[["stayed", "left"]].plot(kind="barh", stacked=True, ax=ax, color=["#4c72b0", "#dd8452"])
+ax.set_title(f"Outcome by sector · overall left rate {rate:.0%}")
 run.save_fig(fig, "01_class_balance"); plt.show()
-by_source
+by_sector
 """))
 
     cells.append(md("""
-## 2 · Who left — rate by answer band
+## 2 · Who left — rate by answer
 
-Every recorded answer, in the bands the survey asked in. The two sources reached different
-populations (`attrition-survey-2` is mostly long-tenured, better-paid public-sector staff, few
-of whom resigned), so the pooled pattern is partly *who answered where* — §7 tests that
-directly. Note overtime: the share who left barely moves across its bands.
+Every input, in the bands the survey asked in, then the perceptions the survey asked that the
+model was *not* built on — each with the share who left. Shorter tenure, no training, feeling
+insecure, exhausted, uncommitted or passed over all go with leaving; so, strongly, does having
+other job offers, which is why §5 has to say why the model does not read it.
 """))
     cells.append(code("""
-fig, axes = plt.subplots(2, 4, figsize=(18, 7.5))
-for ax, feature in zip(axes.flat, features.RECORDED_FEATURES):
-    if feature in features.BAND_EDGES:
-        band = df[feature].map(lambda v: features.band_of(feature, v) if pd.notna(v) else np.nan)
-    else:
-        band = df[feature]
-    t = pd.DataFrame({"band": band, "left": y}).dropna().groupby("band")["left"].agg(["mean", "size"])
-    labels = [features.BAND_LABELS[feature][int(b)] for b in t.index] if feature in features.BAND_LABELS else list(t.index)
-    ax.bar(range(len(t)), t["mean"], color="#bbbbbb" if feature in features.EXCLUDED else "#8172b3")
+fig, axes = plt.subplots(2, 5, figsize=(22, 7.5))
+for ax, feature in zip(axes.flat, features.FEATURES):
+    band = df[feature].map(lambda v: features.band_of(feature, v))
+    t = pd.DataFrame({"band": band, "left": y}).groupby("band")["left"].agg(["mean", "size"])
+    labels = [features.BAND_LABELS[feature][int(b)] for b in t.index]
+    ax.bar(range(len(t)), t["mean"], color="#8172b3" if feature in features.PULSE_INPUTS else "#4c72b0")
     ax.set_xticks(range(len(t)), [f"{l}\\n(n={n})" for l, n in zip(labels, t["size"])], fontsize=8)
-    ax.axhline(rate, color="k", lw=0.8, ls="--")
-    ax.set_title(features.FEATURE_LABELS[feature] + (" — not modelled" if feature in features.EXCLUDED else ""))
-    ax.set_ylim(0, 1)
+    ax.axhline(rate, color="k", lw=0.8, ls="--"); ax.set_ylim(0, 1)
+    ax.set_title(features.FEATURE_LABELS[feature], fontsize=10)
     log.info("left rate by %s:\\n%s", feature, t.assign(label=labels).to_string())
-fig.suptitle("Share who left, by answer band (dashed = overall rate)")
+fig.suptitle("Share who left, by answer (blue: recorded by the ERP · purple: asked each quarter · dashed: overall)")
 fig.tight_layout(); run.save_fig(fig, "02_attrition_by_driver"); plt.show()
+
+candidate_rates = {
+    key: pd.DataFrame({"answer": df[key].map(lambda v, a=answers: a[int(v)]), "left": y})
+           .groupby("answer", sort=False)["left"].agg(["mean", "size"]).round(3).to_dict("index")
+    for key, (_, answers) in survey.CANDIDATES.items()
+}
+for key, table in candidate_rates.items():
+    log.info("not an input · left rate by %s: %s", key, table)
 """))
     cells.append(md("""
-**Behavioural indicators, by level.** Absences and lateness move together, which is what lets
-them be read as one behaviour — withdrawal — rather than two unrelated counts. Each indicator's
-levels are defined in `synapse_ml.attrition.indicators`; the share who left at each level is
-what the screens show beside a reading.
+**Readings of emotional states, by level.** Each reading (`synapse_ml.attrition.indicators`)
+is a state the research ties to leaving, read from the answers it is built from — strain from
+exhaustion, physical stress and work–life balance; job insecurity; weak commitment; feeling
+passed over; workplace discomfort; stalled growth. The share who left at each level is what the
+screens show beside a reading.
 """))
     cells.append(code("""
-from synapse_ml.attrition import indicators
-
-absent_band = df["absences_90d"].map(lambda v: features.band_of("absences_90d", v))
-late_band = df["lates_90d"].map(lambda v: features.band_of("lates_90d", v))
-rho = absent_band.corr(late_band, method="spearman")
-log.info("absences vs lateness bands · Spearman %.2f (overtime vs either: %.2f / %.2f)", rho,
-         df["overtime_hours_90d"].corr(df["absences_90d"], method="spearman"),
-         df["overtime_hours_90d"].corr(df["lates_90d"], method="spearman"))
-
 levels = indicators.profile(df[features.RECORDED_FEATURES], y)
-fig, axes = plt.subplots(1, len(levels), figsize=(18, 3.8))
+fig, axes = plt.subplots(1, len(levels), figsize=(22, 3.8))
 for ax, (key, bands) in zip(axes, levels.items()):
-    ax.bar(range(len(bands)), [b["rate"] for b in bands], color="#8172b3" if key == "withdrawal" else "#bbbbbb")
+    ax.bar(range(len(bands)), [b["rate"] for b in bands], color="#8172b3")
     ax.set_xticks(range(len(bands)), [f"{b['band']}\\n(n={b['people']})" for b in bands], fontsize=8)
     ax.axhline(rate, color="k", lw=0.8, ls="--"); ax.set_ylim(0, 1)
     ax.set_title(indicators.BY_KEY[key].label)
     log.info("left rate by %s level: %s", key, [(b["band"], b["people"], b["rate"]) for b in bands])
-fig.suptitle(f"Share who left, by indicator level (absences vs lateness: Spearman {rho:.2f})")
+fig.suptitle("Share who left, by reading level (dashed = overall rate)")
 fig.tight_layout(); run.save_fig(fig, "02b_indicators_by_level"); plt.show()
 """))
 
     cells.append(md("""
 ## 3 · Evaluation protocol
 
-With about 200 rows a single train/test split swings on a handful of people, so every estimate
-is **repeated, grouped, stratified 5-fold cross-validation** (10 repeats): each row is scored by
-a model that never saw it, rows with an identical answer pattern share a fold, and each repeat
-reshuffles (`synapse_ml.attrition.evaluation`). Every candidate shares one preprocessor —
-median-impute, band each value with the survey's own edges, one-hot employment type — and is
-fitted with both outcomes weighted equally (`models.fit`), so the comparison is between
-estimators.
+Every estimate is **repeated, grouped, stratified 5-fold cross-validation** (10 repeats): each
+row is scored by a model that never saw it, rows with an identical set of answers share a fold,
+and each repeat reshuffles (`synapse_ml.attrition.evaluation`). Every candidate shares one
+preprocessor — median-impute, band each value with the survey's own edges — and is fitted with
+both outcomes weighted equally (`models.fit`), so the comparison is between estimators. Choices
+are confirmed on **30 further splits no choice was made on** (`evaluation.UNSEEN_SEEDS`).
 """))
 
     cells.append(md("## 4 · Which algorithm — a like-for-like comparison"))
@@ -215,103 +210,151 @@ comparison, oofs = {}, {}
 for name, pipe in models.candidates().items():
     oofs[name] = evaluation.oof_predictions(pipe, X, y, groups)
     comparison[name] = evaluation.summarise(oofs[name], y)
-    log.info("CV · %-20s ROC-AUC %.3f ± %.3f · PR-AUC %.3f · Brier %.3f", name,
+    log.info("CV · %-24s ROC-AUC %.3f ± %.3f · PR-AUC %.3f · Brier %.3f", name,
              comparison[name]["roc_auc"], comparison[name]["roc_auc_sd"],
              comparison[name]["pr_auc"], comparison[name]["brier"])
 
 table = pd.DataFrame(comparison).T.round(3)
 fig, ax = plt.subplots(figsize=(7, 3.5))
 ax.barh(table.index, table["roc_auc"], xerr=table["roc_auc_sd"], color="#55a868")
-ax.axvline(0.5, color="k", lw=0.8, ls="--"); ax.set_xlim(0.4, 0.8)
+ax.axvline(0.5, color="k", lw=0.8, ls="--"); ax.set_xlim(0.4, 0.85)
 ax.set_title("Repeated grouped CV · ROC-AUC (mean ± sd over repeats)")
 run.save_fig(fig, "03_model_comparison"); plt.show()
 table
 """))
     cells.append(md("""
-The SVM leads the forests by about 0.03 and the linear and boosted models by far more. Its
-scores are calibrated **isotonically**: the calibrator learns from a few dozen held-out rows,
-and a sigmoid fitted on that few can come out with its slope reversed — silently inverting the
-ranking. An isotonic map is increasing by construction, so it can only reshape the scale.
-"""))
+The forests lead. The answers are a handful of bands each and what matters is in their
+combinations — strain *with* insecurity, short tenure *with* no training — which a forest finds
+without assuming each answer adds on its own, as logistic regression must; and a forest's scores
+need no calibrator fitted on held-out rows.
 
-    cells.append(md("""
-## 5 · Emotional factors — behavioural indicators, before and after
-
-Each indicator is built **inside every training fold** (its band means, spreads and department
-medians come from the training rows only), added to — or, for withdrawal, substituted for — the
-inputs it is built from, and scored two ways: on the 10 CV splits of §4, where the choices were
-made, and on **30 splits no choice was ever made on** (`evaluation.UNSEEN_SEEDS`), compared
-split for split with the previous model (absences and lateness read separately, C = 1). A gain
-that only shows on the first set is tuning, not signal.
-
-| indicator | built from | reads as | theory |
-|---|---|---|---|
-| withdrawal | absences + lateness, standardised bands averaged | emotional disengagement | withdrawal progression (Rosse, 1988; Hanisch & Hulin, 1990, 1991; Berry et al., 2012) |
-| workload strain | overtime band, standardised | emotional exhaustion | Job Demands–Resources (Bakker & Demerouti, 2007) |
-| effort–reward imbalance | overtime against pay and time since promotion | feeling under-rewarded | Effort–Reward Imbalance (Siegrist, 1996) |
-| career stagnation | share of tenure since the last promotion | career frustration | career plateau; Herzberg's two-factor theory |
-| pay inequity | pay against the department group's median | unfairness against peers | Equity theory (Adams, 1965) |
+**Why the served forest is held to directions.** Left free, a forest learns every interaction
+in the survey, including ones that read backwards. Among people who felt insecure about their
+job — the typical respondent — those who said they were exhausted left a little *less* often
+than those who were sometimes exhausted. The free forest learns that, and its explanation of a
+strained, insecure new hire then says *"often exhausted — lowers the risk"*, and a "what could
+help" scenario that has them feeling rested *raises* their score. Nobody in HR could act on
+either. The served forest holds every input to the direction of `features.DIRECTION` (exhaustion
+and physical stress may only raise a score; security, balance, commitment, promotion, environment,
+useful training, tenure and training received may only lower it), so a reason always points the
+way its evidence does. The check below counts how often each forest gives such a backwards
+reason; the table above is what it costs in ranking.
 """))
     cells.append(code("""
 from sklearn.base import clone
+from synapse_ml.explain import shapley
 
-X_all = df[features.RECORDED_FEATURES + ["department_group"]]
-with_overtime = features.NUMERIC_FEATURES + ["overtime_hours_90d"]
+typical = X.median().to_dict()
+sample = X.sample(300, random_state=models.SEED)
+
+def backwards(pipe) -> float:
+    \"\"\"Share of sampled people with at least one reason of 2+ points against its direction.\"\"\"
+    fitted = models.fit(clone(pipe), X, y)
+    predict = lambda rows: fitted.predict_proba(pd.DataFrame(rows)[features.FEATURES])[:, 1] * 100
+    rows = sample.to_dict("records")
+    flagged = 0
+    for row, (_, contributions) in zip(rows, shapley(rows, [features.FEATURES] * len(rows), typical, predict)):
+        expected = {f: features.DIRECTION[f] * np.sign(features.band_of(f, row[f]) - features.band_of(f, typical[f]))
+                    for f in features.FEATURES}
+        flagged += any(expected[f] * c < -2 for f, c in contributions.items())
+    return flagged / len(rows)
+
+backwards_share = {name: backwards(models.candidates()[name]) for name in ("Random Forest, unconstrained", models.CHOSEN)}
+log.info("people with a reason pointing against its direction (2+ points): %s", backwards_share)
+backwards_share
+"""))
+
+    cells.append(md("""
+## 5 · What it reads — every input earns its place, and what was left out
+
+Each design is scored on the 10 CV splits of §4 and on the 30 unseen splits, compared split for
+split with the served model. *Without an answer* drops one of the eight; *+ a perception* adds
+one the survey asked but the model does not read; *strain as one input* reads exhaustion,
+physical stress and work–life balance as their average, as the previous model read absences and
+lateness as withdrawal.
+
+| reading | built from | indicates | theory |
+|---|---|---|---|
+| strain | exhaustion, physical stress, work–life balance | burnout | Job Demands–Resources (Bakker & Demerouti, 2007); Maslach, Schaufeli & Leiter (2001) |
+| job insecurity | job security | fear of losing the job | Sverke, Hellgren & Näswall (2002) |
+| weak commitment | commitment | detachment | Meyer, Stanley, Herscovitch & Topolnytsky (2002) |
+| passed over | deserved promotion | felt unfairness | Colquitt, Conlon, Wesson, Porter & Ng (2001) |
+| workplace discomfort | environment satisfaction | discomfort at work | Herzberg, Mausner & Snyderman (1959) |
+| stalled growth | training received, and whether it helped | not growing | Lee & Bruvold (2003) |
+"""))
+    cells.append(code("""
+X_all = df[features.FEATURES + list(survey.CANDIDATES)]
+strain = ["exhaustion", "physical_stress", "work_life_balance"]
 designs = {
-    "previous model (absences, lateness apart; C=1)": (models.svm(C=1, indicators=False), X),
-    "absences, lateness apart (C=3)": (models.svm(indicators=False), X),
-    "+ withdrawal (served)": (models.svm(), X),
-    "+ withdrawal + workload strain": (models.svm(add=("workload_strain",)), X_all),
-    "+ withdrawal + effort–reward imbalance": (models.svm(add=("effort_reward",)), X_all),
-    "+ withdrawal + career stagnation": (models.svm(add=("career_stagnation",)), X_all),
-    "+ withdrawal + pay inequity": (models.svm(add=("pay_inequity",)), X_all),
-    "+ withdrawal + overtime as it is": (models.svm(numeric=with_overtime), df[with_overtime + features.CATEGORICAL_FEATURES]),
+    "served: record + 8 answers": models.forest(),
+    "record only (tenure, training)": models.forest(numeric=features.ERP_INPUTS),
+    "strain as one input": models.forest(indicators={"strain": strain}),
+    **{f"without {features.FEATURE_LABELS[a].lower()}": models.forest(numeric=[f for f in features.NUMERIC_FEATURES if f != a])
+       for a in features.PULSE_INPUTS},
+    **{f"+ {key.replace('_', ' ')}": models.forest(extra=[key]) for key in survey.CANDIDATES},
 }
 seen_seeds = [models.SEED + r for r in range(evaluation.REPEATS)]
-per_split = {name: (evaluation.per_seed_roc_auc(pipe, Xd, y, groups, seen_seeds),
-                    evaluation.per_seed_roc_auc(pipe, Xd, y, groups))
-             for name, (pipe, Xd) in designs.items()}
-before = per_split["previous model (absences, lateness apart; C=1)"][1]
-indicator_table = pd.DataFrame({
+per_split = {name: (evaluation.per_seed_roc_auc(pipe, X_all, y, groups, seen_seeds),
+                    evaluation.per_seed_roc_auc(pipe, X_all, y, groups))
+             for name, pipe in designs.items()}
+served_unseen = per_split["served: record + 8 answers"][1]
+ablation = pd.DataFrame({
     name: {"CV splits (chosen on)": seen.mean(), "unseen splits": unseen.mean(), "unseen sd": unseen.std(),
-           **{f"vs previous: {k}": v for k, v in evaluation.paired(unseen, before).items()}}
+           **{f"vs served: {k}": v for k, v in evaluation.paired(unseen, served_unseen).items()}}
     for name, (seen, unseen) in per_split.items()}).T
-log.info("behavioural indicators, before and after (ROC-AUC):\\n%s", indicator_table.round(3).to_string())
-
-# Not an SVM artefact: the same substitution for the forest.
-forest = models.candidates()["Random Forest"].named_steps["clf"]
-forest_gain = {
-    "absences, lateness apart": evaluation.per_seed_roc_auc(models.pipeline(clone(forest), indicators=False), X, y, groups).mean(),
-    "withdrawal": evaluation.per_seed_roc_auc(models.pipeline(clone(forest)), X, y, groups).mean(),
-}
-log.info("Random Forest on unseen splits · %s", {k: round(v, 3) for k, v in forest_gain.items()})
-indicator_table.round(3)
+log.info("what it reads, before and after (ROC-AUC):\\n%s", ablation.round(3).to_string())
+ablation.round(3)
 """))
     cells.append(md("""
-**Reading it.** Withdrawal is the one indicator that earns its place: substituted for absences
-and lateness it lifts the unseen-split ROC-AUC and comes out ahead on most of the 30 splits; the
-forest gains from it too. Workload strain and effort–reward imbalance both rest on overtime,
-whose leave rate is flat (§2), and each one costs accuracy. Career stagnation adds nothing the
-promotion inputs do not already carry — and in this survey people never promoted left *less*
-often than people who were, the opposite of what stagnation predicts. Pay against the
-department group costs accuracy too: the survey's departments belong to many different
-employers and pay was asked in five broad bands, so a "peer median" here is barely one.
+**Reading it.** The record alone — tenure and training — ranks people far less well than with
+the eight answers: the emotional factors are what make the score worth having. Dropping any one
+answer costs accuracy on most unseen splits. Reading strain as one input instead of three costs
+accuracy too, so the three are read apart and *strain* is shown as a reading built from them.
 
-The model therefore reads withdrawal; the system still *shows* workload strain, effort–reward
-imbalance and career stagnation as readings, each with the leave rate at its level and the
-reason above — so a reader can see what was tested, not only what was kept. These are
-**behavioural indicators**: they indicate an emotional state, they do not measure it. Direct
-measures (satisfaction, stress or engagement scales) are what a future survey should add.
+Of the perceptions the survey asked but the model does not read, recognition, job satisfaction,
+involvement, support and pay satisfaction add nothing once the eight are in: what they carry, the
+eight already carry. **Other job offers** add the most — and are left out on purpose. Having
+another offer is very nearly the decision to leave itself, so a score built on it would flag
+people only once it is too late to act; and nobody answers that question honestly to the
+employer they might leave.
 """))
 
     cells.append(md("""
-## 6 · Is the signal real? — a permutation test
+## 6 · Does it travel to another kind of employer? — leave one sector out
+
+The test for a model meant for *any* company: train on every sector but one, then score the one
+left out — an employer of a kind the model never saw. Sectors under 60 respondents are pooled as
+*other*. A model that had learned which sectors lose people would fall apart here.
+"""))
+    cells.append(code("""
+chosen = models.forest()
+cross_sector = evaluation.cross_sector(chosen, X, y, df["sector_group"])
+sector_table = pd.DataFrame(cross_sector).T.sort_values("roc_auc")
+log.info("leave one sector out:\\n%s", sector_table.round(3).to_string())
+
+fig, ax = plt.subplots(figsize=(7, 3.6))
+ax.barh([f"{s} (n={int(r['people'])}, {r['left_rate']:.0%} left)" for s, r in sector_table.iterrows()],
+        sector_table["roc_auc"], color="#55a868")
+ax.axvline(0.5, color="k", lw=0.8, ls="--"); ax.axvline(comparison[models.CHOSEN]["roc_auc"], color="#c44e52", lw=1)
+ax.set_xlim(0.4, 0.9); ax.set_title("ROC-AUC on a sector never trained on (red = all sectors, CV)")
+run.save_fig(fig, "04_cross_sector"); plt.show()
+sector_table.round(3)
+"""))
+    cells.append(md("""
+On every held-out sector the model ranks a leaver above a stayer far more often than chance,
+across sectors whose leave rates run from about a quarter to three quarters. What it learned is
+how a job *feels* to the people who leave it, not which employers lose people — which is what
+lets an organisation anywhere use it before it has records of its own, and what its own model
+(model graduation) then improves on.
+"""))
+
+    cells.append(md("""
+## 7 · Is the signal real? — a permutation test
 
 Shuffle the outcome, re-run the cross-validation, repeat 100 times. The p-value is the share of
 shuffles that did at least as well as the real outcomes.
 """))
     cells.append(code("""
-chosen = models.svm()
 observed = comparison[models.CHOSEN]["roc_auc"]
 null, p_value = evaluation.permutation_test(chosen, X, y, groups, observed)
 log.info("permutation test · observed ROC-AUC %.3f · null mean %.3f sd %.3f · p=%.3f",
@@ -321,50 +364,24 @@ fig, ax = plt.subplots(figsize=(6, 3.5))
 ax.hist(null, bins=20, color="#cccccc", label="shuffled outcomes")
 ax.axvline(observed, color="#c44e52", lw=2, label=f"real outcomes ({observed:.3f})")
 ax.set_title(f"Permutation test · p = {p_value:.3f}"); ax.legend()
-run.save_fig(fig, "04_permutation_test"); plt.show()
+run.save_fig(fig, "05_permutation_test"); plt.show()
 """))
 
     cells.append(md("""
-## 7 · Does the choice flatter it? — nested cross-validation
+## 8 · Does the choice flatter it? — nested cross-validation
 
-The SVM's settings (C, gamma) and its inputs were chosen by looking at these same rows, so §4
-is a little optimistic. Nested cross-validation re-runs the *whole choice* inside each training
-fold — the settings are picked without ever seeing the rows they are then scored on. Its score
-is the honest floor; the truth for the fixed model lies between it and §4. It is run for both
-designs, so the before/after of §5 is also measured with no choice made on the scored rows —
-and once with the design itself left to the inner folds.
+The forest's settings (leaf size, features per split) were chosen by looking at these rows, so
+§4 is a little optimistic. Nested cross-validation re-runs the choice inside each training fold,
+never seeing the rows it is then scored on.
 """))
     cells.append(code("""
 import itertools
-grid = [{"C": C, "gamma": g} for C, g in itertools.product([0.3, 1, 3, 10], ["scale", 0.1, 0.3, 1.0])]
-nested, nested_choices = evaluation.nested_cv(models.svm, grid, X, y, groups)
+grid = [{"leaf": leaf, "max_features": mf} for leaf, mf in itertools.product([3, 5, 10], ["sqrt", 0.5])]
+nested, nested_choices = evaluation.nested_cv(lambda leaf, max_features: models.forest(leaf=leaf, max_features=max_features),
+                                              grid, X, y, groups, repeats=3)
 log.info("nested CV · ROC-AUC %.3f ± %.3f per repeat %s", np.mean(nested), np.std(nested), np.round(nested, 3).tolist())
 log.info("nested CV · settings chosen per fold: %s",
-         pd.Series([f"C={c['C']} gamma={c['gamma']}" for c in nested_choices]).value_counts().to_dict())
-
-nested_before, _ = evaluation.nested_cv(lambda C, gamma: models.svm(C=C, gamma=gamma, indicators=False), grid, X, y, groups)
-log.info("nested CV · absences and lateness apart: ROC-AUC %.3f ± %.3f", np.mean(nested_before), np.std(nested_before))
-
-both = [{"withdrawal": w, **g} for w in (True, False) for g in grid]
-nested_design, design_choices = evaluation.nested_cv(
-    lambda withdrawal, C, gamma: models.svm(C=C, gamma=gamma, indicators=withdrawal), both, X, y, groups)
-chose_withdrawal = int(sum(c["withdrawal"] for c in design_choices))
-log.info("nested CV · design chosen inside the folds: ROC-AUC %.3f · withdrawal chosen in %d of %d folds",
-         np.mean(nested_design), chose_withdrawal, len(design_choices))
-"""))
-
-    cells.append(md("""
-## 8 · Does it travel? — train on one source, test on the other
-
-The hardest honest test: a model that only learned *which population someone came from* falls
-apart here. Reported, not optimised — it is the known limit of this data and the reason the
-model is labelled *provisional* until retrained on the organisation's own departures.
-"""))
-    cells.append(code("""
-cross_source = evaluation.cross_source(chosen, X, y, df["source"])
-for split, auc in cross_source.items():
-    log.info("cross-source · %s · ROC-AUC %.3f", split, auc)
-cross_source
+         pd.Series([f"leaf={c['leaf']} max_features={c['max_features']}" for c in nested_choices]).value_counts().to_dict())
 """))
 
     cells.append(md("## 9 · The chosen model, out of fold — curves, calibration and tiers"))
@@ -381,7 +398,7 @@ axes[1].axhline(rate, color="k", lw=0.8, ls="--"); axes[1].set_title("Precision-
 frac, mean_pred = calibration_curve(y, oof, n_bins=5, strategy="quantile")
 axes[2].plot(mean_pred, frac, "o-"); axes[2].plot([0, 1], [0, 1], "k--", lw=0.8)
 axes[2].set_xlabel("score / 100"); axes[2].set_ylabel("share who left"); axes[2].set_title("Calibration (quantile bins)")
-fig.tight_layout(); run.save_fig(fig, "05_evaluation_curves"); plt.show()
+fig.tight_layout(); run.save_fig(fig, "06_evaluation_curves"); plt.show()
 
 cuts = features.TIER_CUTS
 tier = pd.cut(oof, bins=[-0.01, cuts["low_below"], cuts["medium_below"], 1.01], labels=["Stable", "At watch", "High risk"])
@@ -389,18 +406,35 @@ tier_table = pd.crosstab(tier, y.map({0: "stayed", 1: "left"}))
 tier_table["left rate"] = (tier_table["left"] / tier_table.sum(axis=1)).round(2)
 log.info("out-of-fold tiers vs outcome:\\n%s", tier_table.to_string())
 
-quintile = pd.qcut(oof, 5, labels=["lowest fifth", "2nd", "3rd", "4th", "highest fifth"])
+quintile = pd.qcut(oof, 5, labels=["lowest fifth", "2nd", "3rd", "4th", "highest fifth"], duplicates="drop")
 by_quintile = pd.DataFrame({"score": oof * 100, "left": y}).groupby(quintile, observed=True).agg(
     score_from=("score", "min"), score_to=("score", "max"), people=("left", "size"), left_rate=("left", "mean")).round(2)
 log.info("out-of-fold score fifths vs outcome:\\n%s", by_quintile.to_string())
+
+# Someone who has not answered: the served model, fitted on everyone, reads only tenure
+# and training and imputes the typical answer to every question.
+unanswered = pd.DataFrame([{"tenure_years": t, "trainings_3y": n} for t in (0.5, 2.5, 7.5, 13, 18, 30)
+                           for n in (0, 2, 5, 8, 20)]).reindex(columns=features.FEATURES)
+unanswered_scores = models.fit(clone(models.forest()), X, y).predict_proba(unanswered)[:, 1]
+log.info("scores with no quarterly answers, any tenure and training: %.3f–%.3f (tiers cut at %s)",
+         unanswered_scores.min(), unanswered_scores.max(), cuts)
+assert cuts["low_below"] <= unanswered_scores.min() and unanswered_scores.max() < cuts["medium_below"]
 tier_table
 """))
-
     cells.append(md("""
 The score is **relative, not a calibrated probability**: both outcomes are weighted equally in
-training and the survey over-samples leavers relative to any real workforce, so a score of 70
-means *this profile looks much more like the people who left than those who stayed* — not "70%
-chance". The tier and fifth tables are what each score range has meant on unseen rows.
+training and 43% of the people surveyed had left, far more than in any one company in a year, so
+a score of 70 means *this person's answers look much more like those of people who left than of
+people who stayed* — not "70% chance". The tier and fifth tables are what each score range has
+meant on unseen rows.
+
+**The tiers** are cut twelve points either side of the even point (`features.TIER_CUTS`, 38 and
+62). Held to its directions the forest's scores are moderate — few people look *very* like
+either group — so cuts at a third and two thirds would put nearly everyone *At watch*. At 38 / 62,
+one in ten of the people called *Stable* had left, and nearly two in three of those called *High
+risk*. And someone who has not answered the quarterly questions — read on tenure and training,
+every answer taken as typical — always lands between the cuts, whatever their record: the model
+never calls a person stable or high risk until it has heard from them. The page says why.
 """))
 
     cells.append(md("## 10 · What drives it — permutation importance, out of fold"))
@@ -408,30 +442,66 @@ chance". The tier and fifth tables are what each score range has meant on unseen
 imp = evaluation.oof_permutation_importance(chosen, X, y, groups).rename(features.FEATURE_LABELS).sort_values()
 log.info("out-of-fold permutation importance (ROC-AUC drop):\\n%s", imp.sort_values(ascending=False).to_string())
 
-fig, ax = plt.subplots(figsize=(7, 4))
+fig, ax = plt.subplots(figsize=(7, 4.5))
 imp.plot(kind="barh", ax=ax, color=np.where(imp > 0, "#55a868", "#bbbbbb"))
 ax.set_title("Permutation importance on held-out folds (ROC-AUC drop)")
-run.save_fig(fig, "06_feature_importance"); plt.show()
+run.save_fig(fig, "07_feature_importance"); plt.show()
 """))
 
     cells.append(md("""
-## 11 · Fit on everything, check ERP parity, persist
+## 11 · Is it fair? — the same accuracy, and the same false alarms, across groups
 
-The served model is fit on all rows (the CV above estimated how a model built this way
-performs). Then the load-bearing check: an employee's exact ERP figures must score exactly like
-the survey answers they correspond to — and the overtime the ERP still sends must change nothing.
+The model never reads gender or age, but it could still serve one group worse. Out of fold: how
+well it ranks within each group, and — among the people who *stayed* — the average score and
+the share flagged *High risk*, which is the cost of a false alarm.
+"""))
+    cells.append(code("""
+raw = survey.load_raw()
+who = raw.assign(reference=raw["id"].map(lambda v: f"SA-{v}")).set_index("reference")[["gender", "age"]]
+who = who.loc[df["reference"]].reset_index(drop=True)
+fairness = {}
+for attribute in ("gender", "age"):
+    rows = {}
+    for group, idx in who.groupby(attribute).groups.items():
+        idx = np.asarray(idx)
+        stayed = idx[(y.iloc[idx] == 0).values]
+        if len(idx) < 50 or y.iloc[idx].nunique() < 2:
+            continue
+        rows[group] = {
+            "people": int(len(idx)), "left_rate": float(y.iloc[idx].mean()),
+            "roc_auc": float(roc_auc_score(y.iloc[idx], oof[idx])),
+            "stayers_mean_score": float(oof[stayed].mean() * 100),
+            "stayers_flagged_high": float((oof[stayed] >= cuts["medium_below"]).mean()),
+        }
+    fairness[attribute] = rows
+    log.info("fairness by %s:\\n%s", attribute, pd.DataFrame(rows).T.round(3).to_string())
+pd.concat({k: pd.DataFrame(v).T for k, v in fairness.items()}).round(3)
+"""))
+    cells.append(md("""
+**Reading it.** It ranks about as well within every group. False alarms are *not* equal: of
+the people who stayed, more women than men, and more people in their twenties than older, were
+scored *High risk*. The model reads neither gender nor age; the gap comes through what it does
+read — the youngest have the shortest tenure, and the groups answered the questions
+differently. It is a limitation stated where the score is read: a tier is a reason for a
+conversation, never for a decision about the person, and the screens and the assistant say so.
+"""))
+
+    cells.append(md("""
+## 12 · Fit on everything, check ERP parity, persist
+
+The served model is fit on all rows (the CV above estimated how a model built this way performs).
+Then the load-bearing check: an employee's exact ERP figures must score exactly like the survey
+answers they correspond to.
 """))
     cells.append(code("""
 from sklearn.base import clone
 
 final = models.fit(clone(chosen), X, y)
 
-erp = pd.DataFrame([{"employment_type": "regular", "tenure_years": 4.2, "monthly_salary": 18_500,
-                     "ever_promoted": 0, "years_since_promotion": 4.2,
-                     "overtime_hours_90d": 7.25, "absences_90d": 3, "lates_90d": 2}])
-answered = pd.DataFrame([{"employment_type": "regular", "tenure_years": 4.0, "monthly_salary": 20_000,
-                          "ever_promoted": 0, "years_since_promotion": 4.0,
-                          "overtime_hours_90d": 120.0, "absences_90d": 4.0, "lates_90d": 1.5}])
+answers = {"job_security": 0, "work_life_balance": 1, "exhaustion": 2, "physical_stress": 1, "commitment": 1,
+           "deserved_promotion": 0, "environment_satisfaction": 1, "training_useful": 1}
+erp = pd.DataFrame([{"tenure_years": 4.2, "trainings_3y": 3, **answers}])
+answered = pd.DataFrame([{"tenure_years": 2.5, "trainings_3y": 2.0, **answers}])
 p_erp, p_answered = final.predict_proba(erp[features.FEATURES])[0, 1], final.predict_proba(answered[features.FEATURES])[0, 1]
 assert abs(p_erp - p_answered) < 1e-12, (p_erp, p_answered)
 log.info("ERP parity · exact ERP values score %.4f, the matching survey answers %.4f", p_erp, p_answered)
@@ -439,50 +509,53 @@ log.info("ERP parity · exact ERP values score %.4f, the matching survey answers
     cells.append(code("""
 from synapse_ml.attrition import evidence as attrition_evidence
 
-svm_cv = comparison[models.CHOSEN]
-svm_settings = final.named_steps["clf"].estimator.get_params()
+forest_cv = comparison[models.CHOSEN]
+settings = final.named_steps["clf"].get_params()
 run.save_model(final, "attrition_model")
 run.save_json(features.feature_contract(X), "feature_contract")
 written = attrition_evidence.write(df, survey.TARGET, run.artifact_dir / "evidence.json")
-log.info("wrote evidence.json · %d people, %d indicator tables", written["people"], len(written["indicators"]))
-served_unseen = per_split["+ withdrawal (served)"][1]
+log.info("wrote evidence.json · %d people, %d reading tables", written["people"], len(written["indicators"]))
 run.save_metrics({
-    "algorithm": "SVC",
-    "settings": {"C": svm_settings["C"], "gamma": svm_settings["gamma"]},
-    "calibration": "isotonic, 5 folds averaged; both outcomes weighted equally",
+    "algorithm": "RandomForestClassifier",
+    "settings": {"n_estimators": settings["n_estimators"], "min_samples_leaf": settings["min_samples_leaf"],
+                 "max_features": settings["max_features"]},
+    "directions": features.DIRECTION,
+    "unconstrained_cv_roc_auc": comparison["Random Forest, unconstrained"]["roc_auc"],
+    "backwards_reasons": backwards_share,
+    "tiers": features.TIER_CUTS,
+    "unanswered_score_range": [float(unanswered_scores.min()), float(unanswered_scores.max())],
+    "weighting": "both outcomes weighted equally; not calibrated (relative score)",
+    "dataset": "Saudi Employee Attrition survey (original workbook)",
     "evaluation": f"{evaluation.REPEATS}x repeated grouped stratified {evaluation.FOLDS}-fold CV",
-    "inputs": "tenure, time since promotion, ever promoted, pay, employment type; absences and lateness as withdrawal",
-    "indicators": {k: " + ".join(v) for k, v in features.INDICATORS.items()},
-    "cv_roc_auc": svm_cv["roc_auc"], "cv_roc_auc_sd": svm_cv["roc_auc_sd"],
-    "cv_pr_auc": svm_cv["pr_auc"], "cv_brier": svm_cv["brier"],
+    "inputs": "recorded: tenure, training programmes (3 years); asked each quarter: job security, work-life "
+              "balance, exhaustion, physical stress, commitment, deserved promotion, environment satisfaction, "
+              "training useful",
+    "cv_roc_auc": forest_cv["roc_auc"], "cv_roc_auc_sd": forest_cv["roc_auc_sd"],
+    "cv_pr_auc": forest_cv["pr_auc"], "cv_brier": forest_cv["brier"],
     "unseen_roc_auc": float(served_unseen.mean()), "unseen_roc_auc_sd": float(served_unseen.std()),
     "nested_cv_roc_auc": float(np.mean(nested)), "nested_cv_roc_auc_sd": float(np.std(nested)),
     "permutation_p_value": p_value,
-    "cross_source_roc_auc": cross_source,
+    "cross_sector_roc_auc": {sector: round(r["roc_auc"], 4) for sector, r in cross_sector.items()},
+    "cross_sector_min": float(min(r["roc_auc"] for r in cross_sector.values())),
     "comparison": {name: round(scores["roc_auc"], 4) for name, scores in comparison.items()},
-    "previous_model": {
-        "inputs": "absences and lateness read separately; C=1",
-        "cv_roc_auc": float(per_split["previous model (absences, lateness apart; C=1)"][0].mean()),
-        "unseen_roc_auc": float(before.mean()),
-        "nested_cv_roc_auc": float(np.mean(nested_before)),
-    },
-    "indicator_ablation": {
+    "record_only_unseen_roc_auc": float(per_split["record only (tenure, training)"][1].mean()),
+    "ablation": {
         name: {"cv_roc_auc": round(float(seen.mean()), 4), "unseen_roc_auc": round(float(unseen.mean()), 4),
-               **evaluation.paired(unseen, before)}
+               **evaluation.paired(unseen, served_unseen)}
         for name, (seen, unseen) in per_split.items()
     },
-    "nested_design_choice": {"roc_auc": float(np.mean(nested_design)), "withdrawal_chosen": chose_withdrawal,
-                             "folds": len(design_choices)},
-    "random_forest_withdrawal_unseen": {k: round(float(v), 4) for k, v in forest_gain.items()},
+    "fairness": fairness,
     "excluded_features": features.EXCLUDED,
     "positive_rate": rate,
     "n_rows": int(len(y)), "n_left": int(y.sum()),
-    "rows_by_source": df["source"].value_counts().to_dict(),
+    "rows_by_sector": df["sector_group"].value_counts().to_dict(),
     "dropped": report.dropped,
 })
-run.finish(summary=f"SVM + withdrawal: CV ROC-AUC={svm_cv['roc_auc']:.3f}±{svm_cv['roc_auc_sd']:.3f}, "
-                   f"unseen={served_unseen.mean():.3f}, nested={np.mean(nested):.3f} (before {np.mean(nested_before):.3f}), "
-                   f"PR-AUC={svm_cv['pr_auc']:.3f}, permutation p={p_value:.3f}")
+run.finish(summary=f"Random Forest, monotone: CV ROC-AUC={forest_cv['roc_auc']:.3f}±{forest_cv['roc_auc_sd']:.3f}, "
+                   f"unseen={served_unseen.mean():.3f}, nested={np.mean(nested):.3f}, "
+                   f"held-out sectors {min(r['roc_auc'] for r in cross_sector.values()):.3f}–"
+                   f"{max(r['roc_auc'] for r in cross_sector.values()):.3f}, "
+                   f"PR-AUC={forest_cv['pr_auc']:.3f}, permutation p={p_value:.3f}")
 """))
 
     nb.cells = cells

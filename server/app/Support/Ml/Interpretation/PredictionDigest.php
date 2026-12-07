@@ -47,6 +47,14 @@ final class PredictionDigest
     ];
 
     private const SCENARIOS = [
+        'training' => 'More training (into the next band of programmes)',
+        'job_security' => 'Feeling their job is secure',
+        'work_life_balance' => 'An easy work–life balance',
+        'exhaustion' => 'No longer feeling exhausted',
+        'physical_stress' => 'No longer physically stressed',
+        'deserved_promotion' => 'Feeling they get the promotion they deserve',
+        'environment_satisfaction' => 'Being satisfied with the work environment',
+        'training_useful' => 'Training that helps them',
         'promotion' => 'A promotion now',
         'regular' => 'Regular employment',
         'pay_band' => 'A raise into the next pay band',
@@ -87,7 +95,12 @@ final class PredictionDigest
             'PREDICTION: Attrition risk — how likely this employee is to resign within about a year, as a 0–100 score (higher means more likely to leave).',
             ...$this->model($run, 'a survey of employees at other workplaces'),
             'RESULT: '.PredictionWording::score((float) $score->score).' / 100 — "'.(PredictionWording::RISK_TIERS[$tier] ?? $tier).'" ('
-                .(PredictionWording::RISK_MEANING[$tier] ?? '').'). Chance of leaving: '.PredictionWording::percent((float) $score->probability).'.',
+                .(PredictionWording::RISK_MEANING[$tier] ?? '').'). '
+                // The earlier, calibrated model (SVC) scored a chance; the current one a
+                // likeness, both outcomes weighted equally (ADR 0115).
+                .(str_starts_with((string) $run->model_version, 'SVC@')
+                    ? 'Chance of leaving: '.PredictionWording::percent((float) $score->probability).'.'
+                    : 'The score is relative, not a chance: it says how much more this person’s record and answers look like those of people who left than of people who stayed.'),
         ];
 
         if (isset($explanation['baseline'])) {
@@ -410,8 +423,9 @@ final class PredictionDigest
     {
         $defined = collect($definitions)->filter(fn (mixed $d): bool => is_array($d) && isset($d['key']))->keyBy('key');
 
-        $shown = collect($readings)
-            ->filter(fn (mixed $r): bool => is_array($r) && isset($r['key'], $r['level']) && ! $this->touchesPay($r['inputs'] ?? []))
+        $describe = fn (string $kind) => collect($readings)
+            ->filter(fn (mixed $r): bool => is_array($r) && isset($r['key'], $r['level']) && ! $this->touchesPay($r['inputs'] ?? [])
+                && ($r['kind'] ?? 'behavioural') === $kind)
             ->map(function (array $r) use ($defined): string {
                 $definition = $defined->get($r['key'], []);
                 $label = $this->clean($definition['label'] ?? null, 60) ?: (string) $r['key'];
@@ -426,9 +440,13 @@ final class PredictionDigest
             })
             ->values();
 
-        return $shown->isEmpty() ? [] : [
-            'BEHAVIOURAL INDICATORS (behaviour research reads as a sign of how someone feels; they do not measure feelings): '.$shown->implode('; ').'.',
-        ];
+        $emotional = $describe('emotional');
+        $behavioural = $describe('behavioural');
+
+        return array_values(array_filter([
+            $emotional->isEmpty() ? null : 'HOW THE JOB FEELS TO THEM (from their own answers to the quarterly questions, which they gave knowing HR sees this reading; describe these with care, never as complaints): '.$emotional->implode('; ').'.',
+            $behavioural->isEmpty() ? null : 'BEHAVIOURAL INDICATORS (behaviour research reads as a sign of how someone feels; they do not measure feelings): '.$behavioural->implode('; ').'.',
+        ]));
     }
 
     /**

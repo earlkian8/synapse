@@ -38,6 +38,52 @@ export type MyCheckIn = {
     submitted_at: string;
 };
 
+/** The quarterly questions' keys (CheckInPulseQuestions; ADR 0115). */
+export type PulseKey =
+    | 'job_security'
+    | 'work_life_balance'
+    | 'exhaustion'
+    | 'physical_stress'
+    | 'commitment'
+    | 'deserved_promotion'
+    | 'environment_satisfaction'
+    | 'training_useful';
+
+/** A quarterly answer's code, or null for a question skipped. */
+export type PulseAnswers = Record<PulseKey, number | null>;
+
+export type PulseQuestion = {
+    key: PulseKey;
+    prompt: string;
+    /** The survey question it comes from. */
+    survey: number;
+    max: number;
+    options: { value: number; label: string }[];
+};
+
+/**
+ * The quarterly questions as the person sees them (ADR 0115). Unlike the monthly
+ * six, they go into the person's own attrition-risk reading, which HR sees.
+ */
+export type PulseOverview = {
+    enabled: boolean;
+    /** Whether this check-in asks them: none yet this quarter, or given with this month's. */
+    ask: boolean;
+    quarter: string;
+    quarter_label: string;
+    next_quarter: string;
+    current: {
+        quarter: string;
+        answers: PulseAnswers;
+        /** How many were answered, not skipped; 0 is "not this quarter". */
+        answered: number;
+        submitted_at: string;
+    } | null;
+    questions: PulseQuestion[];
+    purpose: string;
+    notice: string;
+};
+
 export type CheckInOverview = {
     enabled: boolean;
     has_employee: boolean;
@@ -50,6 +96,8 @@ export type CheckInOverview = {
     /** The twelve months, oldest first, ending with this one. */
     months: string[];
     questions: Question[];
+    /** Absent from a server that predates the quarterly questions. */
+    pulse?: PulseOverview;
 };
 
 export type MyCheckInPageProps = { overview: CheckInOverview };
@@ -92,5 +140,7 @@ export type ResultsPageProps = {
     questions: Question[];
     min_group: number;
     enabled: boolean;
+    /** Whether the check-in also asks the quarterly questions (ADR 0115). */
+    pulse_enabled: boolean;
     can: { manage: boolean };
 };
