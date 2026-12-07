@@ -5,6 +5,7 @@ namespace App\Support\Reports;
 use App\Services\Assistant\Security\UntrustedText;
 use App\Support\Ai\GeminiClient;
 use App\Support\Ai\GeminiException;
+use App\Support\Reports\Layouts\LayoutSettings;
 use Illuminate\Support\Collection;
 use Throwable;
 
@@ -155,10 +156,12 @@ class ReportInsights
         }
 
         // A small, representative sample — enough to ground the narrative without
-        // shipping the whole table (or its cost) to the model.
+        // shipping the whole table (or its cost) to the model — of the report's
+        // own columns: a layout's extras (an email, a phone number) never go.
+        $keys = array_column(LayoutSettings::standardColumns($report), 'key');
         $sample = $rows->take(8)->map(fn (array $row): string => implode(' | ', array_map(
-            fn ($value): string => $this->clean($value, 160),
-            $row,
+            fn (string $key): string => $this->clean($row[$key] ?? '', 160),
+            $keys,
         )));
 
         if ($sample->isNotEmpty()) {

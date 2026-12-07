@@ -64,6 +64,15 @@ class AttendanceSummaryReport implements Report
             ['key' => 'worked_hours', 'label' => 'Worked hrs', 'align' => 'right', 'type' => 'number'],
             ['key' => 'overtime_hours', 'label' => 'OT hrs', 'align' => 'right', 'type' => 'number'],
             ['key' => 'attendance_rate', 'label' => 'Rate', 'align' => 'right', 'type' => 'text'],
+            ['key' => 'half_day_count', 'label' => 'Half days', 'align' => 'right', 'type' => 'number', 'optional' => true],
+            ['key' => 'holiday_count', 'label' => 'Holidays', 'align' => 'right', 'type' => 'number', 'optional' => true],
+            ['key' => 'late_minutes', 'label' => 'Late min', 'align' => 'right', 'type' => 'number', 'optional' => true],
+            ['key' => 'undertime_minutes', 'label' => 'Undertime min', 'align' => 'right', 'type' => 'number', 'optional' => true],
+            ['key' => 'regular_hours', 'label' => 'Regular hrs', 'align' => 'right', 'type' => 'number', 'optional' => true],
+            ['key' => 'approved_overtime_hours', 'label' => 'Approved OT hrs', 'align' => 'right', 'type' => 'number', 'optional' => true],
+            ['key' => 'night_hours', 'label' => 'Night hrs', 'align' => 'right', 'type' => 'number', 'optional' => true],
+            ['key' => 'rest_day_hours', 'label' => 'Rest day hrs', 'align' => 'right', 'type' => 'number', 'optional' => true],
+            ['key' => 'holiday_hours', 'label' => 'Holiday hrs', 'align' => 'right', 'type' => 'number', 'optional' => true],
         ];
     }
 
@@ -84,6 +93,15 @@ class AttendanceSummaryReport implements Report
             'worked_hours' => $row['worked_hours'],
             'overtime_hours' => $row['overtime_hours'],
             'attendance_rate' => $row['attendance_rate'] === null ? '—' : $row['attendance_rate'].'%',
+            'half_day_count' => $row['half_day_count'],
+            'holiday_count' => $row['holiday_count'],
+            'late_minutes' => $row['minutes']['late'],
+            'undertime_minutes' => $row['minutes']['undertime'],
+            'regular_hours' => round($row['minutes']['regular'] / 60, 1),
+            'approved_overtime_hours' => round($row['minutes']['approved_overtime'] / 60, 1),
+            'night_hours' => round($row['minutes']['night'] / 60, 1),
+            'rest_day_hours' => round($row['minutes']['rest_day'] / 60, 1),
+            'holiday_hours' => round($row['minutes']['holiday'] / 60, 1),
         ])->values();
     }
 

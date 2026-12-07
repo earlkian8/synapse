@@ -3,6 +3,10 @@
 namespace App\Http\Controllers\Report;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Report\ExportReportRequest;
+use App\Support\Reports\Exports\PdfReportWriter;
+use App\Support\Reports\Exports\ReportExporter;
+use App\Support\Reports\Layouts\ReportLayouts;
 use App\Support\Reports\MlSignals;
 use App\Support\Reports\Report;
 use App\Support\Reports\ReportInsights;
@@ -12,14 +16,18 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\Response as FileResponse;
 
 /**
  * Drives the Reports analytics workspace: one page that lists every report the user
  * may run and renders the selected one inline — its decision-making charts, ML
  * signals, totals and table. The same report+filters resolution backs three surfaces
- * so they can never drift: the inline view, the CSV export, and the on-demand LLM
+ * so they can never drift: the inline view, the file exports, and the on-demand LLM
  * insights (which re-run server-side, never trusting the client's numbers).
+ *
+ * The view and the exports also share the run's **layout** (ADR 0114) — its
+ * columns, headings and sort, read from the same `layout` / `view` query — so a
+ * downloaded PDF, workbook or CSV is the table that was on screen.
  */
 class ReportController extends Controller
 {
@@ -30,6 +38,7 @@ class ReportController extends Controller
         private readonly MlSignals $signals,
         private readonly ReportInsights $insights,
         private readonly ReportParameters $parameters,
+        private readonly ReportLayouts $layouts,
     ) {}
 
     /** The workspace: the report catalogue plus the active report rendered inline. */
@@ -82,31 +91,14 @@ class ReportController extends Controller
         ]);
     }
 
-    /** Stream the full (unpaginated) result set as a CSV download. */
-    public function export(Request $request, string $report): StreamedResponse
+    /** Download the full (unpaginated) result set as a PDF, Excel or CSV file, as laid out. */
+    public function export(ExportReportRequest $request, string $report, ReportExporter $exporter): FileResponse
     {
         $instance = $this->resolve($request, $report);
         $params = $this->normalize($request, $instance);
-        $columns = $instance->columns();
+        $layout = $this->layouts->resolve($request->user(), $instance, $request->query())['settings'];
 
-        $filename = $instance->key().'-'.now()->format('Y-m-d-His').'.csv';
-
-        $headers = [
-            'Content-Type' => 'text/csv',
-            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
-        ];
-
-        return response()->stream(function () use ($instance, $params, $columns): void {
-            $handle = fopen('php://output', 'w');
-
-            fputcsv($handle, array_map(fn (array $column): string => $column['label'], $columns));
-
-            foreach ($instance->rows($params) as $row) {
-                fputcsv($handle, array_map(fn (array $column) => $row[$column['key']] ?? '', $columns));
-            }
-
-            fclose($handle);
-        }, 200, $headers);
+        return $exporter->download($request->exportFormat(), $instance, $params, $layout, $request->user());
     }
 
     /**
@@ -118,18 +110,22 @@ class ReportController extends Controller
     private function run(Request $request, Report $report): array
     {
         $params = $this->normalize($request, $report);
+        $resolved = $this->layouts->resolve($request->user(), $report, $request->query());
+        $layout = $resolved['settings'];
 
+        // Totals and charts from every row; the table as the layout arranges them.
         $rows = $report->rows($params);
         $summary = $report->summary($rows, $params);
         $charts = $report->charts($rows, $params);
         $signals = $this->signals->forGroup($report->group());
+        $arranged = $layout->arrange($report, $rows);
 
         $perPage = $this->perPage($request);
-        $total = $rows->count();
+        $total = $arranged->count();
         $lastPage = max(1, (int) ceil($total / $perPage));
         $page = min(max(1, (int) $request->query('page', 1)), $lastPage);
 
-        $slice = $rows->forPage($page, $perPage)->values();
+        $slice = $arranged->forPage($page, $perPage)->values();
         $from = $total === 0 ? 0 : (($page - 1) * $perPage) + 1;
         $to = $total === 0 ? 0 : $from + $slice->count() - 1;
 
@@ -139,7 +135,10 @@ class ReportController extends Controller
             'description' => $report->description(),
             'group' => $report->group(),
             'filters' => $report->filters(),
-            'columns' => $report->columns(),
+            'columns' => $layout->columns($report),
+            'available_columns' => $report->columns(),
+            ...$this->layouts->present($request->user(), $report, $resolved),
+            'pdf_row_limit' => PdfReportWriter::ROW_LIMIT,
             'applied' => $params,
             'rows' => $slice,
             'summary' => $summary,
@@ -160,12 +159,7 @@ class ReportController extends Controller
     /** Resolve a report by slug, enforcing existence and the report's own permission. */
     private function resolve(Request $request, string $key): Report
     {
-        $report = $this->registry->find($key);
-
-        abort_if($report === null, 404);
-        abort_unless($request->user()->hasPermissionTo($report->permission()), 403);
-
-        return $report;
+        return $this->registry->authorizedFor($request->user(), $key);
     }
 
     private function perPage(Request $request): int

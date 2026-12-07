@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Support\Reports\Concerns\BuildsReport;
 use App\Support\Reports\Report;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * The employee masterlist: the authoritative roster snapshot, filterable by
@@ -76,12 +77,28 @@ class EmployeeMasterlistReport implements Report
             ['key' => 'employment_type', 'label' => 'Type', 'align' => 'left', 'type' => 'badge'],
             ['key' => 'employment_status', 'label' => 'Status', 'align' => 'left', 'type' => 'badge'],
             ['key' => 'date_hired', 'label' => 'Date Hired', 'align' => 'left', 'type' => 'date'],
+            // Extras a layout may add (ADR 0114). Never statutory numbers, bank,
+            // pay, home address or birth date: see EmployeeDisclosure::WITHHELD.
+            ['key' => 'first_name', 'label' => 'First Name', 'align' => 'left', 'type' => 'text', 'optional' => true],
+            ['key' => 'middle_name', 'label' => 'Middle Name', 'align' => 'left', 'type' => 'text', 'optional' => true],
+            ['key' => 'last_name', 'label' => 'Last Name', 'align' => 'left', 'type' => 'text', 'optional' => true],
+            ['key' => 'email', 'label' => 'Email', 'align' => 'left', 'type' => 'text', 'optional' => true],
+            ['key' => 'phone', 'label' => 'Phone', 'align' => 'left', 'type' => 'text', 'optional' => true],
+            ['key' => 'gender', 'label' => 'Gender', 'align' => 'left', 'type' => 'text', 'optional' => true],
+            ['key' => 'civil_status', 'label' => 'Civil Status', 'align' => 'left', 'type' => 'text', 'optional' => true],
+            ['key' => 'manager', 'label' => 'Manager', 'align' => 'left', 'type' => 'text', 'optional' => true],
+            ['key' => 'date_regularized', 'label' => 'Date Regularized', 'align' => 'left', 'type' => 'date', 'optional' => true],
+            ['key' => 'years_of_service', 'label' => 'Years of Service', 'align' => 'right', 'type' => 'number', 'optional' => true],
         ];
     }
 
     public function rows(array $params): Collection
     {
-        $query = Employee::query()->with(['department:id,name', 'position:id,title']);
+        $query = Employee::query()->with([
+            'department:id,name',
+            'position:id,title',
+            'manager:id,first_name,middle_name,last_name,suffix',
+        ]);
 
         if ($params['department'] !== 'all') {
             $query->where('department_id', (int) $params['department']);
@@ -110,6 +127,16 @@ class EmployeeMasterlistReport implements Report
                 'employment_type' => self::TYPE_LABELS[$employee->employment_type] ?? $employee->employment_type,
                 'employment_status' => self::STATUS_LABELS[$employee->employment_status] ?? $employee->employment_status,
                 'date_hired' => $employee->date_hired?->toDateString() ?? '',
+                'first_name' => $employee->first_name,
+                'middle_name' => $employee->middle_name ?? '—',
+                'last_name' => $employee->last_name,
+                'email' => $employee->email ?? '—',
+                'phone' => $employee->phone ?? '—',
+                'gender' => $employee->gender ? Str::headline($employee->gender) : '—',
+                'civil_status' => $employee->civil_status ? Str::headline($employee->civil_status) : '—',
+                'manager' => $employee->manager?->full_name ?? '—',
+                'date_regularized' => $employee->date_regularized?->toDateString() ?? '',
+                'years_of_service' => $employee->date_hired ? round($employee->date_hired->diffInYears(now()), 1) : '—',
             ])
             ->values();
     }

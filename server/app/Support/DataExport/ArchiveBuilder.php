@@ -5,6 +5,7 @@ namespace App\Support\DataExport;
 use App\Models\DataExport;
 use App\Models\Organization;
 use App\Models\User;
+use App\Support\Files\FormulaGuard;
 use App\Support\Files\Uploads;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
@@ -37,9 +38,6 @@ final class ArchiveBuilder
 
     /** Rows read per query while streaming a table. */
     private const CHUNK = 1000;
-
-    /** Characters that make a spreadsheet treat a cell as a formula. */
-    private const FORMULA_PREFIXES = ['=', '+', '-', '@', "\t", "\r"];
 
     /**
      * How long into a build uploads may still be copied. A build runs in the
@@ -271,13 +269,7 @@ final class ArchiveBuilder
             return (bool) $value ? 'true' : 'false';
         }
 
-        $value = (string) $value;
-
-        if ($value !== '' && in_array($value[0], self::FORMULA_PREFIXES, true) && ! is_numeric($value)) {
-            return "'".$value;
-        }
-
-        return $value;
+        return FormulaGuard::text((string) $value);
     }
 
     /**

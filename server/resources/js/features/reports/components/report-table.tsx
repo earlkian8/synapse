@@ -1,20 +1,28 @@
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { badgeTone, formatCell } from '../lib';
-import type { ReportColumn, ReportRow } from '../types';
+import type { LayoutSort, ReportColumn, ReportRow } from '../types';
 
 /**
  * The report grid: a dense, bordered, sticky-headed table built for scanning long
  * runs of records. Numeric columns are right-aligned and tabular; badge columns get a
  * tone-coded chip. Designed to read like an ERP register, not a marketing card.
+ *
+ * The columns are the run's layout (ADR 0114); a heading sorts the whole result
+ * by its column — ascending, descending, then the report's own order again.
  */
 export function ReportTable({
     columns,
     rows,
     from,
+    sort,
+    onSort,
 }: {
     columns: ReportColumn[];
     rows: ReportRow[];
     from: number;
+    sort: LayoutSort | null;
+    onSort: (key: string) => void;
 }) {
     if (rows.length === 0) {
         return (
@@ -32,19 +40,60 @@ export function ReportTable({
                         <th className="sticky left-0 z-10 w-10 bg-muted/60 px-3 py-2 text-right text-[11px] font-semibold tracking-wide text-muted-foreground tabular-nums">
                             #
                         </th>
-                        {columns.map((column) => (
-                            <th
-                                key={column.key}
-                                className={cn(
-                                    'px-3 py-2 text-[11px] font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase',
-                                    column.align === 'right'
-                                        ? 'text-right'
-                                        : 'text-left',
-                                )}
-                            >
-                                {column.label}
-                            </th>
-                        ))}
+                        {columns.map((column) => {
+                            const direction =
+                                sort?.key === column.key
+                                    ? sort.direction
+                                    : null;
+                            const Icon =
+                                direction === 'asc'
+                                    ? ArrowUp
+                                    : direction === 'desc'
+                                      ? ArrowDown
+                                      : ArrowUpDown;
+
+                            return (
+                                <th
+                                    key={column.key}
+                                    aria-sort={
+                                        direction === 'asc'
+                                            ? 'ascending'
+                                            : direction === 'desc'
+                                              ? 'descending'
+                                              : undefined
+                                    }
+                                    className={cn(
+                                        'px-1.5 py-1 text-[11px] font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase',
+                                        column.align === 'right'
+                                            ? 'text-right'
+                                            : 'text-left',
+                                    )}
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={() => onSort(column.key)}
+                                        title={`Sort by ${column.label}`}
+                                        className={cn(
+                                            'group/sort inline-flex items-center gap-1 rounded px-1.5 py-1 uppercase transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                                            column.align === 'right' &&
+                                                'flex-row-reverse',
+                                            direction &&
+                                                'text-[#0a8f8f] dark:text-[#0ABFBF]',
+                                        )}
+                                    >
+                                        {column.label}
+                                        <Icon
+                                            className={cn(
+                                                'size-3 transition-opacity',
+                                                direction
+                                                    ? 'opacity-100'
+                                                    : 'opacity-0 group-hover/sort:opacity-60 group-focus-visible/sort:opacity-60',
+                                            )}
+                                        />
+                                    </button>
+                                </th>
+                            );
+                        })}
                     </tr>
                 </thead>
                 <tbody>

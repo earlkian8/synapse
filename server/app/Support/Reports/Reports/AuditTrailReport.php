@@ -6,6 +6,7 @@ use App\Models\ActivityLog;
 use App\Support\Reports\Concerns\BuildsReport;
 use App\Support\Reports\Report;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * The audit trail: a chronological record of user-facing changes across the system —
@@ -60,6 +61,8 @@ class AuditTrailReport implements Report
             ['key' => 'event', 'label' => 'Event', 'align' => 'left', 'type' => 'badge'],
             ['key' => 'description', 'label' => 'Action', 'align' => 'left', 'type' => 'text'],
             ['key' => 'subject', 'label' => 'Record', 'align' => 'left', 'type' => 'text'],
+            ['key' => 'module', 'label' => 'Module', 'align' => 'left', 'type' => 'text', 'optional' => true],
+            ['key' => 'ip_address', 'label' => 'IP address', 'align' => 'left', 'type' => 'text', 'optional' => true],
         ];
     }
 
@@ -84,6 +87,8 @@ class AuditTrailReport implements Report
                 'event' => ucfirst((string) $log->event),
                 'description' => $log->description ?? '—',
                 'subject' => $log->subject_label ?? '—',
+                'module' => filled($log->log_name) ? Str::headline((string) $log->log_name) : '—',
+                'ip_address' => $log->ip_address ?? '—',
             ])
             ->values();
     }

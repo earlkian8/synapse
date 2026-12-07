@@ -157,6 +157,9 @@ class PermissionRegistry
         'Product Tour' => [
             'product-tour.view' => 'See how people move through the product tour, stop by stop',
         ],
+        'Reports' => [
+            'reports.share-layouts' => 'Share report layouts with the whole company, and edit or remove the shared ones',
+        ],
         'Data Export' => [
             'data-export.view' => 'View the data export history',
             'data-export.create' => 'Export the workspace\'s records & download your archives',

@@ -69,6 +69,8 @@ class WorkforceMovementReport implements Report
             ['key' => 'department', 'label' => 'Department', 'align' => 'left', 'type' => 'text'],
             ['key' => 'employment_type', 'label' => 'Type', 'align' => 'left', 'type' => 'text'],
             ['key' => 'detail', 'label' => 'Detail', 'align' => 'left', 'type' => 'text'],
+            ['key' => 'employee_no', 'label' => 'Employee No', 'align' => 'left', 'type' => 'text', 'optional' => true],
+            ['key' => 'position', 'label' => 'Position', 'align' => 'left', 'type' => 'text', 'optional' => true],
         ];
     }
 
@@ -80,7 +82,7 @@ class WorkforceMovementReport implements Report
 
         if ($params['event'] !== 'separation') {
             $hires = Employee::query()
-                ->with('department:id,name')
+                ->with(['department:id,name', 'position:id,title'])
                 ->whereBetween('date_hired', [$start, $end])
                 ->get()
                 ->map(fn (Employee $employee): array => [
@@ -90,6 +92,8 @@ class WorkforceMovementReport implements Report
                     'department' => $employee->department?->name ?? '—',
                     'employment_type' => EmployeeMasterlistReport::TYPE_LABELS[$employee->employment_type] ?? $employee->employment_type,
                     'detail' => 'New hire',
+                    'employee_no' => $employee->employee_no ?? '—',
+                    'position' => $employee->position?->title ?? '—',
                 ]);
 
             $rows = $rows->concat($hires);
@@ -97,7 +101,11 @@ class WorkforceMovementReport implements Report
 
         if ($params['event'] !== 'hire') {
             $exits = OffboardingCase::query()
-                ->with('employee:id,first_name,middle_name,last_name,suffix,department_id', 'employee.department:id,name')
+                ->with(
+                    'employee:id,first_name,middle_name,last_name,suffix,employee_no,department_id,position_id',
+                    'employee.department:id,name',
+                    'employee.position:id,title',
+                )
                 ->where('status', 'completed')
                 ->whereNotNull('last_working_day')
                 ->whereBetween('last_working_day', [$start, $end])
@@ -109,6 +117,8 @@ class WorkforceMovementReport implements Report
                     'department' => $case->employee?->department?->name ?? '—',
                     'employment_type' => '—',
                     'detail' => self::EXIT_TYPE_LABELS[$case->type] ?? $case->type,
+                    'employee_no' => $case->employee?->employee_no ?? '—',
+                    'position' => $case->employee?->position?->title ?? '—',
                 ]);
 
             $rows = $rows->concat($exits);

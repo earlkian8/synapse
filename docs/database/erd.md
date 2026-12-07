@@ -1736,6 +1736,37 @@ erDiagram
 > this is an **export**: the organisation's rows, read at build time and written to a
 > ZIP on a private disk. The archive's contents are never stored in the database.
 
+### 12b. Report layouts
+
+How people lay out and download the reports. See
+[reports tables](./reports-tables.md) and
+[ADR 0114](../decisions/0114-people-lay-out-their-own-reports.md). A layout names its
+report by `report_key`, without a foreign key, because the reports are classes and
+not rows. Its downloads are made on request and never stored; each one is logged in
+`activity_logs` as `exported`.
+
+```mermaid
+erDiagram
+    USER |o--o{ REPORT_LAYOUT : keeps
+    USER ||--o{ REPORT_LAYOUT_DEFAULT : "opens on"
+    REPORT_LAYOUT ||--o{ REPORT_LAYOUT_DEFAULT : "is the default of"
+
+    REPORT_LAYOUT {
+        bigint id PK
+        bigint user_id FK "keeper; null once they are gone"
+        string report_key "e.g. employee-masterlist"
+        string name
+        boolean shared "offered to the whole company"
+        json settings "columns, sort, title, pdf, csv, excel"
+    }
+    REPORT_LAYOUT_DEFAULT {
+        bigint id PK
+        bigint user_id FK
+        string report_key "unique per user"
+        bigint report_layout_id FK
+    }
+```
+
 ---
 
 ## 13. Admin portal

@@ -9,6 +9,7 @@ export const EVENT_FILTERS = [
     { value: 'removed', label: 'Removed' },
     { value: 'restored', label: 'Restored' },
     { value: 'deleted', label: 'Deleted' },
+    { value: 'exported', label: 'Exported' },
 ] as const;
 
 export const PER_PAGE_OPTIONS = [10, 15, 25, 50, 100] as const;
@@ -68,6 +69,13 @@ export const EVENT_META: Record<string, EventStyle> = {
         text: 'text-amber-700 dark:text-amber-400',
         bg: 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20',
         dot: 'bg-amber-500',
+    },
+    // A report downloaded as a file (ADR 0114).
+    exported: {
+        label: 'Exported',
+        text: 'text-indigo-700 dark:text-indigo-400',
+        bg: 'bg-indigo-50 dark:bg-indigo-500/10 border-indigo-200 dark:border-indigo-500/20',
+        dot: 'bg-indigo-500',
     },
     restored: {
         label: 'Restored',

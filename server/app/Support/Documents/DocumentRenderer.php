@@ -37,11 +37,14 @@ class DocumentRenderer
 
     /**
      * A finished HTML page as a PDF. `$paper` is a named size, or the page's
-     * width and height in points.
+     * width and height in points. `$finish` is handed the laid-out document
+     * before it is written — to stamp what only exists once the pages do, such
+     * as "Page 2 of 5".
      *
      * @param  string|array{0: float, 1: float}  $paper
+     * @param  (\Closure(Dompdf): void)|null  $finish
      */
-    public function pdf(string $html, string|array $paper = 'A4', string $orientation = 'portrait'): string
+    public function pdf(string $html, string|array $paper = 'A4', string $orientation = 'portrait', ?\Closure $finish = null): string
     {
         $fonts = storage_path('fonts');
         File::ensureDirectoryExists($fonts);
@@ -59,6 +62,10 @@ class DocumentRenderer
         $dompdf->loadHtml($html, 'UTF-8');
         $dompdf->setPaper(is_array($paper) ? [0, 0, $paper[0], $paper[1]] : $paper, $orientation);
         $dompdf->render();
+
+        if ($finish !== null) {
+            $finish($dompdf);
+        }
 
         return (string) $dompdf->output();
     }

@@ -57,6 +57,9 @@ class HeadcountSummaryReport implements Report
             ['key' => 'contractual', 'label' => 'Contractual', 'align' => 'right', 'type' => 'number'],
             ['key' => 'part_time', 'label' => 'Part-time', 'align' => 'right', 'type' => 'number'],
             ['key' => 'on_leave', 'label' => 'On leave', 'align' => 'right', 'type' => 'number'],
+            ['key' => 'active', 'label' => 'Active', 'align' => 'right', 'type' => 'number', 'optional' => true],
+            ['key' => 'suspended', 'label' => 'Suspended', 'align' => 'right', 'type' => 'number', 'optional' => true],
+            ['key' => 'share', 'label' => 'Share of headcount', 'align' => 'right', 'type' => 'text', 'optional' => true],
         ];
     }
 
@@ -85,7 +88,14 @@ class HeadcountSummaryReport implements Report
             $rows->push($this->line('Unassigned', $unassigned));
         }
 
-        return $rows->values();
+        $total = $employees->count();
+
+        return $rows
+            ->map(fn (array $row): array => [
+                ...$row,
+                'share' => $total > 0 ? round($row['headcount'] / $total * 100, 1).'%' : '—',
+            ])
+            ->values();
     }
 
     /**
@@ -104,6 +114,8 @@ class HeadcountSummaryReport implements Report
             'contractual' => $group->where('employment_type', 'contractual')->count(),
             'part_time' => $group->where('employment_type', 'part_time')->count(),
             'on_leave' => $group->where('employment_status', 'on_leave')->count(),
+            'active' => $group->where('employment_status', 'active')->count(),
+            'suspended' => $group->where('employment_status', 'suspended')->count(),
         ];
     }
 

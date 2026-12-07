@@ -69,13 +69,22 @@ class RecruitmentPipelineReport implements Report
             ['key' => 'source', 'label' => 'Source', 'align' => 'left', 'type' => 'text'],
             ['key' => 'applied_at', 'label' => 'Applied', 'align' => 'left', 'type' => 'date'],
             ['key' => 'decided_at', 'label' => 'Decided', 'align' => 'left', 'type' => 'date'],
+            ['key' => 'phone', 'label' => 'Phone', 'align' => 'left', 'type' => 'text', 'optional' => true],
+            ['key' => 'location', 'label' => 'Location', 'align' => 'left', 'type' => 'text', 'optional' => true],
+            ['key' => 'headline', 'label' => 'Headline', 'align' => 'left', 'type' => 'text', 'optional' => true],
+            ['key' => 'years_experience', 'label' => 'Years of experience', 'align' => 'right', 'type' => 'number', 'optional' => true],
+            ['key' => 'rating', 'label' => 'Rating', 'align' => 'right', 'type' => 'number', 'optional' => true],
+            ['key' => 'days_open', 'label' => 'Days in pipeline', 'align' => 'right', 'type' => 'number', 'optional' => true],
         ];
     }
 
     public function rows(array $params): Collection
     {
         $query = JobApplication::query()
-            ->with(['applicant:id,first_name,last_name,email,source', 'jobPosting:id,title'])
+            ->with([
+                'applicant:id,first_name,last_name,email,phone,current_location,headline,years_experience,source',
+                'jobPosting:id,title',
+            ])
             ->whereNotNull('applied_at')
             ->whereDate('applied_at', '>=', $params['start'])
             ->whereDate('applied_at', '<=', $params['end']);
@@ -101,6 +110,15 @@ class RecruitmentPipelineReport implements Report
                 'source' => $application->applicant?->source ?? '—',
                 'applied_at' => $application->applied_at?->toDateString() ?? '',
                 'decided_at' => $application->decided_at?->toDateString() ?? '—',
+                'phone' => $application->applicant?->phone ?? '—',
+                'location' => $application->applicant?->current_location ?? '—',
+                'headline' => $application->applicant?->headline ?? '—',
+                'years_experience' => $application->applicant?->years_experience ?? '—',
+                'rating' => $application->rating ?? '—',
+                // Until decided, the days it has waited so far.
+                'days_open' => $application->applied_at
+                    ? (int) $application->applied_at->copy()->startOfDay()->diffInDays(($application->decided_at ?? now())->copy()->startOfDay())
+                    : '—',
             ])
             ->values();
     }

@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\Assistant\Contracts\ContributesTopicContext;
 use App\Services\Assistant\Retrieval\ContextSection;
 use App\Services\Assistant\ToolResult;
+use App\Support\Reports\Layouts\LayoutSettings;
 use App\Support\Reports\MlSignals;
 use App\Support\Reports\Report;
 use App\Support\Reports\ReportParameters;
@@ -377,7 +378,9 @@ class ReportsModule extends Module implements ContributesTopicContext
      */
     private function sampleRows(Report $report, Collection $rows): array
     {
-        $columns = array_slice($report->columns(), 0, self::SAMPLE_COLUMNS);
+        // The report's own columns only: a layout's extras (an email, a phone
+        // number) are for files people download, never for the model.
+        $columns = array_slice(LayoutSettings::standardColumns($report), 0, self::SAMPLE_COLUMNS);
 
         return $rows->take(self::SAMPLE_ROWS)->map(fn (array $row): string => 'Row: '.collect($columns)
             ->map(fn (array $c): string => $c['label'].' '.((string) ($row[$c['key']] ?? '') ?: '—'))

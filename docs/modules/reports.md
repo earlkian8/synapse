@@ -3,8 +3,8 @@
 The Reports module (`/reports`) is a **decision-support analytics workspace** under
 Analytics & AI. It turns the data spread across modules into views that answer the
 questions a manager actually has — *what's happening?*, *what changed?* and *why?* —
-with charts, machine-learning signals and an on-demand LLM narrative, all exportable
-for auditing. It adds **no new data**: every report reads the same tenant-scoped models
+with charts, machine-learning signals and an on-demand LLM narrative. Each report can
+be laid out the way a person needs it and downloaded as PDF, Excel or CSV. It adds **no new data**: every report reads the same tenant-scoped models
 the rest of the app does (through the global `OrganizationScope`) and reuses the
 canonical query classes, so a report's figures match their source module exactly.
 
@@ -17,7 +17,7 @@ snapshot of the view. There is no separate "report page" to navigate to.
 
 A report is a single class implementing `App\Support\Reports\Report`. It owns its
 filters, columns, rows, **charts** and summary — one source feeding the inline table,
-the totals, the charts, the CSV export *and* the LLM digest, so they can never disagree.
+the totals, the charts, the downloads *and* the LLM digest, so they can never disagree.
 
 | Piece | File | Role |
 | --- | --- | --- |
@@ -28,7 +28,11 @@ the totals, the charts, the CSV export *and* the LLM digest, so they can never d
 | `MlSignals` | `app/Support/Reports/MlSignals.php` | Decision signals from the **persisted** ML runs. |
 | `ReportInsights` | `app/Support/Reports/ReportInsights.php` | The LLM decision-support generator. |
 | `ReportParameters` | `app/Support/Reports/ReportParameters.php` | Raw filter input → a report's declared, validated params (workspace and assistant). |
-| `ReportController` | `app/Http/Controllers/Report/ReportController.php` | Workspace, CSV `export`, AI `insights`. |
+| `ReportController` | `app/Http/Controllers/Report/ReportController.php` | Workspace, `export` (PDF, Excel, CSV), AI `insights`. |
+| `LayoutSettings` | `app/Support/Reports/Layouts/LayoutSettings.php` | A layout read against its report: columns, headings, sort, title, file options. |
+| `ReportLayouts` | `app/Support/Reports/Layouts/ReportLayouts.php` | Which layout a run uses; saving, sharing, removing, defaults. |
+| `ReportLayoutController` | `app/Http/Controllers/Report/ReportLayoutController.php` | Layout routes. |
+| `ReportExporter` + writers | `app/Support/Reports/Exports/` | One run (`ReportExport`) written by `CsvReportWriter`, `ExcelReportWriter` or `PdfReportWriter`. |
 
 ### The reports
 
@@ -73,8 +77,9 @@ Three layers turn a table into a decision:
    report, re-runs it from the same filters server-side (never trusting client numbers),
    and returns the LLM result as JSON. The panel is remounted per report+filters, so a
    stale narrative is never shown against changed figures.
-3. **Export** (`GET /reports/{report}/export`) streams the full result set as CSV,
-   carrying the active filters so the file matches the screen.
+3. **Export** (`GET /reports/{report}/export?format=pdf|xlsx|csv`) downloads the full
+   result set, carrying the active filters and layout so the file matches the screen.
+   CSV is the default when no format is given.
 
 Filters are declarative, so the runner renders any report without bespoke code, and every
 control patches the URL and re-fetches.
@@ -100,6 +105,91 @@ strangers: an applicant's name comes from the public careers page. Every value i
 cleaned to one bounded line. The prompt has a security block that treats the digest
 as data and reports steering attempts, and the answer's fields come back as plain text
 whatever shape the model returned. Before, a non-string `headline` threw.
+
+## Layouts
+
+People lay a report out for themselves ([ADR 0114](../decisions/0114-people-lay-out-their-own-reports.md)).
+A **layout** is the chosen columns in order, each under the report's heading or the
+person's own, plus a sort, a title, and how each file is made.
+
+### Columns: the report's own and its extras
+
+`columns()` declares every column a report can show. A column marked `'optional' =>
+true` is an **extra**: it is not shown until somebody adds it, but `rows()` fills it on
+every row. `LayoutSettings::standardColumns()` returns the report's own columns, the
+ones without the flag; the standard layout is those, in order.
+
+| Report | Extras |
+| --- | --- |
+| Employee Masterlist | First / middle / last name, email, phone, gender, civil status, manager, date regularized, years of service |
+| Headcount Summary | Active, suspended, share of headcount |
+| Workforce Movement | Employee no, position |
+| Attendance Summary | Half days, holidays, late and undertime minutes, regular / approved OT / night / rest day / holiday hours |
+| Leave Ledger | Position, half day, reason, filed on, reviewed by, reviewed on, review note |
+| Recruitment Pipeline | Phone, location, headline, years of experience, rating, days in pipeline |
+| Attrition Risk, Promotion Readiness, Performance Forecast | Email |
+| Audit Trail | Module, IP address |
+
+**Never a column:** `EmployeeDisclosure::WITHHELD`, which covers pay, TIN / SSS /
+PhilHealth / Pag-IBIG, bank details, home address and birth date. A test fails if a
+report declares one. **Never sent to a model:** the AI digest and the assistant sample
+only the standard columns, so an extra never reaches Gemini.
+
+### How a run picks its layout
+
+The URL carries it, so a link reopens the view and a download matches it:
+
+- `layout=<hashid>`: a saved layout the user may use (their own or a shared one);
+- `layout=standard`: the report as designed, even when the user has a default;
+- neither: the user's default for the report, else the standard layout;
+- `view=<json>`: a layout being tried out (*Apply without saving*), read like any
+  stored layout. The workspace marks it *unsaved changes*.
+
+Everything goes through `LayoutSettings::from()`. Unknown columns are dropped, a sort
+must be on a chosen column, headings are capped at 60 characters and titles at 100,
+and file options must be among their choices. Rows are sorted (blanks last either
+way) and cut to the chosen columns. Totals and charts come from every row first.
+
+### Saved and shared layouts
+
+- Saved by name per report and per person (unique among their own). Routes:
+  `POST /reports/{report}/layouts`, `PUT|DELETE /reports/{report}/layouts/{layout}`,
+  `PUT /reports/{report}/default-layout`.
+- **Sharing** with the company takes `reports.share-layouts` (HR Managers by default).
+  A shared layout is offered to everyone who may run the report. Only its keeper, or
+  someone who may share, can change or remove it. Taking it back clears it as anyone
+  else's default.
+- **Default:** each person picks the layout a report opens on
+  (`report_layout_defaults`). It goes when the layout goes.
+- Saving, changing and removing are logged (`reports` log).
+
+### Files
+
+| Format | Made by | What it carries |
+| --- | --- | --- |
+| PDF | `PdfReportWriter` (Dompdf, `documents/report.blade.php`) | Paper A4 / Letter / Legal; orientation portrait, landscape or *fit columns* (landscape past six). Optional: letterhead, what it covers (filters, rows, generated by and when), totals, charts (bars; donuts as proportion bars), row numbers, "Page 2 of 5" footers, prepared-by / noted-by signature lines. At most **1,000 rows** (`ROW_LIMIT`); the register is drawn as fixed-width tables of fifty rows so Dompdf stays near 9 ms a row. |
+| Excel | `ExcelReportWriter` (PhpSpreadsheet) | The table on sheet one: typed numbers and dates, bold frozen header, filter buttons, sized columns, print setup on the layout's paper with the header repeated. Optional *About* sheet: report, filters, who and when, totals, chart figures. All text written as text. |
+| CSV | `CsvReportWriter` | Comma, semicolon or tab; UTF-8 byte-order mark on by default. Formula-looking text is prefixed with `'` (`FormulaGuard`). |
+
+Every download is logged as `exported` with its format, row count, columns and filters.
+File names are the layout's title, slugged, then the time on the company's clock.
+
+### The workspace
+
+- **Layout menu:** the standard layout, *Your layouts*, *Shared with the company*.
+  When the view has unsaved changes, it offers *Save to "…"*, *Save as new layout…*
+  and *Discard changes*. It also sets or clears the default, and opens *Rename or
+  share…* and *Remove layout…*.
+- **Customize** opens the layout sheet:
+  - *Columns:* drag or arrow to reorder, type over a heading to rename it, add from
+    *More from this report* and *Extra fields*;
+  - *Sort and title*;
+  - *File options*;
+  - beside them, a live miniature of the printed page at its real paper size and
+    orientation.
+- **Column headings** sort the table: ascending, descending, then the report's order.
+- **Download:** PDF (disabled past the row limit, with the reason), Excel, CSV, and
+  *Print this page*.
 
 ## The assistant
 
@@ -132,5 +222,6 @@ It is read-only, and it is offered to anyone who may run at least one report.
    if it's new. ML signals attach automatically for the `Workforce`/`Attendance` groups
    (see `MlSignals::SIGNAL_GROUPS`).
 
-The charts, CSV export, print and AI insights all work off the contract — nothing else
-is needed.
+The charts, downloads, layouts, print and AI insights all work off the contract;
+nothing else is needed. To offer extras, add them to `columns()` with `'optional' =>
+true` and fill them in `rows()`. Never add a column on `EmployeeDisclosure::WITHHELD`.

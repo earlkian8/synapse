@@ -1,26 +1,28 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Download, FileSpreadsheet, Printer } from 'lucide-react';
+import { FileSpreadsheet } from 'lucide-react';
 import { useCallback } from 'react';
-import { Button } from '@/components/ui/button';
 import { InsightsPanel } from '@/features/reports/components/insights-panel';
+import { LayoutToolbar } from '@/features/reports/components/layout-toolbar';
 import { ReportCharts } from '@/features/reports/components/report-charts';
 import { ReportFilters } from '@/features/reports/components/report-filters';
 import { ReportPagination } from '@/features/reports/components/report-pagination';
 import { ReportRail } from '@/features/reports/components/report-rail';
 import { ReportSignals } from '@/features/reports/components/report-signals';
 import { ReportTable } from '@/features/reports/components/report-table';
-import { exportUrl } from '@/features/reports/lib';
+import { layoutParams } from '@/features/reports/lib';
 import type {
     ActiveReport,
     ReportsWorkspaceProps,
 } from '@/features/reports/types';
+import { useLayoutActions } from '@/features/reports/use-layout-actions';
 
 /**
  * The Reports analytics workspace: a single page with a report rail on the left and
  * the selected report rendered inline on the right — its decision-making charts, the
  * model signals, on-demand AI insights, totals and table. Switching reports and
  * changing filters are partial visits (`only: ['active']`), so the rail never reloads
- * and the URL stays a reproducible snapshot of the view.
+ * and the URL stays a reproducible snapshot of the view — its layout included
+ * (ADR 0114), so filtering or paging never drops the columns somebody chose.
  */
 export default function ReportsWorkspace() {
     const { reports, active } = usePage<ReportsWorkspaceProps>().props;
@@ -48,6 +50,7 @@ export default function ReportsWorkspace() {
             reload({
                 report: active.key,
                 ...active.applied,
+                ...layoutParams(active),
                 per_page: active.meta.per_page,
                 ...overrides,
             });
@@ -88,9 +91,16 @@ export default function ReportsWorkspace() {
                         </aside>
                         <div className="min-w-0 flex-1">
                             <ActiveReportView
+                                key={active.key}
                                 active={active}
+                                navigate={reload}
                                 onFilter={(patch) => go({ ...patch, page: 1 })}
-                                onReset={() => selectReport(active.key)}
+                                onReset={() =>
+                                    reload({
+                                        report: active.key,
+                                        ...layoutParams(active),
+                                    })
+                                }
                                 onPage={(page) => go({ page })}
                                 onPerPage={(perPage) =>
                                     go({ per_page: perPage, page: 1 })
@@ -115,18 +125,21 @@ export default function ReportsWorkspace() {
 
 function ActiveReportView({
     active,
+    navigate,
     onFilter,
     onReset,
     onPage,
     onPerPage,
 }: {
     active: ActiveReport;
+    navigate: (params: Record<string, string | number>) => void;
     onFilter: (patch: Record<string, string>) => void;
     onReset: () => void;
     onPage: (page: number) => void;
     onPerPage: (perPage: number) => void;
 }) {
     const generatedAt = new Date().toLocaleString();
+    const actions = useLayoutActions(active, navigate);
 
     return (
         <div className="flex flex-col gap-4">
@@ -140,25 +153,7 @@ function ActiveReportView({
                         {active.description}
                     </p>
                 </div>
-                <div className="flex items-center gap-2">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => window.print()}
-                    >
-                        <Printer className="size-4" />
-                        Print
-                    </Button>
-                    <Button asChild size="sm">
-                        <a
-                            href={exportUrl(active.key, active.applied)}
-                            download
-                        >
-                            <Download className="size-4" />
-                            Export CSV
-                        </a>
-                    </Button>
-                </div>
+                <LayoutToolbar active={active} actions={actions} />
             </div>
 
             <ReportSignals signals={active.signals} />
@@ -210,6 +205,8 @@ function ActiveReportView({
                     columns={active.columns}
                     rows={active.rows}
                     from={active.meta.from || 1}
+                    sort={active.layout.settings.sort}
+                    onSort={actions.sortBy}
                 />
 
                 <ReportPagination

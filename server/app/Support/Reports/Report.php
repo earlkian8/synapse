@@ -49,6 +49,12 @@ interface Report
      * Column definitions, in display order: `key`, `label`, and an optional
      * `align` (left|right) and `type` (text|number|date|badge) for the renderer.
      *
+     * A column marked `optional` is an extra a layout may add (ADR 0114): not
+     * shown until somebody chooses it, and never read by the assistant or the
+     * AI insights. `rows()` still fills it, on every row. Nothing a person keeps
+     * private for their own safety or pay — see EmployeeDisclosure::WITHHELD —
+     * is ever a column, optional or not.
+     *
      * @return list<array<string, mixed>>
      */
     public function columns(): array;

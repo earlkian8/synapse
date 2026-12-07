@@ -61,6 +61,20 @@ class ReportRegistry
     }
 
     /**
+     * A report the user may run, by slug — 404 when there is none, 403 when it
+     * is not theirs to run. Every report route comes through here.
+     */
+    public function authorizedFor(User $user, string $key): Report
+    {
+        $report = $this->find($key);
+
+        abort_if($report === null, 404);
+        abort_unless($user->hasPermissionTo($report->permission()), 403);
+
+        return $report;
+    }
+
+    /**
      * The reports the given user may view, in hub order.
      *
      * @return Collection<int, Report>

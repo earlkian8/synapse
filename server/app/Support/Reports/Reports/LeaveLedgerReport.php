@@ -71,6 +71,13 @@ class LeaveLedgerReport implements Report
             ['key' => 'end_date', 'label' => 'To', 'align' => 'left', 'type' => 'date'],
             ['key' => 'days', 'label' => 'Days', 'align' => 'right', 'type' => 'number'],
             ['key' => 'status', 'label' => 'Status', 'align' => 'left', 'type' => 'badge'],
+            ['key' => 'position', 'label' => 'Position', 'align' => 'left', 'type' => 'text', 'optional' => true],
+            ['key' => 'half_day', 'label' => 'Half day', 'align' => 'left', 'type' => 'text', 'optional' => true],
+            ['key' => 'reason', 'label' => 'Reason', 'align' => 'left', 'type' => 'text', 'optional' => true],
+            ['key' => 'filed_on', 'label' => 'Filed on', 'align' => 'left', 'type' => 'date', 'optional' => true],
+            ['key' => 'reviewed_by', 'label' => 'Reviewed by', 'align' => 'left', 'type' => 'text', 'optional' => true],
+            ['key' => 'reviewed_on', 'label' => 'Reviewed on', 'align' => 'left', 'type' => 'date', 'optional' => true],
+            ['key' => 'review_note', 'label' => 'Review note', 'align' => 'left', 'type' => 'text', 'optional' => true],
         ];
     }
 
@@ -78,8 +85,10 @@ class LeaveLedgerReport implements Report
     {
         $query = LeaveRequest::query()
             ->with([
-                'employee:id,first_name,middle_name,last_name,suffix,employee_no,department_id',
+                'employee:id,first_name,middle_name,last_name,suffix,employee_no,department_id,position_id',
                 'employee.department:id,name',
+                'employee.position:id,title',
+                'reviewer:id,first_name,middle_name,last_name,suffix',
                 'type:id,name',
             ])
             ->whereDate('start_date', '>=', $params['start'])
@@ -109,6 +118,13 @@ class LeaveLedgerReport implements Report
                 'end_date' => $request->end_date?->toDateString() ?? '',
                 'days' => (float) $request->days,
                 'status' => self::STATUS_LABELS[$request->status] ?? $request->status,
+                'position' => $request->employee?->position?->title ?? '—',
+                'half_day' => $request->is_half_day ? 'Yes'.($request->half_day_period ? ' ('.$request->half_day_period.')' : '') : 'No',
+                'reason' => filled($request->reason) ? $request->reason : '—',
+                'filed_on' => $request->created_at?->toDateString() ?? '',
+                'reviewed_by' => $request->reviewer?->full_name ?? '—',
+                'reviewed_on' => $request->reviewed_at?->toDateString() ?? '',
+                'review_note' => filled($request->review_note) ? $request->review_note : '—',
             ])
             ->values();
     }

@@ -1,4 +1,4 @@
-**Analytics & AI** → **Reports** turns the records spread across SYNAPSE into ready-made reports, each with charts, filters, an export and an optional AI analysis. A report's figures always match the screen they come from, because they are read from the same records.
+**Analytics & AI** → **Reports** turns the records spread across SYNAPSE into ready-made reports, each with charts, filters, an optional AI analysis, and downloads in PDF, Excel and CSV laid out the way you choose. A report's figures always match the screen they come from, because they are read from the same records.
 
 ## The reports
 
@@ -19,13 +19,38 @@ You see the reports your role allows — each needs the permission to view the m
 
 ## Running a report
 
-Pick a report from the list on the left; it opens alongside. Each one has its own filters — a date range, a month, a department, a status, a search — and changing one updates the report straight away. The address in your browser always reproduces exactly what you see, so you can bookmark it or send it to a colleague who has the same access.
+Pick a report from the list on the left; it opens alongside. Each one has its own filters — a date range, a month, a department, a status, a search — and changing one updates the report straight away. The address in your browser always reproduces exactly what you see, layout included, so you can bookmark it or send it to a colleague who has the same access.
 
 Charts are drawn from the **whole** result, not only the page of rows on screen. Workforce and attendance reports also show the latest **prediction signals** — from attrition risk, promotion readiness and the performance forecast — each linking to its page.
 
-## Exporting
+## Laying out a report
 
-**Export** downloads the full result as a CSV spreadsheet, with your current filters.
+Each report starts on its **standard layout**: the columns it was designed with. Choose **Customize** to make it yours:
+
+- **Columns:** drag a column, or use its arrows, to put it in order. Remove the ones you don't need with **×**. Add more from **More from this report** and **Extra fields**. The masterlist, for example, offers email, phone, manager, date regularized and years of service. To rename a column in your layout, type over its heading.
+- **Sort and title:** sort the rows by any column you show, and give the files a title of your own.
+- **File options:** paper, orientation, and what the PDF carries (letterhead, filters, totals, charts, row numbers, page numbers, signature lines). You can also turn the Excel *About* sheet on or off, and choose the CSV separator.
+
+The page beside the options is a miniature of the printed PDF, and it changes as you go. You can also sort the table straight from its column headings.
+
+**Apply without saving** tries the layout out. **Save as new layout…** keeps it by name, so you can open it again from the layout menu next to **Customize**. There you can also make a layout the one the report opens on, rename it or remove it.
+
+> [!NOTE]
+> Totals and charts always count every row your filters match, whatever columns you choose. Pay, government numbers, bank details, home address and birth date are never available in reports.
+
+### Sharing a layout with the company
+
+If your role may share layouts, switch on **Share with the company** when you save. Everyone who can run that report then finds it under **Shared with the company**. They can use it and open the report on it, but only you, and others who may share layouts, can change it.
+
+## Downloading
+
+**Download** gives you the full result, laid out as you see it:
+
+- **PDF:** to print, sign or send. Up to 1,000 rows; narrow the filters for more, or use Excel.
+- **Excel:** to sort, filter and total. Numbers and dates are real numbers and dates, the header stays in place, and each column has a filter button.
+- **CSV:** to import into another system.
+
+Each download is recorded in the activity log.
 
 ## AI insights
 

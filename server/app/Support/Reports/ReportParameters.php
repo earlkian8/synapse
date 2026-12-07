@@ -82,6 +82,45 @@ class ReportParameters
     }
 
     /**
+     * Resolved params in words, one line per filter, as a printed report states
+     * what it covers: "Department — Finance", "Period — Jan 1, 2026 – Mar 31, 2026".
+     * An empty search is left out; it narrowed nothing.
+     *
+     * @param  array<string, mixed>  $params
+     * @return list<array{label: string, value: string}>
+     */
+    public function describe(Report $report, array $params): array
+    {
+        $lines = [];
+
+        foreach ($report->filters() as $filter) {
+            $key = $filter['key'];
+
+            $value = match ($filter['type']) {
+                'daterange' => $this->day($params['start'] ?? null).' – '.$this->day($params['end'] ?? null),
+                'month' => is_string($params[$key] ?? null)
+                    ? Carbon::createFromFormat('!Y-m', $params[$key])->format('F Y')
+                    : '',
+                'select' => (string) (collect($filter['options'] ?? [])
+                    ->firstWhere('value', (string) ($params[$key] ?? ''))['label'] ?? ''),
+                'search' => filled($params[$key] ?? null) ? '“'.$params[$key].'”' : '',
+                default => '',
+            };
+
+            if ($value !== '') {
+                $lines[] = ['label' => (string) $filter['label'], 'value' => $value];
+            }
+        }
+
+        return $lines;
+    }
+
+    private function day(mixed $date): string
+    {
+        return is_string($date) ? Carbon::createFromFormat('!Y-m-d', $date)->format('M j, Y') : '';
+    }
+
+    /**
      * A select's value: one of its options by value, else by label, else its
      * default.
      *

@@ -39,7 +39,7 @@ trait ReadsPredictionRun
      */
     protected function applyPersonFilters(Builder $query, array $params, string $tierColumn, string $tierParam): void
     {
-        $query->with(['employee:id,first_name,middle_name,last_name,suffix,employee_no,department_id,position_id', 'employee.department:id,name', 'employee.position:id,title']);
+        $query->with(['employee:id,first_name,middle_name,last_name,suffix,employee_no,email,department_id,position_id', 'employee.department:id,name', 'employee.position:id,title']);
 
         if (($params['department'] ?? 'all') !== 'all') {
             $query->whereHas('employee', fn (Builder $q) => $q->where('department_id', (int) $params['department']));
@@ -66,6 +66,7 @@ trait ReadsPredictionRun
             ['key' => 'full_name', 'label' => 'Name', 'align' => 'left', 'type' => 'text'],
             ['key' => 'department', 'label' => 'Department', 'align' => 'left', 'type' => 'text'],
             ['key' => 'position', 'label' => 'Position', 'align' => 'left', 'type' => 'text'],
+            ['key' => 'email', 'label' => 'Email', 'align' => 'left', 'type' => 'text', 'optional' => true],
         ];
     }
 
@@ -79,6 +80,7 @@ trait ReadsPredictionRun
             'full_name' => $employee?->full_name ?? 'Former employee',
             'department' => $employee?->department?->name ?? 'No department',
             'position' => $employee?->position?->title ?? '—',
+            'email' => $employee?->email ?? '—',
         ];
     }
 

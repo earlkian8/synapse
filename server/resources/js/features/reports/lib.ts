@@ -7,7 +7,13 @@ import {
     Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import type { ReportColumn } from './types';
+import type {
+    ActiveReport,
+    ExportFormat,
+    LayoutSettings,
+    PaperSize,
+    ReportColumn,
+} from './types';
 
 /**
  * Map a badge label to a tone class set. Keyed on the canonical states across the
@@ -95,22 +101,95 @@ export function formatCell(
     return String(value);
 }
 
-/** Build the export URL for a report, carrying the active filters. */
-export function exportUrl(
-    key: string,
-    applied: Record<string, string>,
-): string {
-    const params = new URLSearchParams();
+/**
+ * The query that reopens the run's layout (ADR 0114): the saved layout by id —
+ * or `standard`, when the person has a default to opt out of — and, while it
+ * has unsaved changes, the changed layout itself as `view`.
+ */
+export function layoutParams(active: ActiveReport): Record<string, string> {
+    const params: Record<string, string> = {};
 
-    for (const [name, value] of Object.entries(applied)) {
+    if (active.layout.id) {
+        params.layout = active.layout.id;
+    } else if (active.default_layout) {
+        params.layout = 'standard';
+    }
+
+    if (active.layout.modified) {
+        params.view = JSON.stringify(active.layout.settings);
+    }
+
+    return params;
+}
+
+/** Build a download URL for the run: its filters and its layout, in one format. */
+export function exportUrl(active: ActiveReport, format: ExportFormat): string {
+    const params = new URLSearchParams({ format });
+
+    for (const [name, value] of Object.entries(active.applied)) {
         if (value !== '' && value !== 'all') {
             params.set(name, value);
         }
     }
 
-    const query = params.toString();
+    for (const [name, value] of Object.entries(layoutParams(active))) {
+        params.set(name, value);
+    }
 
-    return `/reports/${key}/export${query ? `?${query}` : ''}`;
+    return `/reports/${active.key}/export?${params.toString()}`;
+}
+
+/**
+ * A layout as the server will keep it: headings trimmed, and a heading that is
+ * empty or the report's own stored as none — so comparing two layouts compares
+ * what they do, not how they were typed.
+ */
+export function normalizeLayout(
+    settings: LayoutSettings,
+    available: ReportColumn[],
+): LayoutSettings {
+    const own = new Map(available.map((column) => [column.key, column.label]));
+
+    return {
+        ...settings,
+        title: settings.title.trim(),
+        columns: settings.columns.map((column) => {
+            const label = column.label?.trim().replace(/\s+/g, ' ') ?? '';
+
+            return {
+                key: column.key,
+                label:
+                    label === '' || label === own.get(column.key)
+                        ? null
+                        : label,
+            };
+        }),
+    };
+}
+
+export function sameLayout(a: LayoutSettings, b: LayoutSettings): boolean {
+    return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** The printed page's width and height in millimetres, portrait. */
+export const PAPER_SIZES: Record<
+    PaperSize,
+    { label: string; width: number; height: number }
+> = {
+    a4: { label: 'A4', width: 210, height: 297 },
+    letter: { label: 'Letter', width: 216, height: 279 },
+    legal: { label: 'Legal', width: 216, height: 356 },
+};
+
+/** Mirrors LayoutSettings::orientation(): `auto` turns landscape past six columns. */
+export function pdfOrientation(
+    settings: LayoutSettings,
+): 'portrait' | 'landscape' {
+    if (settings.pdf.orientation !== 'auto') {
+        return settings.pdf.orientation;
+    }
+
+    return settings.columns.length > 6 ? 'landscape' : 'portrait';
 }
 
 /** An icon for a report's section, used on the hub. */
