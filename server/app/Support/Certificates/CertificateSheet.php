@@ -31,9 +31,10 @@ final class CertificateSheet
     private const TITLE_FACTOR = ['script' => 1.3, 'serif' => 1.0, 'sans' => 0.9, 'display' => 0.88];
 
     /** A face's average letter width, in ems — to tell when a line will not fit. */
-    private const LETTER_WIDTH = ['script' => 0.44, 'serif' => 0.5, 'sans' => 0.56, 'display' => 0.74];
+    public const LETTER_WIDTH = ['script' => 0.44, 'serif' => 0.5, 'sans' => 0.56, 'display' => 0.74];
 
-    private const PT = 0.3528;
+    /** Millimetres in a point. */
+    public const PT = 0.3528;
 
     /** Dompdf's own allowance on a face's height (its `fontHeightRatio`). */
     private const PDF_HEIGHT_RATIO = 1.1;
@@ -54,6 +55,7 @@ final class CertificateSheet
         $short = min($w, $h);
         $portrait = $h > $w;
 
+        $artwork = $layout === 'artwork';
         $scale = $layout === 'letter'
             ? self::clamp($w / 210, 0.92, 1.2)
             : self::clamp($w / 297, 0.74, 1.06);
@@ -64,7 +66,7 @@ final class CertificateSheet
         $contentWidth = self::contentWidth($layout, $w, $short, $inset, $portrait);
 
         $type = self::TYPE[match ($layout) {
-            'heritage', 'gala', 'geometric' => 'centered',
+            'heritage', 'gala', 'geometric', 'artwork' => 'centered',
             default => $layout,
         }];
         $factor = fn (string $role): float => CertificateCatalogue::SIZES[$design['sizes'][$role]];
@@ -99,12 +101,13 @@ final class CertificateSheet
             $meta = array_values(array_filter($meta, fn (array $item): bool => $item['label'] !== $label));
         }
 
-        return [
+        $sheet = [
             'screen' => $screen,
             'documentTitle' => $certificate->documentTitle(),
             'layout' => $layout,
             'portrait' => $portrait,
-            'border' => $design['border'],
+            // Artwork carries its own frame.
+            'border' => $artwork ? 'none' : $design['border'],
             'w' => self::r($w),
             'h' => self::r($h),
             'short' => self::r($short),
@@ -123,7 +126,7 @@ final class CertificateSheet
                 'body' => CertificateFonts::stack($design['fonts']['body']),
                 'headingCategory' => $categories['heading'],
             ],
-            'fontFaces' => CertificateFonts::faces(array_values($design['fonts']), $screen),
+            'fontFaces' => CertificateFonts::faces([...array_values($design['fonts']), ...($artwork ? CertificateArtwork::fonts($design) : [])], $screen),
             'pt' => [
                 'title' => self::r($titlePt),
                 'subtitle' => self::r($type['subtitle'] * $scale * $factor('body')),
@@ -138,8 +141,11 @@ final class CertificateSheet
             'company' => $company,
             'logo' => $design['logo']['show'] ? $company['logo'] : null,
             'logoHeight' => self::r($logoHeight),
-            'background' => CertificateAssets::embed($design['background']['image'], $w / $h),
-            'backgroundOpacity' => round($design['background']['opacity'] / 100, 2),
+            // Artwork is the page itself, at full strength, sharp enough to print.
+            'background' => $artwork
+                ? CertificateAssets::embed($design['artwork']['image'], $w / $h, $screen ? CertificateAssets::SCREEN_PIXELS : CertificateAssets::ARTWORK_PIXELS)
+                : CertificateAssets::embed($design['background']['image'], $w / $h, $screen ? CertificateAssets::SCREEN_PIXELS : CertificateAssets::BACKGROUND_PIXELS),
+            'backgroundOpacity' => $artwork ? 1 : round($design['background']['opacity'] / 100, 2),
             'title' => CertificateText::line($content['title'], $values),
             'subtitle' => CertificateText::line($content['subtitle'], $values),
             'name' => $name,
@@ -158,10 +164,14 @@ final class CertificateSheet
             'meta' => $meta,
             'dateCell' => $dateCell,
             'qr' => $verify === null ? null : [...$verify, 'size' => self::r($qr)],
-            'ornaments' => self::ornaments($layout, $design['border'], $colors),
+            'ornaments' => self::ornaments($layout, $artwork ? 'none' : $design['border'], $colors),
             'cornerSize' => self::r($short * 0.09),
             'anglesSize' => self::r($short * 0.34),
         ];
+
+        $sheet['artwork'] = $artwork ? CertificateArtwork::place($certificate, $sheet, $screen) : [];
+
+        return $sheet;
     }
 
     /**
@@ -342,7 +352,7 @@ final class CertificateSheet
      * whatever undoes the renderer sizing a line by the face's own height, so
      * a line is as tall in the PDF as in the browser.
      */
-    private static function lineFactor(string $font, bool $screen): float
+    public static function lineFactor(string $font, bool $screen): float
     {
         if ($screen) {
             return 1.0;

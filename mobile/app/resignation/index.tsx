@@ -2,11 +2,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm';
 import { EmptyState, ErrorState } from '@/components/ui/empty-state';
 import { ListRow, ListSection } from '@/components/ui/list';
 import { Page } from '@/components/ui/page';
@@ -36,6 +37,7 @@ export default function ResignationScreen() {
   const { colors, status, readable, radius, squircle } = useTheme();
   const router = useRouter();
   const toast = useToast();
+  const confirm = useConfirm();
   const [opening, setOpening] = useState(false);
 
   const { data, loading, refreshing, refresh, error, reload } = useQuery<{ data: MyExit }>(() => offboardingApi.show(), []);
@@ -43,22 +45,22 @@ export default function ResignationScreen() {
   const pending = me?.resignations.find((r) => r.status === 'pending') ?? null;
 
   const withdraw = (resignation: MyResignation) =>
-    Alert.alert('Withdraw your resignation?', 'HR stops reviewing it. You can file a new one later.', [
-      { text: 'Keep it', style: 'cancel' },
-      {
-        text: 'Withdraw',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await offboardingApi.withdraw(resignation.id);
-            toast.show('Resignation withdrawn.', 'success');
-            reload();
-          } catch (e) {
-            toast.show(e instanceof ApiError ? e.message : 'Couldn’t withdraw it. Try again.', 'error');
-          }
-        },
+    void confirm({
+      title: 'Withdraw your resignation?',
+      message: 'HR stops reviewing it. You can file a new one later.',
+      confirmLabel: 'Withdraw',
+      cancelLabel: 'Keep it',
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await offboardingApi.withdraw(resignation.id);
+          toast.show('Resignation withdrawn.', 'success');
+          reload();
+        } catch (e) {
+          toast.show(e instanceof ApiError ? e.message : 'Couldn’t withdraw it. Try again.', 'error');
+        }
       },
-    ]);
+    });
 
   const openCertificate = async () => {
     setOpening(true);

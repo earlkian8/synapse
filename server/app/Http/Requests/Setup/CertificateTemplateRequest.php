@@ -31,6 +31,8 @@ class CertificateTemplateRequest extends FormRequest
             'kind' => [Rule::requiredIf(fn (): bool => $this->template() === null), Rule::in(CertificateCatalogue::KINDS)],
             'is_default' => ['boolean'],
             ...self::designRules(),
+            // A design on the company's own artwork is nothing without it.
+            'design.artwork.image' => ['nullable', 'required_if:design.layout,artwork', 'string', self::ownPicture()],
         ];
     }
 
@@ -79,6 +81,22 @@ class CertificateTemplateRequest extends FormRequest
             'design.show.qr' => ['required', 'boolean'],
             'design.show.number' => ['required', 'boolean'],
             'design.show.dates' => ['required', 'boolean'],
+            'design.artwork' => ['sometimes', 'array'],
+            'design.artwork.image' => ['nullable', 'string', self::ownPicture()],
+            'design.artwork.elements' => ['sometimes', 'array:'.implode(',', array_keys(CertificateCatalogue::ARTWORK_ELEMENTS))],
+            'design.artwork.elements.*' => ['array'],
+            'design.artwork.elements.*.show' => ['sometimes', 'boolean'],
+            'design.artwork.elements.*.x' => ['sometimes', 'numeric', 'min:0', 'max:100'],
+            'design.artwork.elements.*.y' => ['sometimes', 'numeric', 'min:0', 'max:100'],
+            'design.artwork.elements.*.w' => ['sometimes', 'numeric', 'min:'.CertificateCatalogue::ARTWORK_MIN_BOX, 'max:100'],
+            'design.artwork.elements.*.h' => ['sometimes', 'numeric', 'min:'.CertificateCatalogue::ARTWORK_MIN_BOX, 'max:100'],
+            'design.artwork.elements.*.font' => ['sometimes', Rule::in($fonts)],
+            'design.artwork.elements.body.font' => ['sometimes', Rule::in($bodyFonts)],
+            'design.artwork.elements.*.size' => ['sometimes', 'numeric', 'min:'.CertificateCatalogue::ARTWORK_SIZE['min'], 'max:'.CertificateCatalogue::ARTWORK_SIZE['max']],
+            'design.artwork.elements.*.color' => ['sometimes', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'design.artwork.elements.*.align' => ['sometimes', Rule::in(CertificateCatalogue::ALIGNS)],
+            'design.artwork.elements.*.valign' => ['sometimes', Rule::in(CertificateCatalogue::VALIGNS)],
+            'design.artwork.elements.*.bold' => ['sometimes', 'boolean'],
 
             'content' => ['required', 'array'],
             'content.title' => ['required', 'string', 'max:'.$limits['title']],
@@ -100,6 +118,10 @@ class CertificateTemplateRequest extends FormRequest
         return [
             'design.colors.*.regex' => 'Pick a colour, or type one as #RRGGBB.',
             'design.fonts.body.in' => 'Paragraphs need a text face: a serif or a sans.',
+            'design.artwork.image.required_if' => 'Upload your artwork, or choose another layout.',
+            'design.artwork.elements.body.font.in' => 'The body needs a text face: a serif or a sans.',
+            'design.artwork.elements.*.size.*' => 'Set a size between '.CertificateCatalogue::ARTWORK_SIZE['min'].' and '.CertificateCatalogue::ARTWORK_SIZE['max'].' points.',
+            'design.artwork.elements.*.color.regex' => 'Pick a colour, or type one as #RRGGBB.',
             'content.title.required' => 'Give the certificate a title.',
             'content.signatories.max' => 'A certificate can have at most '.CertificateCatalogue::MAX_SIGNATORIES.' signatories.',
             'content.signatories.*.name.required' => 'Give each signatory a name, or remove them.',

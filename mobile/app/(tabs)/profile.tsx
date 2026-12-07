@@ -1,10 +1,11 @@
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { Avatar } from '@/components/ui/avatar';
+import { useConfirm } from '@/components/ui/confirm';
 import { ErrorState } from '@/components/ui/empty-state';
 import { ListRow, ListSection } from '@/components/ui/list';
 import { Page } from '@/components/ui/page';
@@ -36,6 +37,7 @@ export default function ProfileScreen() {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const waiting = useQueuedPunches().length;
   const { start: startTour } = useTabTour();
+  const confirm = useConfirm();
 
   const { data, loading, refreshing, refresh, error, reload } = useQuery<{ data: Profile }>(() => profileApi.show(), []);
   const profile = data?.data ?? null;
@@ -47,10 +49,7 @@ export default function ProfileScreen() {
         ? `${waiting} ${waiting === 1 ? 'punch is' : 'punches are'} still waiting to send. ${waiting === 1 ? 'It stays' : 'They stay'} on this phone and will be sent when you sign back in to this company.`
         : undefined;
 
-    Alert.alert('Sign out of SYNAPSE?', note, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign out', style: 'destructive', onPress: () => void logout() },
-    ]);
+    void confirm({ title: 'Sign out of SYNAPSE?', message: note, confirmLabel: 'Sign out', destructive: true, onConfirm: logout });
   };
 
   return (

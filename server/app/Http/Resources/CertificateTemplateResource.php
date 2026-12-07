@@ -45,7 +45,7 @@ class CertificateTemplateResource extends JsonResource
             'programs_count' => (int) ($this->training_programs_count ?? 0),
             'award_types_count' => (int) ($this->award_types_count ?? 0),
 
-            'created_by' => $this->whenLoaded('creator', fn () => $this->creator?->name),
+            'created_by' => $this->whenLoaded('creator', fn () => $this->creator?->full_name),
             'updated_at' => $this->updated_at?->toIso8601String(),
             'is_archived' => $trashed,
 

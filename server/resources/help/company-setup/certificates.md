@@ -17,6 +17,18 @@ Choose **New design** beside a kind, or **Make it yours** on its standard design
 
 **Open as PDF** shows the design as the PDF it will print as.
 
+If you go to another page before saving, you're asked first. If you close the tab instead, your changes stay on this device. The next time you open the design, choose **Bring them back**.
+
+## Using your own artwork
+
+If your certificate is already designed, in Canva, Illustrator or by a printer, use it as it is. Export the finished certificate as **one picture**, with blank space where the name and the words go. A PNG or JPG about 3,500 pixels across prints sharp on A4.
+
+1. Under **Layout**, choose **Your own artwork**, then drop the picture in, or onto the page. The page turns to the picture's shape, and the editor tells you how sharply it will print.
+2. On the page, each element is a box: the title, the name, the body, the signatures, the number and dates, the QR code, the small print and the logo. Drag a box to move it, and drag its corners and edges to size it. Boxes snap to the middle of the page and to each other. The arrow keys nudge the box you picked.
+3. Under **Elements**, show or hide each one, and set its typeface, size, colour and alignment. You can also type its exact place.
+
+A box's size is the largest the text is set at. A longer name or citation is set smaller so it still fits, and never runs over your artwork. **Hide boxes** shows the page as it prints.
+
 ## Fields
 
 Words can carry fields in double braces, such as `{{recipient_name}}`, `{{program_name}}` or `{{date_hired}}`. Each is filled in from the certificate's own record when it prints. The list under the words shows every field the kind can fill. Click one to put it where your cursor is.

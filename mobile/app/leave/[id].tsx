@@ -1,9 +1,10 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { Card } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm';
 import { EmptyState, ErrorState } from '@/components/ui/empty-state';
 import { ListRow, ListSection } from '@/components/ui/list';
 import { Page } from '@/components/ui/page';
@@ -25,6 +26,7 @@ export default function LeaveDetailScreen() {
   const { colors } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const toast = useToast();
+  const confirm = useConfirm();
 
   const { data, loading, reload, error } = useQuery<Paginated<LeaveRequest>>(() => leaveApi.requests(), []);
   const request = data?.data.find((r) => String(r.id) === id) ?? null;
@@ -51,10 +53,14 @@ export default function LeaveDetailScreen() {
   };
 
   const confirmCancel = () =>
-    Alert.alert('Cancel this request?', 'This withdraws your leave request. It can’t be undone.', [
-      { text: 'Keep request', style: 'cancel' },
-      { text: 'Cancel request', style: 'destructive', onPress: () => void onCancel() },
-    ]);
+    void confirm({
+      title: 'Cancel this request?',
+      message: 'This withdraws your leave request. It can’t be undone.',
+      confirmLabel: 'Cancel request',
+      cancelLabel: 'Keep request',
+      destructive: true,
+      onConfirm: onCancel,
+    });
 
   const range = request
     ? request.start_date === request.end_date

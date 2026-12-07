@@ -1,9 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, StyleSheet, View, type TextInput } from 'react-native';
+import { StyleSheet, View, type TextInput } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm';
 import { Input } from '@/components/ui/input';
 import { BarTextButton, Page } from '@/components/ui/page';
 import { AppText } from '@/components/ui/text';
@@ -26,6 +27,7 @@ type Field = 'current_password' | 'password' | 'password_confirmation';
 export default function ChangePasswordScreen() {
   const router = useRouter();
   const toast = useToast();
+  const confirm = useConfirm();
   const { user } = useAuth();
 
   const newRef = useRef<TextInput>(null);
@@ -72,30 +74,29 @@ export default function ChangePasswordScreen() {
     const email = user?.email;
     if (!email) return;
 
-    Alert.alert('Email a reset link?', `We’ll send a link to ${email} to choose a new password.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Send link',
-        onPress: async () => {
-          setSendingLink(true);
-          try {
-            const result = await accountApi.forgotPassword(email);
-            toast.show(`Check your email. The link works for ${result.expires_minutes} minutes.`, 'success');
-          } catch (e) {
-            toast.show(
-              e instanceof ApiError && e.status === 429
-                ? 'Too many tries. Wait a minute, then send it again.'
-                : e instanceof ApiError
-                  ? e.message
-                  : 'Couldn’t send it. Check your connection.',
-              'error',
-            );
-          } finally {
-            setSendingLink(false);
-          }
-        },
+    void confirm({
+      title: 'Email a reset link?',
+      message: `We’ll send a link to ${email} to choose a new password.`,
+      confirmLabel: 'Send link',
+      onConfirm: async () => {
+        setSendingLink(true);
+        try {
+          const result = await accountApi.forgotPassword(email);
+          toast.show(`Check your email. The link works for ${result.expires_minutes} minutes.`, 'success');
+        } catch (e) {
+          toast.show(
+            e instanceof ApiError && e.status === 429
+              ? 'Too many tries. Wait a minute, then send it again.'
+              : e instanceof ApiError
+                ? e.message
+                : 'Couldn’t send it. Check your connection.',
+            'error',
+          );
+        } finally {
+          setSendingLink(false);
+        }
       },
-    ]);
+    });
   };
 
   return (

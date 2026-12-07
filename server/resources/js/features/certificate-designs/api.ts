@@ -134,15 +134,29 @@ export async function previewPdf(
     return { ok: true, value: URL.createObjectURL(await response.blob()) };
 }
 
+/** What a design's picture is for: the artwork is kept larger, ready to print. */
+export type AssetPurpose = 'signature' | 'background' | 'artwork';
+
+export type UploadedAsset = {
+    path: string;
+    url: string | null;
+    /** For artwork: its size in pixels, as kept. */
+    width?: number;
+    height?: number;
+};
+
 /**
- * Keep a picture for the design — a signature or the page's background — so
- * the preview can show it before the design is saved.
+ * Keep a picture for the design — a signature, the page's background or the
+ * company's own artwork — so the preview can show it before the design is
+ * saved.
  */
 export async function uploadAsset(
     file: File,
-): Promise<Outcome<{ path: string; url: string | null }>> {
+    purpose: AssetPurpose = 'signature',
+): Promise<Outcome<UploadedAsset>> {
     const body = new FormData();
     body.append('file', file);
+    body.append('purpose', purpose);
 
     let response: Response;
 
@@ -160,13 +174,12 @@ export async function uploadAsset(
             ok: false,
             message: await failure(
                 response,
-                'The picture couldn’t be uploaded.',
+                response.status === 413
+                    ? 'That picture is too large to upload.'
+                    : 'The picture couldn’t be uploaded.',
             ),
         };
     }
 
-    return {
-        ok: true,
-        value: (await response.json()) as { path: string; url: string | null },
-    };
+    return { ok: true, value: (await response.json()) as UploadedAsset };
 }

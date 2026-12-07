@@ -37,7 +37,7 @@ class CertificateTemplatesScreen implements SetupScreen
     private function listing(): Builder
     {
         return CertificateTemplate::query()
-            ->with('creator:id,name')
+            ->with('creator:id,first_name,middle_name,last_name,suffix')
             ->withCount(['trainingPrograms', 'awardTypes'])
             ->libraryOrder();
     }

@@ -1,27 +1,47 @@
-import { Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft, FileDown, Loader2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Link, useForm } from '@inertiajs/react';
+import {
+    ArrowLeft,
+    FileDown,
+    History,
+    Loader2,
+    SquareDashed,
+} from 'lucide-react';
+import { useState } from 'react';
 import { toast } from 'sonner';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
+import { useDraftRecovery } from '@/hooks/use-draft-recovery';
+import { useLeaveGuard } from '@/hooks/use-leave-guard';
 import { cn } from '@/lib/utils';
-import { previewPdf } from '../api';
-import { pageSize, usage } from '../constants';
+import { previewPdf, uploadAsset } from '../api';
+import {
+    artworkGaps,
+    elementsFor,
+    pageFor,
+    pageSize,
+    usage,
+} from '../constants';
 import { useCertificatePreview } from '../hooks/use-certificate-preview';
 import { certificateDesignRoutes } from '../routes';
 import type {
+    ArtworkBox,
+    ArtworkElementKey,
     CertificateContent,
     CertificateDesign,
     CertificateDesignPageProps,
     CertificateDraft,
+    PixelSize,
 } from '../types';
+import { ArtworkCanvas } from './artwork-canvas';
 import { CertificateFrame } from './certificate-frame';
+import { ElementsPanel } from './editor/elements-panel';
 import { LayoutPanel } from './editor/layout-panel';
 import { LookPanel } from './editor/look-panel';
 import { SignaturesPanel } from './editor/signatures-panel';
-import type { PanelProps } from './editor/types';
+import type { ArtworkControls, PanelProps } from './editor/types';
 import { WordsPanel } from './editor/words-panel';
 
 type Tab = 'layout' | 'look' | 'words' | 'signatures';
@@ -30,12 +50,12 @@ const TABS: { key: Tab; label: string; errors: RegExp }[] = [
     {
         key: 'layout',
         label: 'Layout',
-        errors: /^design\.(layout|orientation|paper|border|show)/,
+        errors: /^design\.(layout|orientation|paper|border|show|artwork\.image)/,
     },
     {
         key: 'look',
         label: 'Look',
-        errors: /^design\.(colors|fonts|sizes|background|logo|seal)/,
+        errors: /^design\.(colors|fonts|sizes|background|logo|seal|artwork\.elements)/,
     },
     {
         key: 'words',
@@ -45,17 +65,32 @@ const TABS: { key: Tab; label: string; errors: RegExp }[] = [
     { key: 'signatures', label: 'Signatures', errors: /^content\.signatories/ },
 ];
 
+/** What is kept on this device while a design has unsaved changes. */
+type KeptDraft = {
+    draft: CertificateDraft;
+    assets: Record<string, string | null>;
+    artworkSize: PixelSize | null;
+};
+
 /**
  * The certificate designer (ADR 0111): the design's controls beside the page
  * itself, drawn on a sample person by the renderer every certificate prints
  * with, a moment after each change. Nothing is kept until it is saved —
  * except the pictures, which are uploaded as they are chosen so the page can
  * show them.
+ *
+ * On the company's own artwork, the page carries the boxes each element is
+ * set in, to be dragged into place.
+ *
+ * Leaving with changes unsaved asks first, in the app's own dialog; closing
+ * the tab doesn't, but the changes are kept on this device and offered back
+ * the next time the design is opened.
  */
 export function DesignEditor({
     template,
     draft,
     assets: savedAssets,
+    artworkSize: savedArtworkSize,
     catalogue,
     can,
 }: CertificateDesignPageProps) {
@@ -64,10 +99,19 @@ export function DesignEditor({
     const [tab, setTab] = useState<Tab>('layout');
     const [assets, setAssets] = useState(savedAssets);
     const [opening, setOpening] = useState(false);
+    const [selected, setSelected] = useState<ArtworkElementKey | null>(null);
+    const [showBoxes, setShowBoxes] = useState(true);
+    const [artworkSize, setArtworkSize] = useState(savedArtworkSize);
+    const [upload, setUpload] = useState<{
+        uploading: boolean;
+        error: string | null;
+        note: string | null;
+    }>({ uploading: false, error: null, note: null });
     const errorBag = errors as Record<string, string>;
     const kind = catalogue.kinds.find((k) => k.key === data.kind);
     const editable = can.manage;
     const size = pageSize(data.design);
+    const onArtwork = data.design.layout === 'artwork';
 
     const live = useCertificatePreview(
         data.kind,
@@ -76,18 +120,115 @@ export function DesignEditor({
         editable,
     );
 
+    const kept = useDraftRecovery<KeptDraft>(
+        `certificate-design:${template?.hashid ?? `new-${draft.kind}`}`,
+        { draft: data, assets, artworkSize },
+        editable && isDirty && !processing,
+        template?.updated_at ?? null,
+    );
+    const guard = useLeaveGuard(editable && isDirty && !processing);
+
     const setDesign = (change: Partial<CertificateDesign>) =>
         setData('design', { ...data.design, ...change });
     const setContent = (change: Partial<CertificateContent>) =>
         setData('content', { ...data.content, ...change });
 
-    useUnsavedChangesGuard(isDirty && !processing);
+    const pick = (key: ArtworkElementKey | null) => {
+        setSelected(key);
+
+        if (key) {
+            setTab('look');
+        }
+    };
+
+    const placeElement = (key: ArtworkElementKey, box: ArtworkBox) =>
+        setData((current) => ({
+            ...current,
+            design: {
+                ...current.design,
+                artwork: {
+                    ...current.design.artwork,
+                    elements: {
+                        ...current.design.artwork.elements,
+                        [key]: {
+                            ...current.design.artwork.elements[key],
+                            ...box,
+                        },
+                    },
+                },
+            },
+        }));
+
+    const uploadArtwork = async (file: File) => {
+        setUpload({ uploading: true, error: null, note: null });
+        const outcome = await uploadAsset(file, 'artwork');
+
+        if (!outcome.ok) {
+            setUpload({ uploading: false, error: outcome.message, note: null });
+
+            return;
+        }
+
+        const { path, url, width, height } = outcome.value;
+        const pixels = width && height ? { width, height } : null;
+        const fit = pixels ? pageFor(pixels) : null;
+        const turned =
+            fit !== null &&
+            (fit.orientation !== data.design.orientation ||
+                fit.paper !== data.design.paper);
+        const paper = catalogue.papers.find((p) => p.key === fit?.paper);
+
+        setAssets((all) => ({ ...all, [path]: url }));
+        setArtworkSize(pixels);
+        setData((current) => {
+            const orientation = fit?.orientation ?? current.design.orientation;
+
+            return {
+                ...current,
+                design: {
+                    ...current.design,
+                    layout: 'artwork',
+                    border: 'none',
+                    orientation,
+                    paper: fit?.paper ?? current.design.paper,
+                    artwork: {
+                        image: path,
+                        elements: elementsFor(
+                            current.design.artwork.elements,
+                            catalogue.artwork.places,
+                            orientation,
+                        ),
+                    },
+                },
+            };
+        });
+        setUpload({
+            uploading: false,
+            error: null,
+            note:
+                turned && fit && paper
+                    ? `The page is now ${paper.label}, ${fit.orientation}, to match your artwork.`
+                    : null,
+        });
+    };
+
+    const artwork: ArtworkControls = {
+        size: data.design.artwork.image ? artworkSize : null,
+        ...upload,
+        upload: (file) => void uploadArtwork(file),
+        remove: () => {
+            setDesign({ artwork: { ...data.design.artwork, image: null } });
+            setArtworkSize(null);
+            setUpload({ uploading: false, error: null, note: null });
+        },
+    };
 
     const save = (event: React.FormEvent) => {
         event.preventDefault();
 
         const options = {
             preserveScroll: true,
+            onSuccess: () => kept.clear(),
             onError: (bag: Record<string, string>) => {
                 const first = TABS.find((t) =>
                     Object.keys(bag).some((key) => t.errors.test(key)),
@@ -104,6 +245,19 @@ export function DesignEditor({
         } else {
             post(certificateDesignRoutes.store, options);
         }
+    };
+
+    const restore = () => {
+        const found = kept.restore();
+
+        if (!found) {
+            return;
+        }
+
+        setAssets((all) => ({ ...all, ...found.assets }));
+        setArtworkSize(found.artworkSize);
+        setData(found.draft);
+        toast.success('Your unsaved changes are back.');
     };
 
     const openPdf = async () => {
@@ -135,7 +289,15 @@ export function DesignEditor({
         assets,
         addAsset: (path, url) => setAssets((all) => ({ ...all, [path]: url })),
         disabled: !editable,
+        artwork,
+        selected,
+        setSelected,
     };
+
+    const labels = Object.fromEntries(
+        catalogue.artwork.elements.map((e) => [e.key, e.label]),
+    ) as Record<ArtworkElementKey, string>;
+    const gaps = artworkGaps(data.design, data.content);
 
     return (
         <form
@@ -166,6 +328,42 @@ export function DesignEditor({
                             {kind?.label.toLowerCase() ?? 'certificates'}
                         </p>
                     </div>
+
+                    {editable && kept.found && (
+                        <div
+                            role="status"
+                            className="flex flex-col gap-2.5 rounded-lg border border-border bg-muted/50 p-3"
+                        >
+                            <p className="flex items-start gap-2 text-sm">
+                                <History className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                                <span>
+                                    You left this design with changes that
+                                    weren’t saved,{' '}
+                                    <span className="text-muted-foreground">
+                                        {ago(kept.found.at)}
+                                    </span>
+                                    . They’re still on this device.
+                                </span>
+                            </p>
+                            <div className="flex gap-2 pl-6">
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={restore}
+                                >
+                                    Bring them back
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={kept.discard}
+                                >
+                                    Discard them
+                                </Button>
+                            </div>
+                        </div>
+                    )}
 
                     <div className="flex flex-col gap-1">
                         <label htmlFor="design-name" className="sr-only">
@@ -211,7 +409,7 @@ export function DesignEditor({
                         className="-mb-3 flex gap-1 overflow-x-auto"
                     >
                         {TABS.map((t) => {
-                            const selected = t.key === tab;
+                            const isSelected = t.key === tab;
                             const flagged = Object.keys(errorBag).some((key) =>
                                 t.errors.test(key),
                             );
@@ -222,17 +420,19 @@ export function DesignEditor({
                                     type="button"
                                     role="tab"
                                     id={`tab-${t.key}`}
-                                    aria-selected={selected}
+                                    aria-selected={isSelected}
                                     aria-controls={`panel-${t.key}`}
                                     onClick={() => setTab(t.key)}
                                     className={cn(
                                         'relative -mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                                        selected
+                                        isSelected
                                             ? 'border-foreground text-foreground'
                                             : 'border-transparent text-muted-foreground hover:text-foreground',
                                     )}
                                 >
-                                    {t.label}
+                                    {t.key === 'look' && onArtwork
+                                        ? 'Elements'
+                                        : t.label}
                                     {flagged && (
                                         <span
                                             className="size-1.5 rounded-full bg-destructive"
@@ -252,7 +452,12 @@ export function DesignEditor({
                     className="flex-1 px-4 py-6 md:px-6"
                 >
                     {tab === 'layout' && <LayoutPanel {...panel} />}
-                    {tab === 'look' && <LookPanel {...panel} />}
+                    {tab === 'look' &&
+                        (onArtwork ? (
+                            <ElementsPanel {...panel} />
+                        ) : (
+                            <LookPanel {...panel} />
+                        ))}
                     {tab === 'words' && <WordsPanel {...panel} />}
                     {tab === 'signatures' && <SignaturesPanel {...panel} />}
                 </div>
@@ -274,8 +479,8 @@ export function DesignEditor({
                 )}
             </div>
 
-            {/* The page. */}
-            <div className="flex min-w-0 flex-1 flex-col bg-muted/50 dark:bg-muted/20">
+            {/* The page, kept in view below the header while the controls scroll. */}
+            <div className="flex min-w-0 flex-1 flex-col bg-muted/50 lg:sticky lg:top-14 lg:h-[calc(100svh-3.5rem)] lg:self-start dark:bg-muted/20">
                 <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 md:px-8 md:pt-6">
                     <p
                         className="flex items-center gap-2 text-xs text-muted-foreground"
@@ -290,6 +495,11 @@ export function DesignEditor({
                             <span className="text-destructive">
                                 {live.error}
                             </span>
+                        ) : onArtwork && editable && showBoxes ? (
+                            <>
+                                Drag a box to move it, or its handles to size
+                                it. Arrow keys nudge the one picked.
+                            </>
                         ) : (
                             <>
                                 Shown with a sample person. Each certificate is
@@ -297,67 +507,114 @@ export function DesignEditor({
                             </>
                         )}
                     </p>
-                    {editable && (
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => void openPdf()}
-                            disabled={opening}
-                        >
-                            {opening ? (
-                                <Loader2 className="size-4 animate-spin" />
-                            ) : (
-                                <FileDown className="size-4" />
-                            )}
-                            Open as PDF
-                        </Button>
-                    )}
+                    <div className="flex items-center gap-2">
+                        {onArtwork && editable && (
+                            <Button
+                                type="button"
+                                variant={showBoxes ? 'secondary' : 'outline'}
+                                size="sm"
+                                aria-pressed={showBoxes}
+                                onClick={() => {
+                                    setShowBoxes((on) => !on);
+                                    setSelected(null);
+                                }}
+                            >
+                                <SquareDashed className="size-4" />
+                                {showBoxes ? 'Hide boxes' : 'Show boxes'}
+                            </Button>
+                        )}
+                        {editable && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => void openPdf()}
+                                disabled={opening}
+                            >
+                                {opening ? (
+                                    <Loader2 className="size-4 animate-spin" />
+                                ) : (
+                                    <FileDown className="size-4" />
+                                )}
+                                Open as PDF
+                            </Button>
+                        )}
+                    </div>
                 </div>
 
                 <div className="flex flex-1 items-start justify-center px-4 py-6 md:px-8 lg:items-center">
                     <div
-                        className={cn(
-                            'w-full transition-[max-width] duration-300',
-                            size.height > size.width ? 'max-w-xl' : 'max-w-4xl',
-                        )}
+                        className="w-full transition-[max-width] duration-300"
+                        // As wide as fits, and never so wide that the page runs below the screen.
+                        style={{
+                            maxWidth: `min(${size.height > size.width ? '36rem' : '56rem'}, calc((100svh - 11rem) * ${(size.width / size.height).toFixed(4)}))`,
+                        }}
                     >
                         <div
                             className={cn(
-                                'bg-background shadow-[0_1px_2px_rgb(0_0_0/0.06),0_18px_40px_-18px_rgb(0_0_0/0.35)] transition-opacity',
-                                editable &&
-                                    live.pending &&
-                                    live.sheet &&
-                                    'opacity-90',
+                                'relative bg-background shadow-[0_1px_2px_rgb(0_0_0/0.06),0_18px_40px_-18px_rgb(0_0_0/0.35)]',
                             )}
                         >
-                            {editable ? (
-                                live.sheet ? (
-                                    <CertificateFrame
-                                        html={live.sheet.html}
-                                        width={live.sheet.width}
-                                        height={live.sheet.height}
-                                        title={`${data.name || 'This design'}, on a sample person`}
-                                    />
+                            <div
+                                className={cn(
+                                    'transition-opacity',
+                                    editable &&
+                                        live.pending &&
+                                        live.sheet &&
+                                        'opacity-90',
+                                )}
+                            >
+                                {editable ? (
+                                    live.sheet ? (
+                                        <CertificateFrame
+                                            html={live.sheet.html}
+                                            width={live.sheet.width}
+                                            height={live.sheet.height}
+                                            title={`${data.name || 'This design'}, on a sample person`}
+                                        />
+                                    ) : (
+                                        <div
+                                            className="flex items-center justify-center"
+                                            style={{
+                                                aspectRatio: `${size.width} / ${size.height}`,
+                                            }}
+                                        >
+                                            <Loader2 className="size-5 animate-spin text-muted-foreground" />
+                                        </div>
+                                    )
                                 ) : (
-                                    <div
-                                        className="flex items-center justify-center"
-                                        style={{
-                                            aspectRatio: `${size.width} / ${size.height}`,
-                                        }}
-                                    >
-                                        <Loader2 className="size-5 animate-spin text-muted-foreground" />
-                                    </div>
-                                )
-                            ) : (
-                                template?.sheet_url && (
-                                    <CertificateFrame
-                                        src={template.sheet_url}
-                                        width={size.width}
-                                        height={size.height}
-                                        title={`${data.name}, on a sample person`}
-                                    />
-                                )
+                                    template?.sheet_url && (
+                                        <CertificateFrame
+                                            src={template.sheet_url}
+                                            width={size.width}
+                                            height={size.height}
+                                            title={`${data.name}, on a sample person`}
+                                        />
+                                    )
+                                )}
+                            </div>
+
+                            {onArtwork && editable && showBoxes && (
+                                <ArtworkCanvas
+                                    elements={data.design.artwork.elements}
+                                    catalogue={catalogue.artwork}
+                                    page={size}
+                                    selected={selected}
+                                    onSelect={pick}
+                                    onChange={placeElement}
+                                    labels={labels}
+                                    empty={Object.fromEntries(
+                                        Object.keys(gaps).map((key) => [
+                                            key,
+                                            true,
+                                        ]),
+                                    )}
+                                    artwork={artwork}
+                                    hasImage={Boolean(
+                                        data.design.artwork.image,
+                                    )}
+                                    disabled={!editable}
+                                />
                             )}
                         </div>
                         {template && (
@@ -368,8 +625,48 @@ export function DesignEditor({
                     </div>
                 </div>
             </div>
+
+            <ConfirmDialog
+                open={guard.open}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        guard.stay();
+                    }
+                }}
+                title="Leave without saving?"
+                description="Your changes to this design haven’t been saved. If you leave now, they’re lost."
+                confirmLabel="Leave without saving"
+                cancelLabel="Keep editing"
+                destructive
+                onConfirm={() => guard.leave(kept.clear)}
+            />
         </form>
     );
+}
+
+/** "5 minutes ago", "yesterday". */
+function ago(at: number): string {
+    const seconds = Math.round((at - Date.now()) / 1000);
+    const format = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+    const steps: [Intl.RelativeTimeFormatUnit, number][] = [
+        ['second', 60],
+        ['minute', 60],
+        ['hour', 24],
+        ['day', 7],
+        ['week', 4.35],
+        ['month', 12],
+    ];
+    let value = seconds;
+
+    for (const [unit, size] of steps) {
+        if (Math.abs(value) < size) {
+            return unit === 'second' ? 'just now' : format.format(value, unit);
+        }
+
+        value = Math.round(value / size);
+    }
+
+    return format.format(value, 'year');
 }
 
 /**
@@ -390,37 +687,4 @@ function FontFaces({
         .join('');
 
     return <style>{css}</style>;
-}
-
-/**
- * Ask before leaving with changes unsaved — closing the tab, or following a
- * link inside the app. Saving is never asked about.
- */
-function useUnsavedChangesGuard(dirty: boolean) {
-    useEffect(() => {
-        if (!dirty) {
-            return;
-        }
-
-        const beforeUnload = (event: BeforeUnloadEvent) => {
-            event.preventDefault();
-        };
-
-        const removeRouterGuard = router.on('before', (event) => {
-            if (event.detail.visit.method !== 'get') {
-                return;
-            }
-
-            if (!window.confirm('Leave without saving this design?')) {
-                event.preventDefault();
-            }
-        });
-
-        window.addEventListener('beforeunload', beforeUnload);
-
-        return () => {
-            window.removeEventListener('beforeunload', beforeUnload);
-            removeRouterGuard();
-        };
-    }, [dirty]);
 }

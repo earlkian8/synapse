@@ -213,7 +213,10 @@ export function PicturePicker({
 
         setUploading(true);
         setFailed(null);
-        const outcome = await uploadAsset(file);
+        const outcome = await uploadAsset(
+            file,
+            shape === 'signature' ? 'signature' : 'background',
+        );
         setUploading(false);
 
         if (outcome.ok) {

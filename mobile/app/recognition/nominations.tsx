@@ -1,10 +1,11 @@
 import { useRouter } from 'expo-router';
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm';
 import { EmptyState, ErrorState } from '@/components/ui/empty-state';
 import { BarButton, Page } from '@/components/ui/page';
 import { Pill } from '@/components/ui/pill';
@@ -31,25 +32,26 @@ export default function NominationsScreen() {
   const { colors, status } = useTheme();
   const router = useRouter();
   const toast = useToast();
+  const confirm = useConfirm();
   const { data, loading, refreshing, refresh, error, reload } = useQuery(() => recognitionApi.nominations(), []);
 
   const withdraw = (nomination: Nomination) =>
-    Alert.alert('Withdraw this nomination?', `${nomination.nominee?.name ?? 'They'} won’t be considered for ${nomination.award_type?.name ?? 'the award'} from it.`, [
-      { text: 'Keep it', style: 'cancel' },
-      {
-        text: 'Withdraw',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await recognitionApi.withdraw(nomination.id);
-            toast.show('Nomination withdrawn.', 'success');
-            void reload();
-          } catch (e) {
-            toast.show(e instanceof ApiError ? e.message : 'Couldn’t withdraw it. Try again.', 'error');
-          }
-        },
+    void confirm({
+      title: 'Withdraw this nomination?',
+      message: `${nomination.nominee?.name ?? 'They'} won’t be considered for ${nomination.award_type?.name ?? 'the award'} from it.`,
+      confirmLabel: 'Withdraw',
+      cancelLabel: 'Keep it',
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await recognitionApi.withdraw(nomination.id);
+          toast.show('Nomination withdrawn.', 'success');
+          void reload();
+        } catch (e) {
+          toast.show(e instanceof ApiError ? e.message : 'Couldn’t withdraw it. Try again.', 'error');
+        }
       },
-    ]);
+    });
 
   return (
     <Page

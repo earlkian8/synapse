@@ -77,6 +77,74 @@ final class CertificateCatalogue
             'orientation' => 'portrait',
             'border' => 'none',
         ],
+        'artwork' => [
+            'label' => 'Your own artwork',
+            'description' => 'Your finished certificate as one picture, made in Canva, Illustrator or by a printer. You place the name, the words and the signatures where they belong on it.',
+            'orientation' => 'landscape',
+            'border' => 'none',
+        ],
+    ];
+
+    /**
+     * What can be placed on a design's own artwork, in the order it is drawn
+     * and listed. `type` says how it is drawn: `text` is set in a face, and
+     * shrinks until it fits its box; `signatures` is the signatories side by
+     * side; `qr` the code to check it by; `logo` the company's logo.
+     *
+     * @var array<string, array{label: string, type: string}>
+     */
+    public const ARTWORK_ELEMENTS = [
+        'logo' => ['label' => 'Logo', 'type' => 'logo'],
+        'title' => ['label' => 'Title', 'type' => 'text'],
+        'subtitle' => ['label' => 'Line before the name', 'type' => 'text'],
+        'name' => ['label' => 'Recipient’s name', 'type' => 'text'],
+        'body' => ['label' => 'Body', 'type' => 'text'],
+        'signatures' => ['label' => 'Signatures', 'type' => 'signatures'],
+        'details' => ['label' => 'Number and dates', 'type' => 'text'],
+        'qr' => ['label' => 'QR code', 'type' => 'qr'],
+        'footer' => ['label' => 'Small print', 'type' => 'text'],
+    ];
+
+    public const ALIGNS = ['left', 'center', 'right'];
+
+    public const VALIGNS = ['top', 'middle', 'bottom'];
+
+    /** The range a placed text's size may be set in, in points: its largest; a long text is set smaller to fit. */
+    public const ARTWORK_SIZE = ['min' => 5, 'max' => 120];
+
+    /** The smallest box, as a percentage of the page. */
+    public const ARTWORK_MIN_BOX = 2;
+
+    /**
+     * Where each element starts on artwork of either shape, in percent of the
+     * page from its top-left corner, and how it is set: a centred certificate
+     * of the classic kind, which most artwork is drawn around.
+     *
+     * @var array<string, array<string, array<string, mixed>>>
+     */
+    private const ARTWORK_PLACES = [
+        'landscape' => [
+            'logo' => ['show' => false, 'x' => 43, 'y' => 6, 'w' => 14, 'h' => 9, 'font' => 'jost', 'size' => 10, 'color' => '#1F2A44', 'align' => 'center', 'valign' => 'middle', 'bold' => false],
+            'title' => ['show' => true, 'x' => 15, 'y' => 15, 'w' => 70, 'h' => 12, 'font' => 'cinzel', 'size' => 30, 'color' => '#1F2A44', 'align' => 'center', 'valign' => 'middle', 'bold' => true],
+            'subtitle' => ['show' => true, 'x' => 20, 'y' => 29, 'w' => 60, 'h' => 5, 'font' => 'cormorant', 'size' => 14, 'color' => '#4A4A4A', 'align' => 'center', 'valign' => 'middle', 'bold' => false],
+            'name' => ['show' => true, 'x' => 12, 'y' => 35, 'w' => 76, 'h' => 14, 'font' => 'pinyon', 'size' => 46, 'color' => '#1F2A44', 'align' => 'center', 'valign' => 'middle', 'bold' => false],
+            'body' => ['show' => true, 'x' => 18, 'y' => 51, 'w' => 64, 'h' => 14, 'font' => 'cormorant', 'size' => 14, 'color' => '#2B2B2B', 'align' => 'center', 'valign' => 'top', 'bold' => false],
+            'signatures' => ['show' => true, 'x' => 18, 'y' => 67, 'w' => 64, 'h' => 16, 'font' => 'cormorant', 'size' => 11, 'color' => '#2B2B2B', 'align' => 'center', 'valign' => 'bottom', 'bold' => false],
+            'details' => ['show' => true, 'x' => 7, 'y' => 85, 'w' => 34, 'h' => 8, 'font' => 'jost', 'size' => 8, 'color' => '#4A4A4A', 'align' => 'left', 'valign' => 'bottom', 'bold' => false],
+            'qr' => ['show' => true, 'x' => 85, 'y' => 72, 'w' => 8.5, 'h' => 21, 'font' => 'jost', 'size' => 6.5, 'color' => '#2B2B2B', 'align' => 'center', 'valign' => 'bottom', 'bold' => false],
+            'footer' => ['show' => true, 'x' => 25, 'y' => 92, 'w' => 50, 'h' => 4, 'font' => 'jost', 'size' => 7.5, 'color' => '#4A4A4A', 'align' => 'center', 'valign' => 'middle', 'bold' => false],
+        ],
+        'portrait' => [
+            'logo' => ['show' => false, 'x' => 38, 'y' => 5, 'w' => 24, 'h' => 7, 'font' => 'jost', 'size' => 10, 'color' => '#1F2A44', 'align' => 'center', 'valign' => 'middle', 'bold' => false],
+            'title' => ['show' => true, 'x' => 12, 'y' => 14, 'w' => 76, 'h' => 8, 'font' => 'cinzel', 'size' => 24, 'color' => '#1F2A44', 'align' => 'center', 'valign' => 'middle', 'bold' => true],
+            'subtitle' => ['show' => true, 'x' => 15, 'y' => 23.5, 'w' => 70, 'h' => 3.5, 'font' => 'cormorant', 'size' => 13, 'color' => '#4A4A4A', 'align' => 'center', 'valign' => 'middle', 'bold' => false],
+            'name' => ['show' => true, 'x' => 10, 'y' => 28, 'w' => 80, 'h' => 8, 'font' => 'pinyon', 'size' => 36, 'color' => '#1F2A44', 'align' => 'center', 'valign' => 'middle', 'bold' => false],
+            'body' => ['show' => true, 'x' => 14, 'y' => 38, 'w' => 72, 'h' => 26, 'font' => 'cormorant', 'size' => 13, 'color' => '#2B2B2B', 'align' => 'center', 'valign' => 'top', 'bold' => false],
+            'signatures' => ['show' => true, 'x' => 12, 'y' => 67, 'w' => 76, 'h' => 12, 'font' => 'cormorant', 'size' => 11, 'color' => '#2B2B2B', 'align' => 'center', 'valign' => 'bottom', 'bold' => false],
+            'details' => ['show' => true, 'x' => 8, 'y' => 87, 'w' => 42, 'h' => 6, 'font' => 'jost', 'size' => 8, 'color' => '#4A4A4A', 'align' => 'left', 'valign' => 'bottom', 'bold' => false],
+            'qr' => ['show' => true, 'x' => 79, 'y' => 81, 'w' => 13, 'h' => 12, 'font' => 'jost', 'size' => 6.5, 'color' => '#2B2B2B', 'align' => 'center', 'valign' => 'bottom', 'bold' => false],
+            'footer' => ['show' => true, 'x' => 15, 'y' => 93.5, 'w' => 70, 'h' => 2.5, 'font' => 'jost', 'size' => 7.5, 'color' => '#4A4A4A', 'align' => 'center', 'valign' => 'middle', 'bold' => false],
+        ],
     ];
 
     /**
@@ -294,7 +362,7 @@ final class CertificateCatalogue
      * renderer knows, what is missing or unknown taken from the kind's standard.
      *
      * @param  array<string, mixed>|null  $design
-     * @return array{layout: string, orientation: string, paper: string, colors: array{primary: string, accent: string, paper: string, ink: string}, fonts: array{heading: string, name: string, body: string}, sizes: array{title: string, name: string, body: string}, border: string, background: array{image: ?string, opacity: int}, logo: array{show: bool, size: string}, seal: array{show: bool, text: string}, show: array{qr: bool, number: bool, dates: bool}}
+     * @return array{layout: string, orientation: string, paper: string, colors: array{primary: string, accent: string, paper: string, ink: string}, fonts: array{heading: string, name: string, body: string}, sizes: array{title: string, name: string, body: string}, border: string, background: array{image: ?string, opacity: int}, logo: array{show: bool, size: string}, seal: array{show: bool, text: string}, show: array{qr: bool, number: bool, dates: bool}, artwork: array{image: ?string, elements: array<string, array<string, mixed>>}}
      */
     public static function design(?array $design, string $kind): array
     {
@@ -358,7 +426,72 @@ final class CertificateCatalogue
                 'number' => $flag('show.number'),
                 'dates' => $flag('show.dates'),
             ],
+            'artwork' => self::artwork(Arr::get($design, 'artwork'), $standard['artwork']),
         ];
+    }
+
+    /**
+     * A design's own artwork, complete: the picture, if it is one of the
+     * company's, and every element with a box that stays on the page and is
+     * never smaller than {@see self::ARTWORK_MIN_BOX}.
+     *
+     * @param  array<string, mixed>  $standard
+     * @return array{image: ?string, elements: array<string, array{show: bool, x: float, y: float, w: float, h: float, font: string, size: float, color: string, align: string, valign: string, bold: bool}>}
+     */
+    private static function artwork(mixed $artwork, array $standard): array
+    {
+        $artwork = is_array($artwork) ? $artwork : [];
+        $image = $artwork['image'] ?? null;
+        $min = self::ARTWORK_MIN_BOX;
+        $elements = [];
+
+        foreach (self::ARTWORK_ELEMENTS as $key => $meta) {
+            $given = is_array($artwork['elements'][$key] ?? null) ? $artwork['elements'][$key] : [];
+            $fallback = $standard['elements'][$key];
+            $number = fn (string $k, float $low, float $high): float => is_numeric($given[$k] ?? null)
+                ? round(max($low, min($high, (float) $given[$k])), 2)
+                : (float) $fallback[$k];
+            $show = is_bool($given['show'] ?? null) || is_int($given['show'] ?? null) || is_string($given['show'] ?? null)
+                ? filter_var($given['show'], FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE)
+                : null;
+            $bold = is_bool($given['bold'] ?? null) || is_int($given['bold'] ?? null) || is_string($given['bold'] ?? null)
+                ? filter_var($given['bold'], FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE)
+                : null;
+            $font = $given['font'] ?? null;
+            $color = $given['color'] ?? null;
+
+            $x = $number('x', 0, 100 - $min);
+            $y = $number('y', 0, 100 - $min);
+
+            $elements[$key] = [
+                'show' => $show ?? (bool) $fallback['show'],
+                'x' => $x,
+                'y' => $y,
+                'w' => min($number('w', $min, 100), round(100 - $x, 2)),
+                'h' => min($number('h', $min, 100), round(100 - $y, 2)),
+                'font' => is_string($font) && self::fontAllowed($font, $key === 'body' ? 'body' : 'heading') ? $font : $fallback['font'],
+                'size' => $number('size', self::ARTWORK_SIZE['min'], self::ARTWORK_SIZE['max']),
+                'color' => is_string($color) && self::isColor($color) ? strtoupper($color) : $fallback['color'],
+                'align' => in_array($given['align'] ?? null, self::ALIGNS, true) ? $given['align'] : $fallback['align'],
+                'valign' => in_array($given['valign'] ?? null, self::VALIGNS, true) ? $given['valign'] : $fallback['valign'],
+                'bold' => $bold ?? (bool) $fallback['bold'],
+            ];
+        }
+
+        return [
+            'image' => is_string($image) && CertificateAssets::owned($image) ? $image : null,
+            'elements' => $elements,
+        ];
+    }
+
+    /**
+     * Where the elements start on artwork of a shape.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function artworkPlaces(string $orientation): array
+    {
+        return self::ARTWORK_PLACES[$orientation] ?? self::ARTWORK_PLACES['landscape'];
     }
 
     /**
@@ -462,6 +595,12 @@ final class CertificateCatalogue
             ])->all(),
             'standards' => collect(self::KINDS)->mapWithKeys(fn (string $kind): array => [$kind => self::standard($kind)])->all(),
             'limits' => [...self::LIMITS, 'signatories' => self::MAX_SIGNATORIES],
+            'artwork' => [
+                'elements' => $list(self::ARTWORK_ELEMENTS, fn (array $e, string $key): array => ['key' => $key, ...$e]),
+                'places' => ['landscape' => self::ARTWORK_PLACES['landscape'], 'portrait' => self::ARTWORK_PLACES['portrait']],
+                'size' => self::ARTWORK_SIZE,
+                'min_box' => self::ARTWORK_MIN_BOX,
+            ],
         ];
     }
 
@@ -489,6 +628,7 @@ final class CertificateCatalogue
             'logo' => ['show' => true, 'size' => 'md'],
             'seal' => ['show' => true, 'text' => ''],
             'show' => ['qr' => true, 'number' => true, 'dates' => true],
+            'artwork' => ['image' => null, 'elements' => self::artworkPlaces(self::LAYOUTS[$layout]['orientation'])],
         ], $overrides);
     }
 

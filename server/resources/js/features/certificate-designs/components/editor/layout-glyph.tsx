@@ -3,8 +3,9 @@ import type { DesignColors, LayoutKey } from '../../types';
 /**
  * A small sketch of a layout in the design's own colours: where the title,
  * the name and the signatures sit, and what dresses the page. Not the page
- * itself — the preview beside the editor is that — but enough to tell the six
- * apart at a glance.
+ * itself — the preview beside the editor is that — but enough to tell them
+ * apart at a glance. The company's own artwork is drawn as what it is: a
+ * picture, with the boxes that go on it.
  */
 export function LayoutGlyph({
     layout,
@@ -49,7 +50,54 @@ export function LayoutGlyph({
             aria-hidden
             focusable="false"
         >
-            {layout === 'gala' ? (
+            {layout === 'artwork' ? (
+                <>
+                    <rect width={w} height={h} fill={paper} />
+                    <rect
+                        x={2}
+                        y={2}
+                        width={w - 4}
+                        height={h - 4}
+                        fill="none"
+                        stroke={accent}
+                        strokeWidth={0.6}
+                        opacity={0.7}
+                    />
+                    {/* A picture: hills under a sun. */}
+                    <path
+                        d={`M2 ${h - 2} L16 ${h - 14} L26 ${h - 6} L38 ${h - 18} L${w - 2} ${h - 4} L${w - 2} ${h - 2} Z`}
+                        fill={primary}
+                        opacity={0.16}
+                    />
+                    <circle
+                        cx={w - 13}
+                        cy={11}
+                        r={4}
+                        fill={accent}
+                        opacity={0.35}
+                    />
+                    {/* The boxes placed on it. */}
+                    {[
+                        [14, 8, 32, 5],
+                        [10, 16, 40, 7],
+                        [16, 27, 28, 5],
+                    ].map(([x, y, bw, bh]) => (
+                        <rect
+                            key={`${x}-${y}`}
+                            x={x}
+                            y={y}
+                            width={bw}
+                            height={bh}
+                            rx={0.8}
+                            fill={paper}
+                            fillOpacity={0.6}
+                            stroke={primary}
+                            strokeWidth={0.6}
+                            strokeDasharray="1.4 1"
+                        />
+                    ))}
+                </>
+            ) : layout === 'gala' ? (
                 <>
                     <rect width={w} height={h} fill={primary} />
                     <rect

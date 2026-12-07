@@ -3,9 +3,10 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { useConfirm } from '@/components/ui/confirm';
 import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
 import { ListRow, ListSection } from '@/components/ui/list';
@@ -38,6 +39,7 @@ export default function NewProblemReportScreen() {
   const { colors, radius, status } = useTheme();
   const router = useRouter();
   const toast = useToast();
+  const confirm = useConfirm();
   const { user } = useAuth();
   const { height } = useWindowDimensions();
 
@@ -61,10 +63,15 @@ export default function NewProblemReportScreen() {
       return;
     }
 
-    Alert.alert('Discard this report?', 'What you’ve written won’t be sent.', [
-      { text: 'Keep writing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: () => router.back() },
-    ]);
+    void confirm({
+      title: 'Discard this report?',
+      message: 'What you’ve written won’t be sent.',
+      confirmLabel: 'Discard',
+      cancelLabel: 'Keep writing',
+      destructive: true,
+    }).then((discard) => {
+      if (discard) router.back();
+    });
   };
 
   const addScreenshots = async () => {

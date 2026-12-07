@@ -1,8 +1,9 @@
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm';
 import { ErrorState } from '@/components/ui/empty-state';
 import { ListRow, ListSection } from '@/components/ui/list';
 import { Page } from '@/components/ui/page';
@@ -43,6 +44,7 @@ type Data = { balance: number; rewards: Reward[]; redemptions: Redemption[]; his
 export default function RewardsScreen() {
   const { colors, status, readable } = useTheme();
   const toast = useToast();
+  const confirm = useConfirm();
 
   const { data, loading, refreshing, refresh, error, reload } = useQuery<Data>(async () => {
     const [rewards, points] = await Promise.all([recognitionApi.rewards(), recognitionApi.points()]);
@@ -50,25 +52,21 @@ export default function RewardsScreen() {
   }, []);
 
   const redeem = (reward: Reward) =>
-    Alert.alert(
-      `Redeem ${reward.name}?`,
-      `${reward.cost} points come off now. If HR declines it, or you cancel before it’s handed over, they come back.`,
-      [
-        { text: 'Not now', style: 'cancel' },
-        {
-          text: 'Redeem',
-          onPress: async () => {
-            try {
-              await recognitionApi.redeem(reward.hashid, null);
-              toast.show(`${reward.name} requested — HR will be in touch.`, 'success');
-              void reload();
-            } catch (e) {
-              toast.show(e instanceof ApiError ? e.message : 'Couldn’t redeem it. Try again.', 'error');
-            }
-          },
-        },
-      ],
-    );
+    void confirm({
+      title: `Redeem ${reward.name}?`,
+      message: `${reward.cost} points come off now. If HR declines it, or you cancel before it’s handed over, they come back.`,
+      confirmLabel: 'Redeem',
+      cancelLabel: 'Not now',
+      onConfirm: async () => {
+        try {
+          await recognitionApi.redeem(reward.hashid, null);
+          toast.show(`${reward.name} requested — HR will be in touch.`, 'success');
+          void reload();
+        } catch (e) {
+          toast.show(e instanceof ApiError ? e.message : 'Couldn’t redeem it. Try again.', 'error');
+        }
+      },
+    });
 
   const cancel = async (redemption: Redemption) => {
     try {

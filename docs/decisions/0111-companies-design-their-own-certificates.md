@@ -1,6 +1,6 @@
 # 0111 — Companies design their own certificates, and anyone can check one
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by [0112 — A company can bring its own artwork](./0112-a-company-can-bring-its-own-certificate-artwork.md)
 - **Date:** 2026-12-07
 - **Related:** [0014 — Awards and recognition](./0014-awards-and-recognition.md);
   [0075 — Training certificates with expiry](./0075-training-certificates-with-expiry-and-budgets-with-costs.md);

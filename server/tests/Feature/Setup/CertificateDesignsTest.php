@@ -194,7 +194,7 @@ test('the editor opens on the kind’s standard, or on a copy of a design', func
             ->where('draft.kind', 'employment')
             ->where('draft.is_default', true)
             ->where('draft.design.layout', 'letter')
-            ->has('catalogue.layouts', 6)
+            ->has('catalogue.layouts', count(CertificateCatalogue::LAYOUTS))
             ->has('catalogue.fields.employment'));
 
     $this->get(route('setup.certificates.create', ['kind' => 'award', 'from' => $design->hashid]))
@@ -297,4 +297,17 @@ test('a picture used by another design is kept when one design lets it go', func
     $this->delete(route('setup.certificates.force-delete', $one->hashid));
 
     Storage::disk(Uploads::DISK)->assertExists($path);
+});
+
+test('a design made in the editor opens again, in the library and the editor, with who made it', function () {
+    $user = actingAsSuperAdmin();
+    $this->post(route('setup.certificates.store'), designPayload(name: 'Made here'))->assertSessionHasNoErrors();
+    $design = CertificateTemplate::query()->where('name', 'Made here')->firstOrFail();
+
+    expect($design->created_by)->toBe($user->id);
+
+    $this->get(route('setup.certificates.index'))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('designs.0.created_by', $user->full_name));
+    $this->get(route('setup.certificates.edit', $design->hashid))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('template.created_by', $user->full_name));
 });

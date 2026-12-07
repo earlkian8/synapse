@@ -1,7 +1,13 @@
 import type {
+    ArtworkElementKey,
+    ArtworkElements,
+    CertificateContent,
     CertificateDesign,
     CertificateKind,
     CertificateTemplate,
+    Orientation,
+    PaperKey,
+    PixelSize,
     SizeKey,
 } from './types';
 
@@ -30,6 +36,133 @@ export function pageSize(design: CertificateDesign): {
     return design.orientation === 'landscape'
         ? { width: paper.height, height: paper.width }
         : { width: paper.width, height: paper.height };
+}
+
+/**
+ * The page that suits a picture best: its orientation, the paper closest to
+ * its shape, and how far off that paper still is (0.04 = 4% wider or taller).
+ */
+export function pageFor(size: PixelSize): {
+    orientation: Orientation;
+    paper: PaperKey;
+    mismatch: number;
+} {
+    const orientation: Orientation =
+        size.width >= size.height ? 'landscape' : 'portrait';
+    const aspect =
+        Math.max(size.width, size.height) / Math.min(size.width, size.height);
+    const candidates = (Object.keys(PAPERS) as PaperKey[]).map((paper) => {
+        const page = PAPERS[paper];
+
+        return {
+            paper,
+            mismatch: Math.abs(aspect / (page.height / page.width) - 1),
+        };
+    });
+    const best = candidates.sort((a, b) => a.mismatch - b.mismatch)[0];
+
+    return { orientation, ...best };
+}
+
+/** How sharply a picture prints on a page: dots to the inch, and in words. */
+export function printQuality(
+    size: PixelSize,
+    design: CertificateDesign,
+): { dpi: number; tone: 'good' | 'fair' | 'poor'; label: string } {
+    const page = pageSize(design);
+    const dpi = Math.round(
+        Math.min(
+            size.width / (page.width / 25.4),
+            size.height / (page.height / 25.4),
+        ),
+    );
+
+    if (dpi >= 250) {
+        return { dpi, tone: 'good', label: 'Prints sharp' };
+    }
+
+    if (dpi >= 150) {
+        return {
+            dpi,
+            tone: 'fair',
+            label: 'Fine on screen, a little soft in print',
+        };
+    }
+
+    return { dpi, tone: 'poor', label: 'Will print blurry' };
+}
+
+/** Whether every element is where it starts on artwork of a shape. */
+export function atStartingPlaces(
+    elements: ArtworkElements,
+    places: ArtworkElements,
+): boolean {
+    return (Object.keys(places) as (keyof ArtworkElements)[]).every(
+        (key) =>
+            elements[key].x === places[key].x &&
+            elements[key].y === places[key].y &&
+            elements[key].w === places[key].w &&
+            elements[key].h === places[key].h,
+    );
+}
+
+/**
+ * The elements for artwork of a shape: where they start on it, if they are
+ * still where they started on either shape — or where they were put, if
+ * someone has placed them.
+ */
+export function elementsFor(
+    elements: ArtworkElements,
+    places: Record<Orientation, ArtworkElements>,
+    orientation: Orientation,
+): ArtworkElements {
+    const untouched =
+        atStartingPlaces(elements, places.landscape) ||
+        atStartingPlaces(elements, places.portrait);
+
+    if (!untouched) {
+        return elements;
+    }
+
+    // The starting places, keeping how each element was set and shown.
+    return Object.fromEntries(
+        Object.entries(elements).map(([key, element]) => {
+            const place = places[orientation][key as keyof ArtworkElements];
+
+            return [
+                key,
+                { ...element, x: place.x, y: place.y, w: place.w, h: place.h },
+            ];
+        }),
+    ) as ArtworkElements;
+}
+
+/**
+ * Why an element shown on the artwork would still print nothing, by element:
+ * its words are empty, no one signs, or the details are switched off.
+ */
+export function artworkGaps(
+    design: CertificateDesign,
+    content: CertificateContent,
+): Partial<Record<ArtworkElementKey, string>> {
+    const write = 'Nothing to show yet. Write it under Words.';
+    const gaps: Partial<Record<ArtworkElementKey, string>> = {};
+
+    for (const key of ['title', 'subtitle', 'body', 'footer'] as const) {
+        if (content[key].trim() === '') {
+            gaps[key] = write;
+        }
+    }
+
+    if (content.signatories.length === 0) {
+        gaps.signatures = 'No one signs yet. Add them under Signatures.';
+    }
+
+    if (!design.show.number && !design.show.dates) {
+        gaps.details = 'The number and dates are off under Layout.';
+    }
+
+    return gaps;
 }
 
 /** Where a design is chosen, in words. */

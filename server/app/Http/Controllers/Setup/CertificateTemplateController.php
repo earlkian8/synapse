@@ -20,6 +20,7 @@ use App\Support\Hashid;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
@@ -71,7 +72,7 @@ class CertificateTemplateController extends Controller
 
     public function edit(Request $request, CertificateTemplate $certificateTemplate): Response
     {
-        $certificateTemplate->loadCount(['trainingPrograms', 'awardTypes'])->load('creator:id,name');
+        $certificateTemplate->loadCount(['trainingPrograms', 'awardTypes'])->load('creator:id,first_name,middle_name,last_name,suffix');
         $resolved = CertificateCatalogue::resolve($certificateTemplate);
 
         return $this->editor($request, $certificateTemplate, [
@@ -180,11 +181,23 @@ class CertificateTemplateController extends Controller
     }
 
     /**
-     * Keep a picture for a design — a signature or the page's background — as
-     * it is chosen, so the preview can show it before the design is saved.
+     * Keep a picture for a design — a signature, the page's background or the
+     * company's own artwork — as it is chosen, so the preview can show it
+     * before the design is saved. Artwork is answered with its size in pixels,
+     * for the editor to say how sharply it will print.
      */
     public function asset(CertificateAssetRequest $request): JsonResponse
     {
+        if ($request->input('purpose') === 'artwork') {
+            $stored = CertificateAssets::storeArtwork($request->file('file'));
+
+            if ($stored === null) {
+                throw ValidationException::withMessages(['file' => 'That picture couldn’t be read. Export it again as a PNG or JPG.']);
+            }
+
+            return response()->json([...$stored, 'url' => Uploads::url($stored['path'])]);
+        }
+
         $path = CertificateAssets::store($request->file('file'));
 
         return response()->json(['path' => $path, 'url' => Uploads::url($path)]);
@@ -201,6 +214,7 @@ class CertificateTemplateController extends Controller
             'template' => $template ? (new CertificateTemplateResource($template))->resolve($request) : null,
             'draft' => $draft,
             'assets' => collect($paths)->mapWithKeys(fn (string $path): array => [$path => Uploads::url($path)])->all(),
+            'artworkSize' => is_string($artwork = $draft['design']['artwork']['image'] ?? null) ? CertificateAssets::dimensions($artwork) : null,
             'catalogue' => CertificateCatalogue::forEditor(),
             'can' => ['manage' => $request->user()->can('setup.certificates.manage')],
         ]);

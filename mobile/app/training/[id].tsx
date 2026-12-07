@@ -1,11 +1,12 @@
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Linking, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm';
 import { ErrorState } from '@/components/ui/empty-state';
 import { Icon } from '@/components/ui/icon';
 import { ListRow, ListSection } from '@/components/ui/list';
@@ -43,6 +44,7 @@ export default function TrainingProgramScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const toast = useToast();
+  const confirm = useConfirm();
   const { user, organization } = useAuth();
 
   const { data, loading, refreshing, refresh, error, reload, setData } = useQuery(() => trainingApi.program(id), [id]);
@@ -77,27 +79,23 @@ export default function TrainingProgramScreen() {
   const withdraw = (enrollment: MyTrainingEnrollment) => {
     const asking = enrollment.status === 'requested';
 
-    Alert.alert(
-      asking ? 'Withdraw your request?' : 'Leave this program?',
-      asking ? 'HR stops considering it. You can ask again later while the program takes people.' : 'Your seat goes to someone else. You can join again while seats last.',
-      [
-        { text: asking ? 'Keep it' : 'Stay', style: 'cancel' },
-        {
-          text: asking ? 'Withdraw' : 'Leave',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              const result = await trainingApi.withdraw(enrollment.id);
-              toast.show(result.message, 'success');
-              if (result.data) setData({ data: result.data });
-              else router.back();
-            } catch (e) {
-              toast.show(e instanceof ApiError ? e.message : 'Couldn’t do that. Try again.', 'error');
-            }
-          },
-        },
-      ],
-    );
+    void confirm({
+      title: asking ? 'Withdraw your request?' : 'Leave this program?',
+      message: asking ? 'HR stops considering it. You can ask again later while the program takes people.' : 'Your seat goes to someone else. You can join again while seats last.',
+      confirmLabel: asking ? 'Withdraw' : 'Leave',
+      cancelLabel: asking ? 'Keep it' : 'Stay',
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          const result = await trainingApi.withdraw(enrollment.id);
+          toast.show(result.message, 'success');
+          if (result.data) setData({ data: result.data });
+          else router.back();
+        } catch (e) {
+          toast.show(e instanceof ApiError ? e.message : 'Couldn’t do that. Try again.', 'error');
+        }
+      },
+    });
   };
 
   /** Hand a session to the phone's calendar: a short-lived link its browser opens. */

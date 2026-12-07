@@ -15,7 +15,7 @@ A company's design for one kind of certificate. Managed at `/setup/certificates`
 | `organization_id` | FK → organizations | Tenant. |
 | `kind` | string(20) | `training`, `award` or `employment`. |
 | `name` | string(120) | e.g. "Safety programs". |
-| `design` | json | How it looks: `layout`, `orientation`, `paper`, `colors` {primary, accent, paper, ink}, `fonts` {heading, name, body}, `sizes` {title, name, body}, `border`, `background` {image, opacity}, `logo` {show, size}, `seal` {show, text}, `show` {qr, number, dates}. |
+| `design` | json | How it looks: `layout`, `orientation`, `paper`, `colors` {primary, accent, paper, ink}, `fonts` {heading, name, body}, `sizes` {title, name, body}, `border`, `background` {image, opacity}, `logo` {show, size}, `seal` {show, text}, `show` {qr, number, dates}, `artwork` {image, elements} — for the *Your own artwork* layout (ADR 0112): the page picture, and for each of `logo`, `title`, `subtitle`, `name`, `body`, `signatures`, `details`, `qr`, `footer` a box {show, x, y, w, h — percent of the page} and how it is set {font, size (pt, a maximum), color, align, valign, bold}. |
 | `content` | json | What it says: `title`, `subtitle`, `body`, `footer` (with `{{field}}` merge fields) and `signatories` (up to 3 × {name, title, signature}). |
 | `is_default` | boolean, default false | The company's default for the kind. `CertificateTemplateWorkflow` keeps it to one per kind among live rows; archiving the default unsets it. |
 | `created_by` | FK → users, nullable | `nullOnDelete`. |
@@ -25,8 +25,10 @@ A company's design for one kind of certificate. Managed at `/setup/certificates`
 
 Both JSON columns are read through `CertificateCatalogue::normalize()`. It fills any
 key missing from an older row with the kind's standard value, so a design always
-arrives complete. Picture paths (`background.image`, `signatories[].signature`) point
-to files under `certificate-designs/{organization}/` on the uploads disk.
+arrives complete: a design saved before artwork existed gets every element in its
+starting place, and a box is kept on the page and never smaller than 2%. Picture paths
+(`background.image`, `artwork.image`, `signatories[].signature`) point to files under
+`certificate-designs/{organization}/` on the uploads disk.
 
 ## `certificate_verifications`
 

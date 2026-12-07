@@ -287,7 +287,7 @@ export function LookPanel({
 }
 
 /** A face for one role, each shown in itself. */
-function FontSelect({
+export function FontSelect({
     label,
     value,
     fonts,

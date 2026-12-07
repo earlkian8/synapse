@@ -8,7 +8,13 @@
 export type CertificateKind = 'training' | 'award' | 'employment';
 
 export type LayoutKey =
-    'heritage' | 'gala' | 'modern' | 'geometric' | 'minimal' | 'letter';
+    | 'heritage'
+    | 'gala'
+    | 'modern'
+    | 'geometric'
+    | 'minimal'
+    | 'letter'
+    | 'artwork';
 
 export type Orientation = 'landscape' | 'portrait';
 export type PaperKey = 'a4' | 'letter';
@@ -21,6 +27,46 @@ export type DesignColors = {
     accent: string;
     paper: string;
     ink: string;
+};
+
+/** What can be placed on a design's own artwork (`ARTWORK_ELEMENTS`). */
+export type ArtworkElementKey =
+    | 'logo'
+    | 'title'
+    | 'subtitle'
+    | 'name'
+    | 'body'
+    | 'signatures'
+    | 'details'
+    | 'qr'
+    | 'footer';
+
+export type ArtworkElementType = 'text' | 'signatures' | 'qr' | 'logo';
+
+export type HorizontalAlign = 'left' | 'center' | 'right';
+export type VerticalAlign = 'top' | 'middle' | 'bottom';
+
+/** Where an element's box is on the page, in percent from the top-left corner. */
+export type ArtworkBox = { x: number; y: number; w: number; h: number };
+
+/** One element placed on the artwork, and how it is set. */
+export type ArtworkElement = ArtworkBox & {
+    show: boolean;
+    font: string;
+    /** In points: the largest it is set at — a long text is set smaller to fit. */
+    size: number;
+    color: string;
+    align: HorizontalAlign;
+    valign: VerticalAlign;
+    bold: boolean;
+};
+
+export type ArtworkElements = Record<ArtworkElementKey, ArtworkElement>;
+
+/** A design on the company's own artwork: the page as one picture. */
+export type DesignArtwork = {
+    image: string | null;
+    elements: ArtworkElements;
 };
 
 /** How a certificate looks. */
@@ -36,6 +82,7 @@ export type CertificateDesign = {
     logo: { show: boolean; size: SizeKey };
     seal: { show: boolean; text: string };
     show: { qr: boolean; number: boolean; dates: boolean };
+    artwork: DesignArtwork;
 };
 
 export type Signatory = {
@@ -138,7 +185,22 @@ export type Catalogue = {
         seal: number;
         signatories: number;
     };
+    artwork: {
+        elements: {
+            key: ArtworkElementKey;
+            label: string;
+            type: ArtworkElementType;
+        }[];
+        /** Where the elements start, on artwork of each shape. */
+        places: Record<Orientation, ArtworkElements>;
+        size: { min: number; max: number };
+        /** The smallest box, in percent of the page. */
+        min_box: number;
+    };
 };
+
+/** A picture's size in pixels. */
+export type PixelSize = { width: number; height: number };
 
 /** A design being made or changed — what the editor saves. */
 export type CertificateDraft = {
@@ -153,6 +215,8 @@ export type CertificateDesignPageProps = {
     template: CertificateTemplate | null;
     draft: CertificateDraft;
     assets: Record<string, string | null>;
+    /** The saved artwork's size, to say how sharply it prints. */
+    artworkSize: PixelSize | null;
     catalogue: Catalogue;
     can: { manage: boolean };
 };

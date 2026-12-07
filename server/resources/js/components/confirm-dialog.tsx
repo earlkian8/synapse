@@ -15,6 +15,8 @@ type Props = {
     title: string;
     description: React.ReactNode;
     confirmLabel: string;
+    /** What staying put is called. "Cancel" unless the moment has a better word. */
+    cancelLabel?: string;
     destructive?: boolean;
     processing?: boolean;
     /** Holds the confirm button back until something in the description is done. */
@@ -28,6 +30,7 @@ export function ConfirmDialog({
     title,
     description,
     confirmLabel,
+    cancelLabel = 'Cancel',
     destructive = false,
     processing = false,
     confirmDisabled = false,
@@ -50,7 +53,7 @@ export function ConfirmDialog({
                         onClick={() => onOpenChange(false)}
                         disabled={processing}
                     >
-                        Cancel
+                        {cancelLabel}
                     </Button>
                     <Button
                         variant={destructive ? 'destructive' : 'default'}
