@@ -89,17 +89,22 @@ rating lands in that band).
   input that was not sent is imputed to exactly the typical value, so it can never
   appear as a reason). Absences and lateness are one reason, `withdrawal`, whose
   `value` is its level and whose `components` are the two counts; every factor names
-  its `group` (`structural`, `compensation`, `career`, `emotional`). None for
+  its `group` (`structural`, `development`, `compensation`, `career`, `emotional`,
+  `behavioural`). None for
   the performance forecast, which has one input. Protected/demographic attributes are
   never inputs and never reasons.
 - `warnings` on a result note any value held at the model's trained range (e.g. a 30 %
   appraisal read as 40 %, the reference's floor). `warnings` on the response name inputs
   the model does not read — a sign the caller and the model disagree about the contract.
   Laravel logs them.
-- `score` for attrition is `probability × 100`, tiered at 0.33 / 0.66.
-- `indicators` (attrition, ADR 0101): the behavioural indicators of emotional states the
-  record can be read on — `withdrawal`, `career_stagnation`, `workload_strain`,
-  `effort_reward` — each with its `level`, how the score reads it (`read`: `direct`,
+- `score` for attrition is `probability × 100`, tiered at 0.38 / 0.62
+  (`features.TIER_CUTS`; ADR 0115). With every answer missing the score stays between
+  41 and 60, so someone who hasn't answered is always `medium`.
+- `indicators` (attrition, ADRs 0101, 0115): the readings of emotional states the
+  answers and record can be read on: emotional (`strain`, `job_insecurity`,
+  `weak_commitment`, `passed_over`, `workplace_discomfort`, `stalled_growth`) and
+  behavioural (`withdrawal`, `career_stagnation`, `workload_strain`, `team_mood`,
+  `recognition_gap`, `rest`). Each has its `kind`, its `level`, its `strength` (0–3), how the score reads it (`read`: `direct`,
   `inputs` or `none`), the risk `points` it is responsible for (null when unread), the
   `inputs` it was read from and the survey's leave rate at that level. The response's
   `reference.indicators` states each one once: what it reads as, the theory, its levels,
@@ -162,12 +167,15 @@ names the employee it belongs to (`group`), so no person lands on both sides of 
   Laravel `promotion_readiness_*`, `performance_forecast*`, `attrition_risk_*` and
   `local_models` tables. Back up `artifacts/local/` with the database: a run for an
   organisation that switched to its own model fails until that model is back.
-- **Attrition inputs are raw ERP values** (`tenure_years`, `monthly_salary`,
-  `years_since_promotion`, `ever_promoted`, `overtime_hours_90d`, `absences_90d`,
-  `lates_90d`, `employment_type`). The pipeline bands them with the survey's own edges
-  and builds withdrawal from absences and lateness itself
-  (`synapse_ml/attrition/features.py`, also written to
-  `artifacts/attrition/feature_contract.json`), so callers never need to know either.
+- **Attrition inputs are raw ERP values**: `tenure_years`, `trainings_3y`, and the
+  eight quarterly answers as their codes (`job_security`, `work_life_balance`,
+  `exhaustion`, `physical_stress`, `commitment`, `deserved_promotion`,
+  `environment_satisfaction`, `training_useful`). A skipped answer is left out and
+  imputed to the typical value. The ERP also sends the signals (promotion history,
+  pay, attendance, team check-ins, recognition, leave). The general model ignores them
+  without a warning; an organisation's own model may read them. Bands, directions and
+  answer codes are in `synapse_ml/attrition/features.py`, also written to
+  `artifacts/attrition/feature_contract.json`.
 - `/health` lists only the models whose artifact exists. Each Laravel page treats
   "service up but its model missing" as unavailable, so train the notebook before
   expecting the Run button to enable.

@@ -313,6 +313,7 @@ final class DataExportCatalogue
         'calendar_feeds' => 'Each person\'s private calendar link — a secret that opens their invitations, not a record.',
         'data_exports' => 'This screen\'s own history of archives.',
         'check_ins' => 'Each person\'s monthly check-in answers are confidential: no one at the company reads one person\'s, only results for groups of five or more (ADR 0102).',
+        'check_in_pulses' => 'Each person\'s quarterly answers go into their own attrition-risk reading, which HR sees with the answers that moved it — that is all they were told; the form itself is not handed out (ADR 0115).',
         'product_tour_runs' => 'How people moved through the product tour — usage telemetry about the app, not the company\'s records.',
         'problem_reports' => 'Problems people reported to the SYNAPSE team — written to the platform, not the company; the workspace is only where it was sent from (ADR 0096).',
         'report_layouts' => 'How people arrange the reports on screen and in their downloads — settings for the app, not the company\'s records; the records themselves are in their own datasets (ADR 0114).',

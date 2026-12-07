@@ -5,6 +5,7 @@ namespace App\Services\Assistant\Modules;
 use App\Models\AttritionRiskRun;
 use App\Models\AttritionRiskScore;
 use App\Models\User;
+use App\Support\CheckIns\CheckInPulseQuestions;
 use App\Support\Ml\AttritionRiskAssessor;
 use App\Support\Ml\Graduation\ModelGraduation;
 use App\Support\Ml\MlClient;
@@ -12,6 +13,7 @@ use App\Support\Ml\PredictionWording;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 /**
  * Attrition Risk capability (ADR 0058): how likely each active employee is to
@@ -21,13 +23,25 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Runs through {@see AttritionRiskAssessor}, the screen's own path; everything
  * shared with the other predictive surfaces is {@see PredictiveModule}.
  *
- * **Pay is never discussed.** The model takes it, and the page shows it to
- * those who may see the page, but the assistant withholds pay from everybody
- * (ADR 0027): its value is never sent, and when pay moved a score, the factor is
- * left out and the card says only that pay is one of the inputs.
+ * **Pay is never discussed.** An organisation's own model may read it, and the
+ * page shows it to those who may see the page, but the assistant withholds pay from
+ * everybody (ADR 0027): its value is never sent, and when pay moved a score, the
+ * factor is left out and the card says only that pay moved it.
+ *
+ * The quarterly answers (ADR 0115) are stated as the page states them: the person
+ * was told before answering that HR sees which answers moved their reading.
  */
 class AttritionRiskModule extends PredictiveModule
 {
+    /**
+     * The inputs of the model before the quarterly questions (ADR 0043, 0115), so a
+     * score it made is still read against what it read.
+     */
+    private const EARLIER_INPUTS = [
+        'employment_type', 'tenure_years', 'monthly_salary', 'ever_promoted', 'years_since_promotion',
+        'overtime_hours_90d', 'absences_90d', 'lates_90d',
+    ];
+
     /** How many factors a read names at most. */
     private const MAX_FACTORS = 5;
 
@@ -73,9 +87,9 @@ class AttritionRiskModule extends PredictiveModule
     public function guidance(User $user): string
     {
         return <<<'TXT'
-        ATTRITION RISK — how likely each active employee is to resign, as the latest assessment scored it (0–100; tiers High risk, At watch, Stable). The model reads what the ERP records: employment type, tenure, time since last promotion, the last 90 days' absences, late arrivals and overtime, and pay. Confidence is the share of those inputs on record.
+        ATTRITION RISK — how likely each active employee is to resign, as the latest assessment scored it (0–100; tiers High risk, At watch, Stable). The model reads ten inputs: tenure and training programmes completed in the last three years, from the records, and eight questions each person may answer once a quarter with their check-in — job security, work–life balance, exhaustion, physical stress, commitment, getting the promotion they deserve, the work environment, and whether training helped. Confidence is the share of those ten on record; someone who has not answered is scored on their record alone. Promotions, attendance, recognition, leave and team mood are shown as behavioural readings beside the score, not inputs, unless the organisation's own model learned from them.
         - attrition_risk_summary for the picture; find_attrition_risks for who (by tier, department, name); get_attrition_risk for one person and what moves their score. Modelling status, training the organisation's own model and switching models have their own tools; deleting an assessment and switching the model wait for the user's confirmation.
-        - A score is a statistical signal to prompt a supportive check-in. Never suggest discipline, dismissal or holding someone back because of it, never suggest telling anyone their score, and do not guess at reasons beyond the factors given. Pay is one of the inputs but is never discussed here.
+        - A score is a statistical signal to prompt a supportive check-in. Never suggest discipline, dismissal or holding someone back because of it, never suggest telling anyone their score, and do not guess at reasons beyond the factors given. Never quote someone's quarterly answers back as accusations ("they said they are not committed"); describe them as how the job feels to them, and what could help. Pay is never discussed here.
         TXT;
     }
 
@@ -138,21 +152,33 @@ class AttritionRiskModule extends PredictiveModule
         /** @var AttritionRiskScore $score */
         $features = $score->features ?? [];
         $factors = $this->factors($score);
-        $recorded = collect(AttritionRiskAssessor::KEY_FEATURES)->filter(fn (string $key): bool => array_key_exists($key, $features));
-        $missing = collect(AttritionRiskAssessor::KEY_FEATURES)
-            ->reject(fn (string $key): bool => array_key_exists($key, $features) || in_array($key, PredictionWording::WITHHELD_INPUTS, true))
+        // A score from before the quarterly questions (ADR 0115) was made by a model
+        // that read other inputs: its features carry an employment type, its readings
+        // no kind. Each score is measured against its own model's inputs.
+        $current = ! array_key_exists('employment_type', $features)
+            || collect($score->explanation['indicators'] ?? [])->contains(fn (mixed $r): bool => is_array($r) && isset($r['kind']));
+        $inputs = $current ? AttritionRiskAssessor::KEY_FEATURES : self::EARLIER_INPUTS;
+        $recorded = collect($inputs)->filter(fn (string $key): bool => array_key_exists($key, $features));
+        $unanswered = $current && collect(CheckInPulseQuestions::keys())->every(fn (string $key): bool => ! array_key_exists($key, $features));
+        $missing = collect($inputs)
+            ->reject(fn (string $key): bool => array_key_exists($key, $features) || in_array($key, PredictionWording::WITHHELD_INPUTS, true)
+                || ($unanswered && in_array($key, CheckInPulseQuestions::keys(), true)))
             ->map(fn (string $key): ?string => PredictionWording::attritionFactor($key))
             ->filter();
         $payMoved = collect($score->factors ?? [])->contains(fn (mixed $f): bool => is_array($f) && in_array($f['feature'] ?? null, PredictionWording::WITHHELD_INPUTS, true));
 
         return [
             'Risk '.PredictionWording::score((float) $score->score).'/100 — '.(PredictionWording::RISK_TIERS[$score->tier] ?? $score->tier).': '.(PredictionWording::RISK_MEANING[$score->tier] ?? ''),
-            'Confidence '.PredictionWording::percent((float) $score->confidence).' — '.$recorded->count().' of '.count(AttritionRiskAssessor::KEY_FEATURES).' inputs on record',
+            'Confidence '.PredictionWording::percent((float) $score->confidence).' — '.$recorded->count().' of '.count($inputs).' inputs on record',
             $factors === [] ? 'The model did not attribute this score to its inputs' : 'What moves it: '.collect($factors)->map(fn (array $f): string => $f['label'].($f['direction'] === 'up' ? ' raises it' : ' lowers it').($f['points'] !== null ? ' ('.($f['direction'] === 'up' ? '+' : '−').PredictionWording::number($f['points']).' points)' : ''))->implode('; '),
             isset($score->explanation['baseline']) ? 'A typical employee scores '.PredictionWording::score((float) $score->explanation['baseline']).'/100; each factor\'s points are measured from there' : null,
-            $payMoved || array_key_exists('monthly_salary', $features) ? 'Pay is also one of its inputs; it is not discussed here.' : null,
-            ($indicators = collect($score->explanation['indicators'] ?? [])->filter(fn (mixed $r): bool => is_array($r))->map(fn (array $r): ?string => PredictionWording::attritionIndicator($r))->filter())->isNotEmpty()
-                ? 'Behavioural indicators (they indicate how someone may feel, they do not measure it): '.$indicators->implode('; ')
+            $payMoved ? 'Pay also moved it; it is not discussed here.' : null,
+            $unanswered ? 'Has not answered the quarterly questions in the last six months, so how the job feels to them is estimated as typical' : null,
+            ($emotional = $this->readings($score, 'emotional'))->isNotEmpty()
+                ? 'How the job feels, from their own quarterly answers: '.$emotional->implode('; ')
+                : null,
+            ($behavioural = $this->readings($score, 'behavioural'))->isNotEmpty()
+                ? 'Behavioural indicators (they indicate how someone may feel, they do not measure it): '.$behavioural->implode('; ')
                 : null,
             'Based on: '.(collect($features)->map(fn (mixed $value, string $key): ?string => PredictionWording::attritionInput($key, $value))->filter()->implode('; ') ?: 'nothing on record'),
             $missing->isNotEmpty() ? 'Not on record (estimated): '.$missing->implode(', ') : null,
@@ -192,5 +218,20 @@ class AttritionRiskModule extends PredictiveModule
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * A score's readings of one kind, as the assistant may state them. Readings stored
+     * before readings had a kind were all behavioural.
+     *
+     * @return Collection<int, string>
+     */
+    private function readings(AttritionRiskScore $score, string $kind): Collection
+    {
+        return collect($score->explanation['indicators'] ?? [])
+            ->filter(fn (mixed $r): bool => is_array($r) && ($r['kind'] ?? 'behavioural') === $kind)
+            ->map(fn (array $r): ?string => PredictionWording::attritionIndicator($r))
+            ->filter()
+            ->values();
     }
 }

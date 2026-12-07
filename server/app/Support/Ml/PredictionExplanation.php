@@ -8,12 +8,13 @@ namespace App\Support\Ml;
  *
  *  - per score (`explanation`): `baseline` — the score of a typical record, which the
  *    score's factors add up from (attrition, promotion); `scenarios` — the score the
- *    model gives the same record with a change HR can make: a promotion, regular
- *    employment, a raise into the next pay band (attrition, ADR 0099); `indicators` —
- *    the behavioural indicators of emotional states the record reads on (withdrawal,
- *    career stagnation, workload strain, effort–reward imbalance), each with its level,
- *    the points the score gives it and the survey's leave rate there (attrition,
- *    ADR 0101); `outlook` —
+ *    model gives the same record with a change HR can work towards: more training, or
+ *    a quarterly answer at its favourable end (attrition, ADR 0099, 0115); `indicators`
+ *    — the readings of emotional states, each of a `kind`: emotional, from the
+ *    person's own quarterly answers (strain, job insecurity, …), or behavioural, from
+ *    the records (withdrawal, career stagnation, …), with its level, its `strength`
+ *    (0–3), the points the score gives it and the survey's leave rate there
+ *    (attrition, ADR 0101, 0115); `outlook` —
  *    readiness after the next appraisal, by the rating it gives (promotion);
  *    `chances` — the chance of every band (performance);
  *  - per run (`reference`): what every score in it is read against — the typical

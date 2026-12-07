@@ -57,8 +57,9 @@ class Factor(BaseModel):
     band: str | None = None
     typical_band: str | None = None
     evidence: Evidence | None = None
-    # Attrition: what kind of fact it is ("structural", "compensation", "career",
-    # "emotional"), and for an indicator built from several inputs (withdrawal, whose
+    # Attrition: what kind of fact it is ("structural", "development", "emotional" — the
+    # person's own answers — or, for an organisation's own model, "compensation",
+    # "career", "behavioural"), and for an indicator built from several inputs (whose
     # value is its level) the recorded inputs and the typical record's.
     group: str | None = None
     components: dict[str, FeatureValue] | None = None
@@ -82,8 +83,10 @@ class Outlook(BaseModel):
 
 
 class Scenario(BaseModel):
-    """Attrition: the score the model gives the same record with one change HR can
-    make ("promotion", "regular", "pay_band") or all of them ("together")."""
+    """Attrition: the score the model gives the same record with one thing changed —
+    "training" (into the next band), a quarterly answer at its best for staying (keyed
+    by the answer, e.g. "job_security"), or for an organisation's own model
+    "promotion", "regular", "pay_band" — or all of them ("together")."""
 
     key: str
     # The inputs the scenario overrides, and their new values.
@@ -100,13 +103,18 @@ class IndicatorEvidence(BaseModel):
 
 
 class IndicatorReading(BaseModel):
-    """Attrition: one behavioural indicator of an emotional state, read from the record
-    (synapse_ml.attrition.indicators) — e.g. withdrawal, from absences and lateness."""
+    """Attrition: one reading of an emotional state (synapse_ml.attrition.indicators) —
+    from the person's own quarterly answers (strain, from exhaustion, physical stress and
+    work–life balance) or from their record (withdrawal, from absences and lateness)."""
 
     key: str
+    # "emotional" (their own answers) or "behavioural" (read from the record).
+    kind: str | None = None
     # Its level in words, and its place among the levels (0 = least).
     level: str
     rank: int
+    # The level on the scale every reading shares: 0 none, 1 slight, 2 clear, 3 strong.
+    strength: int | None = None
     # How the score reads it: "direct" (one of its inputs), "inputs" (through the
     # inputs it is built from) or "none".
     read: str

@@ -121,7 +121,7 @@ test('attrition is summarised, listed and read — and pay is never said', funct
         ->and($read->cards[0]['meta'])->toContain(
             'Risk 72/100 — High risk: likely to leave — prioritise retention',
             'What moves it: Since last promotion raises it; Tenure lowers it',
-            'Pay is also one of its inputs; it is not discussed here.',
+            'Pay also moved it; it is not discussed here.',
             'Previous assessment: 40/100 (At watch)',
         )
         ->and(implode(' | ', $read->cards[0]['meta']))->toContain('Based on: Employment type: Regular; Tenure: 3.5 yrs; Promoted here before: Never; Since last promotion: 3.5 yrs; Absences, last 90 days: 2 days; Late arrivals, last 90 days: 1 time')
@@ -131,6 +131,41 @@ test('attrition is summarised, listed and read — and pay is never said', funct
         ->and($everything)->not->toContain('Monthly salary')
         ->and($everything)->not->toContain('₱')
         ->and(ActivityLog::query()->where('event', 'viewed')->where('description', 'Viewed the attrition risk of Maria Santos via assistant')->exists())->toBeTrue();
+});
+
+test('a current score reads its quarterly answers as how the job feels, and says when there are none', function () {
+    $user = actingAsSuperAdmin();
+    $ana = scoredPerson('Ana', 'Reyes');
+    $ben = scoredPerson('Ben', 'Cruz');
+    $run = AttritionRiskRun::create(['status' => 'completed', 'employees_scored' => 2, 'high_count' => 1, 'low_count' => 1,
+        'model_version' => 'RandomForestClassifier@test']);
+    $run->scores()->create([
+        'employee_id' => $ana->id, 'probability' => 0.66, 'score' => 66, 'tier' => 'high', 'confidence' => 1.0,
+        'factors' => [['feature' => 'work_life_balance', 'label' => 'Work–life balance', 'impact' => 0.05, 'direction' => 'up']],
+        'features' => ['tenure_years' => 1.2, 'trainings_3y' => 0, 'job_security' => 0, 'work_life_balance' => 0, 'exhaustion' => 2,
+            'physical_stress' => 2, 'commitment' => 1, 'deserved_promotion' => 0, 'environment_satisfaction' => 1, 'training_useful' => 0],
+        'explanation' => ['baseline' => 60.0, 'indicators' => [
+            ['key' => 'strain', 'kind' => 'emotional', 'level' => 'Severe', 'read' => 'inputs', 'points' => 4.2],
+            ['key' => 'withdrawal', 'kind' => 'behavioural', 'level' => 'Low', 'read' => 'none', 'points' => null],
+        ]],
+    ]);
+    $run->scores()->create([
+        'employee_id' => $ben->id, 'probability' => 0.5, 'score' => 50, 'tier' => 'medium', 'confidence' => 0.2,
+        'features' => ['tenure_years' => 6.0, 'trainings_3y' => 2, 'absences_90d' => 0],
+    ]);
+
+    $ana = implode(' | ', riskAgent($user, 'get_attrition_risk', ['employee' => 'Ana Reyes'])->cards[0]['meta']);
+    $ben = implode(' | ', riskAgent($user, 'get_attrition_risk', ['employee' => 'Ben Cruz'])->cards[0]['meta']);
+
+    expect($ana)->toContain('10 of 10 inputs on record')
+        ->toContain('Mental or emotional exhaustion: Yes')
+        ->toContain('Work–life balance: Difficult')
+        ->toContain('How the job feels, from their own quarterly answers: Strain: Severe (in the score, +4.2 points)')
+        ->toContain('Behavioural indicators (they indicate how someone may feel, they do not measure it): Withdrawal: Low (not in the score)')
+        ->not->toContain('quarterly questions in the last six months')
+        ->and($ben)->toContain('2 of 10 inputs on record')
+        ->toContain('Has not answered the quarterly questions in the last six months')
+        ->not->toContain('Feels their job is secure');
 });
 
 test('promotion readiness states the odds against the right average, and says who was left out and why', function () {

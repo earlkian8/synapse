@@ -40,6 +40,21 @@ final class CheckInPeriod
         return CarbonImmutable::parse(strlen($value) === 7 ? "{$value}-01" : $value)->startOfMonth();
     }
 
+    /**
+     * The current quarter's first day, on the organisation's clock — when the
+     * quarterly questions (ADR 0115) come round again.
+     */
+    public static function quarter(): CarbonImmutable
+    {
+        return self::current()->startOfQuarter();
+    }
+
+    /** "October–December 2026". */
+    public static function quarterLabel(CarbonImmutable $quarter): string
+    {
+        return $quarter->format('F').'–'.$quarter->addMonthsNoOverflow(2)->format('F Y');
+    }
+
     /** "November 2026". */
     public static function label(CarbonImmutable $period): string
     {

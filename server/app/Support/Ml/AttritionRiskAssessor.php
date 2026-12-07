@@ -6,8 +6,10 @@ use App\Models\AttritionRiskRun;
 use App\Models\AttritionRiskScore;
 use App\Models\Employee;
 use App\Models\LocalModel;
+use App\Models\TrainingProgram;
 use App\Models\User;
 use App\Support\ActivityLogger;
+use App\Support\CheckIns\CheckInPulseQuestions;
 use App\Support\CheckIns\CheckInResults;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -25,31 +27,45 @@ use Illuminate\Support\Facades\DB;
  * employee.
  *
  * The **confidence** is derived here, as for the performance forecast: the share of
- * the model's inputs grounded in the employee's own record rather than imputed. An
- * employee whose attendance is not tracked is scored on five inputs, not eight, and
- * the page says so.
+ * the model's inputs grounded in the employee's own record or answers rather than
+ * imputed. Someone who has not answered the quarterly questions (ADR 0115) is scored
+ * on two inputs of ten, and the page says so.
  */
 class AttritionRiskAssessor
 {
-    /** Every input the attrition model takes. Confidence is the share present. */
+    /** The inputs the general model reads that the ERP records (ADR 0115). */
+    public const RECORDED_FEATURES = ['tenure_years', 'trainings_3y'];
+
+    /**
+     * Every input the attrition model takes: the two recorded, then the eight
+     * quarterly answers ({@see CheckInPulseQuestions}). Confidence is the share present.
+     */
     public const KEY_FEATURES = [
-        'employment_type',
-        'tenure_years',
-        'monthly_salary',
-        'ever_promoted',
-        'years_since_promotion',
-        'overtime_hours_90d',
-        'absences_90d',
-        'lates_90d',
+        ...self::RECORDED_FEATURES,
+        'job_security',
+        'work_life_balance',
+        'exhaustion',
+        'physical_stress',
+        'commitment',
+        'deserved_promotion',
+        'environment_satisfaction',
+        'training_useful',
     ];
 
     /**
      * Read from the organisation's own records and stored with every score, but not
-     * inputs of the general model — no survey asked them (ADR 0102). They are what an
-     * organisation's own model can learn from once it graduates, and the readings the
-     * breakdown shows beside the inputs. Not counted in the confidence.
+     * inputs of the general model — the survey it learned from asked no question for
+     * them (ADR 0102, 0115). They are what an organisation's own model can learn from
+     * once it graduates, and what the behavioural readings beside the score are built
+     * from. Not counted in the confidence.
      */
     public const SIGNAL_FEATURES = [
+        'absences_90d',
+        'lates_90d',
+        'overtime_hours_90d',
+        'years_since_promotion',
+        'ever_promoted',
+        'monthly_salary',
         'team_mood',
         'team_engagement',
         'team_leave_thoughts',
@@ -78,8 +94,11 @@ class AttritionRiskAssessor
 
         $employees = Employee::query()
             ->where('employment_status', 'active')
-            ->with(['promotions' => fn ($query) => $query->orderByDesc('effective_date')])
+            ->with(['promotions' => fn ($query) => $query->orderByDesc('effective_date'), 'latestCheckInPulse'])
             ->withCount([
+                // Recorded input: training programmes completed in the last three years.
+                'trainingEnrollments as trainings_3y' => fn ($query) => $query->where('status', 'completed')
+                    ->where('completed_at', '>=', now()->subYears(AttritionFeatureMapper::TRAINING_YEARS)),
                 'attendanceRecords as attendance_days_90d' => $window,
                 'attendanceRecords as absences_90d' => fn ($query) => $window($query)->where('status', 'absent'),
                 'attendanceRecords as lates_90d' => fn ($query) => $window($query)->where('late_minutes', '>', 0),
@@ -103,11 +122,12 @@ class AttritionRiskAssessor
         // team climate is each department's latest *shown* check-in result, so no
         // score carries a figure the results screen would not show (ADR 0102).
         $climate = $this->checkIns->teamClimate();
+        $trainingTracked = TrainingProgram::query()->exists();
         $snapshots = [];
         $instances = [];
 
         foreach ($employees as $employee) {
-            $features = $this->mapper->features($employee, $climate);
+            $features = $this->mapper->features($employee, $climate, $trainingTracked);
             $snapshots[$employee->id] = $features;
             $instances[] = ['ref' => (string) $employee->id, 'features' => $features];
         }
@@ -201,7 +221,7 @@ class AttritionRiskAssessor
 
     /**
      * Confidence (0–1): the share of the model's inputs grounded in this employee's
-     * real record. The rest are imputed by the pipeline.
+     * real record or their own answers. The rest are imputed by the pipeline.
      *
      * @param  array<string, mixed>  $features
      */

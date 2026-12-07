@@ -4,22 +4,28 @@ use App\Models\ActivityLog;
 use App\Models\AttendanceRecord;
 use App\Models\AttritionRiskRun;
 use App\Models\AttritionRiskScore;
+use App\Models\CheckInPulse;
 use App\Models\Employee;
 use App\Models\Organization;
 use App\Models\Role;
+use App\Models\TrainingEnrollment;
+use App\Models\TrainingProgram;
+use App\Support\CheckIns\CheckInPeriod;
 use App\Support\Ml\AttritionFeatureMapper;
 use App\Support\Ml\AttritionRiskAssessor;
 use App\Support\OrganizationProvisioner;
 use App\Support\Reports\MlSignals;
 use App\Support\Tenancy;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /**
- * Attrition Risk (ADR 0043): an assessment maps every active employee's record to
- * the survey-trained model's eight inputs, scores them through the inference
- * service, and persists the run. The service is faked at the HTTP boundary, so
+ * Attrition Risk (ADR 0043, 0115): an assessment maps every active employee's record
+ * and latest quarterly answers to the survey-trained model's ten inputs, with the
+ * signals only the records hold, scores them through the inference service, and
+ * persists the run. The service is faked at the HTTP boundary, so
  * everything on the Laravel side of it — controller, assessor, mapper, client,
  * persistence — runs for real.
  */
@@ -127,15 +133,15 @@ test('the overview shows the newest run, ranked highest risk first, and can swit
 
 test('an assessment scores every active employee and records the run', function () {
     $user = actingAsSuperAdmin();
-    fakeMlService(probability: fn (array $f): float => match ($f['employment_type'] ?? null) {
-        'contractual' => 0.9,
-        'part_time' => 0.5,
+    fakeMlService(probability: fn (array $f): float => match (true) {
+        $f['tenure_years'] < 1 => 0.9,
+        $f['tenure_years'] < 5 => 0.5,
         default => 0.1,
     });
 
-    Employee::factory()->create(['employment_type' => 'contractual']);
-    Employee::factory()->create(['employment_type' => 'part_time']);
-    Employee::factory()->count(2)->create(['employment_type' => 'regular']);
+    Employee::factory()->create(['date_hired' => today()->subMonths(4)]);
+    Employee::factory()->create(['date_hired' => today()->subYears(3)]);
+    Employee::factory()->count(2)->create(['date_hired' => today()->subYears(9)]);
     Employee::factory()->create(['employment_status' => 'resigned']);
 
     $this->post(route('analytics.attrition.store'))
@@ -166,6 +172,7 @@ test('the request carries the survey inputs and never a protected attribute', fu
         'basic_salary' => 18500,
     ]);
     attendanceDay($employee, 2);
+    answerPulse($employee, ['exhaustion' => 2]);
 
     $this->post(route('analytics.attrition.store'));
 
@@ -183,27 +190,40 @@ test('the request carries the survey inputs and never a protected attribute', fu
                 ...AttritionRiskAssessor::KEY_FEATURES, ...AttritionRiskAssessor::SIGNAL_FEATURES,
             ]) === []
             && array_key_exists('tenure_years', $instance['features'])
+            && $instance['features']['exhaustion'] === 2
+            // Pay is a signal, never an input of the general model; the contract
+            // type is neither.
             && $instance['features']['monthly_salary'] == 18500
+            && ! array_key_exists('employment_type', $instance['features'])
             && ! array_intersect(array_keys($instance['features']), ['gender', 'civil_status', 'birth_date', 'age', 'marital_status']);
     });
 });
 
-test('confidence reflects how much of the record was real, not imputed', function () {
+test('confidence reflects how much of the record and the answers was real, not imputed', function () {
     actingAsSuperAdmin();
     fakeMlService();
+    TrainingProgram::create(['name' => 'Excel']);
 
-    $tracked = Employee::factory()->create(['first_name' => 'Tracked']);
-    attendanceDay($tracked, 5);
-    Employee::factory()->create(['first_name' => 'Untracked']);
+    answerPulse(Employee::factory()->create(['first_name' => 'Answered']));
+    answerPulse(Employee::factory()->create(['first_name' => 'Partly']), ['commitment' => null, 'deserved_promotion' => null]);
+    Employee::factory()->create(['first_name' => 'Silent']);
+    $stale = Employee::factory()->create(['first_name' => 'Stale']);
+    answerPulse($stale);
+    CheckInPulse::where('employee_id', $stale->id)->update(['submitted_at' => now()->subDays(AttritionFeatureMapper::PULSE_WINDOW_DAYS + 1)]);
 
     $this->post(route('analytics.attrition.store'));
 
     $scores = AttritionRiskScore::with('employee')->get()->keyBy(fn ($s) => $s->employee->first_name);
 
-    expect((float) $scores['Tracked']->confidence)->toBe(1.0)
-        // No attendance in the window: the three attendance inputs are imputed.
-        ->and((float) $scores['Untracked']->confidence)->toBe(0.625)
-        ->and($scores['Untracked']->features)->not->toHaveKey('absences_90d');
+    // Tenure and training on record, and all eight answers.
+    expect((float) $scores['Answered']->confidence)->toBe(1.0)
+        // Two questions skipped: imputed as typical.
+        ->and((float) $scores['Partly']->confidence)->toBe(0.8)
+        ->and($scores['Partly']->features)->not->toHaveKey('commitment')
+        // No answers, or none in the last six months: scored on the record alone.
+        ->and((float) $scores['Silent']->confidence)->toBe(0.2)
+        ->and((float) $scores['Stale']->confidence)->toBe(0.2)
+        ->and($scores['Stale']->features)->not->toHaveKey('exhaustion');
 });
 
 test('an unreachable service leaves a warning and records nothing', function () {
@@ -319,8 +339,10 @@ function mappedFeatures(Employee $employee): array
 
     $loaded = Employee::query()
         ->whereKey($employee->id)
-        ->with(['promotions' => fn ($query) => $query->orderByDesc('effective_date')])
+        ->with(['promotions' => fn ($query) => $query->orderByDesc('effective_date'), 'latestCheckInPulse'])
         ->withCount([
+            'trainingEnrollments as trainings_3y' => fn ($query) => $query->where('status', 'completed')
+                ->where('completed_at', '>=', now()->subYears(AttritionFeatureMapper::TRAINING_YEARS)),
             'attendanceRecords as attendance_days_90d' => $window,
             'attendanceRecords as absences_90d' => fn ($query) => $window($query)->where('status', 'absent'),
             'attendanceRecords as lates_90d' => fn ($query) => $window($query)->where('late_minutes', '>', 0),
@@ -328,7 +350,26 @@ function mappedFeatures(Employee $employee): array
         ->withSum(['attendanceRecords as overtime_minutes_90d' => $window], 'overtime_minutes')
         ->sole();
 
-    return app(AttritionFeatureMapper::class)->features($loaded);
+    return app(AttritionFeatureMapper::class)->features($loaded, [], TrainingProgram::query()->exists());
+}
+
+/**
+ * This quarter's answers to the quarterly questions (ADR 0115): every one answered
+ * in the middle of the scale unless overridden; null is "skipped".
+ *
+ * @param  array<string, int|null>  $overrides
+ */
+function answerPulse(Employee $employee, array $overrides = []): CheckInPulse
+{
+    return CheckInPulse::create([
+        'employee_id' => $employee->id,
+        'quarter' => CheckInPeriod::quarter()->toDateString(),
+        'period' => CheckInPeriod::current()->toDateString(),
+        'job_security' => 1, 'work_life_balance' => 1, 'exhaustion' => 1, 'physical_stress' => 1,
+        'commitment' => 1, 'deserved_promotion' => 1, 'environment_satisfaction' => 1, 'training_useful' => 1,
+        'submitted_at' => now(),
+        ...$overrides,
+    ]);
 }
 
 test('the mapper counts the last 90 days of absences, lates and overtime', function () {
@@ -376,7 +417,58 @@ test('the mapper treats never having been promoted as waiting the whole tenure',
     expect($features['ever_promoted'])->toBe(0)
         ->and($features['years_since_promotion'])->toBe($features['tenure_years'])
         ->and($features['tenure_years'])->toEqualWithDelta(3.5, 0.01)
-        ->and($features['employment_type'])->toBe('probationary');
+        // Recorded, but not an input or a signal: the survey asked nothing like it.
+        ->and($features)->not->toHaveKey('employment_type');
+});
+
+test('the mapper counts training completed in the last three years, where Training is used', function () {
+    testOrganization();
+    $employee = Employee::factory()->create();
+
+    // Nothing in Training at all: nothing is claimed.
+    expect(mappedFeatures($employee))->not->toHaveKey('trainings_3y');
+
+    TrainingProgram::create(['name' => 'Excel']);
+    // One enrolment per programme and person.
+    $enrol = fn (string $status, ?CarbonImmutable $at) => TrainingEnrollment::create([
+        'training_program_id' => TrainingProgram::create(['name' => 'Course '.uniqid()])->id,
+        'employee_id' => $employee->id, 'status' => $status, 'completed_at' => $at,
+    ]);
+    // Training is used, so none on record is a real zero.
+    expect(mappedFeatures($employee)['trainings_3y'])->toBe(0);
+
+    $enrol('completed', CarbonImmutable::now()->subMonths(5));
+    $enrol('completed', CarbonImmutable::now()->subYears(2));
+    $enrol('completed', CarbonImmutable::now()->subYears(4)); // too long ago
+    $enrol('enrolled', null); // not completed
+
+    expect(mappedFeatures($employee)['trainings_3y'])->toBe(2);
+});
+
+test('the mapper sends the quarterly answers given, and never one skipped', function () {
+    testOrganization();
+    $employee = Employee::factory()->create();
+    answerPulse($employee, ['exhaustion' => 2, 'job_security' => 0, 'commitment' => null]);
+
+    $features = mappedFeatures($employee);
+
+    expect($features['exhaustion'])->toBe(2)
+        ->and($features['job_security'])->toBe(0)
+        ->and($features)->not->toHaveKey('commitment');
+});
+
+test('the mapper reads the latest quarter\'s answers, and none older than six months', function () {
+    testOrganization();
+    $employee = Employee::factory()->create();
+    $last = answerPulse($employee, ['exhaustion' => 0]);
+    $last->update(['quarter' => CheckInPeriod::quarter()->subMonthsNoOverflow(3)->toDateString(), 'submitted_at' => now()->subMonths(3)]);
+    answerPulse($employee, ['exhaustion' => 2]);
+
+    expect(mappedFeatures($employee)['exhaustion'])->toBe(2);
+
+    CheckInPulse::where('employee_id', $employee->id)->update(['submitted_at' => now()->subDays(AttritionFeatureMapper::PULSE_WINDOW_DAYS + 1)]);
+
+    expect(mappedFeatures($employee))->not->toHaveKey('exhaustion');
 });
 
 test('the mapper measures time since the latest promotion', function () {

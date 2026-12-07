@@ -823,7 +823,7 @@ class WorkforceHistorySeeder extends Seeder
                 'medium_count' => $tiers['medium'] ?? 0,
                 'low_count' => $tiers['low'] ?? 0,
                 'average_score' => round(array_sum(array_column($rows, 'score')) / count($rows), 2),
-                'average_confidence' => 1.0,
+                'average_confidence' => round(array_sum(array_column($rows, 'confidence')) / count($rows), 3),
                 'note' => 'Seeded demo history: each stored input is the person’s record on the day; the scores are illustrative.',
             ]);
             $run->forceFill(['created_at' => $day->setTime(9, 0), 'updated_at' => $day->setTime(9, 0)])->save();
@@ -845,8 +845,10 @@ class WorkforceHistorySeeder extends Seeder
         $salary = round(($promoted === [] ? ($person['promotions'][0]['from_salary'] ?? $person['salary']) : end($promoted)['to_salary'])
             * $this->salaryScale($person), 2);
 
+        // As the mapper sends them today (ADR 0115): tenure, the one input the past
+        // can ground — the quarterly questions were not asked then, and training was
+        // not kept — and the signals only these records hold.
         $features = [
-            'employment_type' => $this->typeAt($person, $at),
             'tenure_years' => $tenure,
             'monthly_salary' => $salary,
             'ever_promoted' => $promoted === [] ? 0 : 1,
@@ -856,16 +858,16 @@ class WorkforceHistorySeeder extends Seeder
             'overtime_hours_90d' => $snapshot['overtime'],
         ];
 
-        // Illustrative only — the shape of the general model's reading (new hires
-        // and low pay first), not a call to it.
-        $probability = $this->sigmoid(-1.0 + ($tenure < 1 ? 0.9 : 0.0) + ($tenure >= 6 && $tenure <= 10 ? 0.4 : 0.0)
-            - 0.5 * log(max(1.0, $salary) / 25000) + ($features['years_since_promotion'] > 5 ? 0.25 : 0.0));
+        // Illustrative only — the shape of the general model's reading on a record
+        // with no answers (newer people a little higher), not a call to it.
+        $probability = $this->sigmoid(-0.1 + ($tenure < 1 ? 0.3 : 0.0) + ($tenure < 5 ? 0.2 : -0.1)
+            + ($features['years_since_promotion'] > 5 ? 0.1 : 0.0));
 
         return [
             'employee_id' => $person['employee']->id,
             'probability' => round($probability, 5),
             'score' => round($probability * 100, 2),
-            'tier' => $probability >= 0.66 ? 'high' : ($probability >= 0.33 ? 'medium' : 'low'),
+            'tier' => $probability >= 0.62 ? 'high' : ($probability >= 0.38 ? 'medium' : 'low'),
             'confidence' => round(count(array_intersect_key($features, array_flip(AttritionRiskAssessor::KEY_FEATURES))) / count(AttritionRiskAssessor::KEY_FEATURES), 3),
             'factors' => null,
             'features' => $features,

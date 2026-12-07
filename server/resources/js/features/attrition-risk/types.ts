@@ -45,8 +45,25 @@ export type RiskFactor = {
     typical_components?: Record<string, number | string> | null;
 };
 
+/**
+ * "emotional" is how the person says they feel (their quarterly answers, ADR 0115);
+ * "behavioural" is what their record shows that research reads as a sign of it.
+ * "development" (training) and "behavioural" came with the quarterly questions.
+ */
 export type FactorGroup =
-    'structural' | 'compensation' | 'career' | 'emotional';
+    | 'structural'
+    | 'development'
+    | 'compensation'
+    | 'career'
+    | 'emotional'
+    | 'behavioural';
+
+/**
+ * Where a reading comes from (ADR 0115): the person's own quarterly answers, or their
+ * record. Runs from before the quarterly questions had behavioural readings only, and
+ * no kind.
+ */
+export type ReadingKind = 'emotional' | 'behavioural';
 
 /**
  * How the score reads a behavioural indicator (ADR 0101): as one of its inputs
@@ -55,12 +72,21 @@ export type FactorGroup =
  */
 export type IndicatorRead = 'direct' | 'inputs' | 'none';
 
-/** One behavioural indicator of an emotional state, read from a person's record. */
+/**
+ * One reading of an emotional state: from the person's own quarterly answers, or
+ * (behavioural) from their record.
+ */
 export type RiskIndicatorReading = {
     key: string;
+    kind?: ReadingKind;
     /** Its level in words, and its place among the levels (0 = least). */
     level: string;
     rank: number;
+    /**
+     * The level on the one scale every reading shares, 0–3 (none, slight, clear,
+     * strong), however many levels it has. Runs from ADR 0115 on.
+     */
+    strength?: number;
     read: IndicatorRead;
     /** The risk points the score gives it; null when the score does not read it. */
     points: number | null;
@@ -78,6 +104,7 @@ export type RiskIndicatorReading = {
 export type RiskIndicatorDefinition = {
     key: string;
     label: string;
+    kind?: ReadingKind;
     /** The emotional state the behaviour is read as. */
     indicates: string;
     theory: string;
@@ -94,12 +121,26 @@ export type RiskIndicatorDefinition = {
 };
 
 /**
- * The score the model gives the same record with one change HR can make (ADR 0099):
- * a promotion now, regular employment, a raise into the next pay band, or all of
- * them together.
+ * The score the model gives the same record with one change (ADRs 0099, 0115): more
+ * training, or one quarterly answer at its best for staying ("if they felt their job
+ * was secure"), or all of them together. An organisation's own model that reads the
+ * promotion history, employment type or pay can also offer a promotion now, regular
+ * employment or a raise into the next pay band.
  */
 export type RiskScenario = {
-    key: 'promotion' | 'regular' | 'pay_band' | 'together';
+    key:
+        | 'training'
+        | 'job_security'
+        | 'work_life_balance'
+        | 'exhaustion'
+        | 'physical_stress'
+        | 'deserved_promotion'
+        | 'environment_satisfaction'
+        | 'training_useful'
+        | 'promotion'
+        | 'regular'
+        | 'pay_band'
+        | 'together';
     changes: Record<string, number | string>;
     score: number;
 };

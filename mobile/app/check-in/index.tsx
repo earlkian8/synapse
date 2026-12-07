@@ -87,6 +87,18 @@ export default function CheckInScreen() {
                 wrap
               />
               <ListRow icon="eyeSlash" title="Nobody else" subtitle="Not your record, not the assistant, not exports." wrap />
+              {overview.pulse?.enabled && (
+                <ListRow
+                  icon="eye"
+                  title="The quarterly questions are different"
+                  subtitle={
+                    overview.pulse.current && overview.pulse.current.answered > 0
+                      ? `You answered ${overview.pulse.current.answered} of ${overview.pulse.questions.length} for ${overview.pulse.quarter_label}. They go into how HR reads your risk of leaving, with the answers that moved it. Never exported.`
+                      : 'If you answer them, they go into how HR reads your risk of leaving, with the answers that moved it. Never exported. Skip any, or all of them.'
+                  }
+                  wrap
+                />
+              )}
             </ListSection>
           </Animated.View>
         </>
@@ -121,7 +133,9 @@ function ThisMonth({ overview, onAnswer }: { overview: CheckInOverview; onAnswer
             {current
               ? `Checked in. You can change it for ${days} more.`
               : overview.enabled
-                ? `Six quick questions, about a minute. ${days} left.`
+                ? overview.pulse?.ask && !overview.pulse.current
+                  ? `Six quick questions, and this quarter’s eight. ${days} left.`
+                  : `Six quick questions, about a minute. ${days} left.`
                 : 'Check-ins are turned off.'}
           </AppText>
         </View>

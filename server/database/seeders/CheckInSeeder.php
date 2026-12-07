@@ -3,10 +3,15 @@
 namespace Database\Seeders;
 
 use App\Models\CheckIn;
+use App\Models\CheckInPulse;
 use App\Models\Employee;
 use App\Support\CheckIns\CheckInPeriod;
+use App\Support\CheckIns\CheckInPulseQuestions;
+use App\Support\OrganizationClock;
 use App\Support\Tenancy;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Collection;
 
 /**
  * Demo mood check-ins (ADR 0102): a year of monthly answers, so the results screen,
@@ -15,6 +20,11 @@ use Illuminate\Database\Seeder;
  * around it, and about one in four skip a month. This month is part-answered, and
  * the mobile demo employee still has theirs to do, so the Home prompt shows. Written
  * directly, as a past month would have been: no notification is sent. Idempotent.
+ *
+ * The quarterly questions (ADR 0115) for last quarter and this one, leaning with each
+ * team's climate: about three in four answered last quarter and half so far this
+ * quarter, now and then skipping a question. The mobile demo employee has this
+ * quarter's still to answer, so their check-in asks them.
  */
 class CheckInSeeder extends Seeder
 {
@@ -69,6 +79,65 @@ class CheckInSeeder extends Seeder
 
         foreach (array_chunk($rows, 500) as $chunk) {
             CheckIn::query()->insert($chunk);
+        }
+
+        $this->pulses($employees, $climate);
+    }
+
+    /**
+     * @param  iterable<Employee>  $employees
+     * @param  Collection<string, array{base: float, drift: float}>  $climate
+     */
+    private function pulses(iterable $employees, $climate): void
+    {
+        $quarter = CheckInPeriod::quarter();
+        $today = CarbonImmutable::parse(OrganizationClock::today());
+        $rows = [];
+
+        foreach ([$quarter->subMonthsNoOverflow(3), $quarter] as $q) {
+            $isCurrent = $q->equalTo($quarter);
+
+            foreach ($employees as $employee) {
+                if (mt_rand(1, 100) <= ($isCurrent ? 50 : 25) || ($isCurrent && $employee->email === DatabaseSeeder::MOBILE_EMPLOYEE_EMAIL)) {
+                    continue;
+                }
+
+                // How the job feels to them: their team's mood, and their own.
+                $feel = $climate[(string) $employee->department_id]['base'] + $this->noise(1.2);
+                $low = fn (float $spread): int => $this->clamp((5 - $feel) / 2 + $this->noise($spread), 0, 2);
+                $high = fn (float $spread): int => $this->clamp(($feel - 1) / 2 + $this->noise($spread), 0, 2);
+                $answers = [
+                    'job_security' => (int) ($feel + $this->noise(1.0) > 3.2),
+                    'work_life_balance' => $high(0.8),
+                    'exhaustion' => $low(0.8),
+                    'physical_stress' => $low(1.1),
+                    'commitment' => $high(0.7),
+                    'deserved_promotion' => (int) ($feel + $this->noise(1.2) > 3.4),
+                    'environment_satisfaction' => $high(0.9),
+                    'training_useful' => (int) (mt_rand(1, 100) <= 70),
+                ];
+                // Now and then a question is skipped.
+                foreach (CheckInPulseQuestions::keys() as $key) {
+                    if (mt_rand(1, 100) <= 5) {
+                        $answers[$key] = null;
+                    }
+                }
+
+                $answered = $isCurrent ? $q->addDays(mt_rand(0, max(0, (int) $q->diffInDays($today)))) : $q->addDays(mt_rand(0, 80));
+                $rows[] = $answers + [
+                    'organization_id' => app(Tenancy::class)->id(),
+                    'employee_id' => $employee->id,
+                    'quarter' => $q->toDateString(),
+                    'period' => $answered->startOfMonth()->toDateString(),
+                    'submitted_at' => $answered->setTime(mt_rand(8, 21), mt_rand(0, 59)),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ];
+            }
+        }
+
+        foreach (array_chunk($rows, 500) as $chunk) {
+            CheckInPulse::query()->insert($chunk);
         }
     }
 

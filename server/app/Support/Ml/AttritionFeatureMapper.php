@@ -3,41 +3,55 @@
 namespace App\Support\Ml;
 
 use App\Models\Employee;
+use App\Support\CheckIns\CheckInPulseQuestions;
 use App\Support\CheckIns\CheckInResults;
 use Carbon\CarbonImmutable;
 
 /**
  * Translates an {@see Employee} into the feature vector the attrition model
- * expects. The model was trained on the attrition surveys
- * (model/synapse_ml/attrition/), whose eight questions were chosen so that every
- * one has an answer in the ERP:
+ * expects (ADR 0115). The general model learned from the Saudi Employee Attrition
+ * survey (model/synapse_ml/attrition/) and reads ten inputs, none about the employer
+ * or who the person is, so it fits any company:
  *
- *  - employment type, tenure, monthly salary — the employee record;
- *  - time since the last promotion, and whether there ever was one — promotions;
- *  - overtime hours, absences and late arrivals over the last 90 days — attendance.
+ *  - **recorded** — tenure (the employee record), and training programmes completed
+ *    in the last three years (Training);
+ *  - **answered** — the eight quarterly questions of the check-in
+ *    ({@see CheckInPulseQuestions}), from the person's latest answers.
  *
- * Values are sent in their natural units (years, pesos, hours, days, times). The
- * model's own pipeline bands them exactly as the survey did, so the ERP never
- * needs to know where the survey drew its lines. It also builds the behavioural
- * indicators itself (ADR 0101): absences and late arrivals are read together as
- * withdrawal, so the ERP sends the two counts, never an indicator.
+ * Values are sent in their natural units (years, programmes, answer codes). The
+ * model's own pipeline bands them exactly as the survey did, so the ERP never needs
+ * to know where the survey drew its lines.
  *
- * A value is only sent when it is grounded in a record. In particular, an employee
- * with no attendance tracked over the window gets **no** attendance features — sending
- * zeros would claim a perfect record nobody observed — and the pipeline imputes them
- * instead, which the assessor reflects in a lower confidence.
+ * Everything else the ERP knows about someone's job — promotions, attendance, pay,
+ * recognition, leave, their team's climate — is sent as a **signal**: the general
+ * model never reads it (no question in the survey matched it), but it is stored with
+ * every score, the behavioural readings are built from it, and an organisation's own
+ * model can learn from it once it graduates (ADR 0046, 0102).
+ *
+ * A value is only sent when it is grounded in a record. A training count is sent
+ * only where the organisation runs Training (a zero elsewhere would claim nobody was
+ * trained); quarterly answers only when given within {@see PULSE_WINDOW_DAYS}, and only
+ * the questions answered; attendance only when it was tracked. Anything not sent is
+ * imputed as typical by the pipeline, which the assessor reflects in a lower
+ * confidence.
  *
  * The expected loaded relations and aggregates are provided by
- * {@see AttritionRiskAssessor}: `promotions` (latest first), and the attendance
- * aggregates named below.
+ * {@see AttritionRiskAssessor}: `promotions` (latest first), `latestCheckInPulse`,
+ * `trainings_3y`, and the attendance aggregates named below.
  */
 class AttritionFeatureMapper
 {
-    /** The attendance window the survey asked about ("your last 3 months"). */
+    /** The attendance window the behavioural readings use ("the last 3 months"). */
     public const WINDOW_DAYS = 90;
 
-    /** ERP employment types the model knows (the survey's were mapped onto these). */
-    private const EMPLOYMENT_TYPES = ['regular', 'probationary', 'part_time', 'contractual'];
+    /** The training window the survey asked about ("in the last three years"). */
+    public const TRAINING_YEARS = 3;
+
+    /**
+     * How old a person's quarterly answers may be and still be read: two quarters,
+     * so one skipped quarter does not drop them, two do.
+     */
+    public const PULSE_WINDOW_DAYS = 184;
 
     /** Recognition older than this is read as this: the gap says "a long time" either way. */
     private const RECOGNITION_CAP_MONTHS = 60;
@@ -48,20 +62,17 @@ class AttritionFeatureMapper
      *
      * `$teamClimate` is each department's latest shown check-in result
      * ({@see CheckInResults::teamClimate()}), keyed by department id.
+     * `$trainingTracked` is whether the organisation runs Training at all.
      *
      * @param  array<int, array{mood: float, engagement: float, leave_share: float}>  $teamClimate
-     * @return array<string, float|int|string>
+     * @return array<string, float|int>
      */
-    public function features(Employee $employee, array $teamClimate = []): array
+    public function features(Employee $employee, array $teamClimate = [], bool $trainingTracked = false): array
     {
         $features = [];
         $now = now();
 
-        // ── Employment ─────────────────────────────────────────────────────
-        if (in_array($employee->employment_type, self::EMPLOYMENT_TYPES, true)) {
-            $features['employment_type'] = $employee->employment_type;
-        }
-
+        // ── Recorded ───────────────────────────────────────────────────────
         $tenure = $employee->date_hired
             ? max(0.0, round($employee->date_hired->diffInYears($now), 2))
             : null;
@@ -70,31 +81,53 @@ class AttritionFeatureMapper
             $features['tenure_years'] = $tenure;
         }
 
-        if ($employee->basic_salary !== null && (float) $employee->basic_salary > 0) {
-            $features['monthly_salary'] = round((float) $employee->basic_salary, 2);
+        if ($trainingTracked && array_key_exists('trainings_3y', $employee->getAttributes())) {
+            $features['trainings_3y'] = (int) $employee->getAttribute('trainings_3y');
         }
 
-        // ── Promotion cadence ──────────────────────────────────────────────
+        // ── Answered: the latest quarterly questions ───────────────────────
+        $pulse = $employee->relationLoaded('latestCheckInPulse') ? $employee->latestCheckInPulse : null;
+
+        if ($pulse !== null && $pulse->submitted_at->gte($now->copy()->subDays(self::PULSE_WINDOW_DAYS))) {
+            $features += $pulse->answered();
+        }
+
+        return $features + $this->records($employee, $tenure) + $this->signals($employee, $tenure, $teamClimate);
+    }
+
+    /**
+     * What the ERP records about the job that the survey asked no question for: the
+     * promotion cadence, attendance over the last 90 days, and pay. Read by the
+     * behavioural readings and by an organisation's own model.
+     *
+     * @return array<string, float|int>
+     */
+    private function records(Employee $employee, ?float $tenure): array
+    {
+        $records = [];
+
+        if ($employee->basic_salary !== null && (float) $employee->basic_salary > 0) {
+            $records['monthly_salary'] = round((float) $employee->basic_salary, 2);
+        }
+
         $lastPromotion = $employee->relationLoaded('promotions') ? $employee->promotions->first() : null;
 
         if ($lastPromotion?->effective_date) {
-            $features['ever_promoted'] = 1;
-            $features['years_since_promotion'] = max(0.0, round($lastPromotion->effective_date->diffInYears($now), 2));
+            $records['ever_promoted'] = 1;
+            $records['years_since_promotion'] = max(0.0, round($lastPromotion->effective_date->diffInYears(now()), 2));
         } elseif ($employee->relationLoaded('promotions') && $tenure !== null) {
-            // Never promoted: the wait is the whole tenure — the same substitution
-            // the training data makes for "I was never promoted".
-            $features['ever_promoted'] = 0;
-            $features['years_since_promotion'] = $tenure;
+            // Never promoted: the wait is the whole tenure.
+            $records['ever_promoted'] = 0;
+            $records['years_since_promotion'] = $tenure;
         }
 
-        // ── Attendance, last 90 days ───────────────────────────────────────
         if ((int) ($employee->attendance_days_90d ?? 0) > 0) {
-            $features['absences_90d'] = (int) $employee->absences_90d;
-            $features['lates_90d'] = (int) $employee->lates_90d;
-            $features['overtime_hours_90d'] = round((int) ($employee->overtime_minutes_90d ?? 0) / 60, 2);
+            $records['absences_90d'] = (int) $employee->absences_90d;
+            $records['lates_90d'] = (int) $employee->lates_90d;
+            $records['overtime_hours_90d'] = round((int) ($employee->overtime_minutes_90d ?? 0) / 60, 2);
         }
 
-        return $features + $this->signals($employee, $tenure, $teamClimate);
+        return $records;
     }
 
     /**

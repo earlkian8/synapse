@@ -18,7 +18,8 @@ use Inertia\Response;
 /**
  * Team results (ADR 0102), `check-ins.view`: how the company and each department
  * felt in a month, and the last year's trend — for groups of five or more only
- * ({@see CheckInResults}). Turning check-ins on or off needs `check-ins.manage`.
+ * ({@see CheckInResults}). Turning check-ins, or their quarterly questions (ADR
+ * 0115), on or off needs `check-ins.manage`.
  */
 class CheckInResultsController extends Controller
 {
@@ -38,6 +39,7 @@ class CheckInResultsController extends Controller
             'questions' => CheckInQuestions::all(),
             'min_group' => CheckInResults::MIN_GROUP,
             'enabled' => (bool) app(Tenancy::class)->organization()?->check_ins_enabled,
+            'pulse_enabled' => (bool) app(Tenancy::class)->organization()?->check_in_pulse_enabled,
             'can' => ['manage' => $request->user()->can('check-ins.manage')],
         ]);
     }
@@ -45,18 +47,28 @@ class CheckInResultsController extends Controller
     public function settings(CheckInSettingsRequest $request): RedirectResponse
     {
         $organization = app(Tenancy::class)->organization();
-        $organization->update($request->validated());
-        $on = $organization->check_ins_enabled;
+        $organization->fill($request->validated());
+        $changed = array_keys($organization->getDirty());
+        $organization->save();
 
-        ActivityLogger::log(
-            event: 'updated',
-            description: $on ? 'Turned monthly check-ins on' : 'Turned monthly check-ins off',
-            subject: $organization,
-            logName: 'check-ins',
-            subjectLabel: $organization->name,
-        );
+        if ($changed === []) {
+            return back();
+        }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => $on ? 'Check-ins turned on.' : 'Check-ins turned off.']);
+        $names = ['check_ins_enabled' => 'monthly check-ins', 'check_in_pulse_enabled' => 'the quarterly questions'];
+
+        foreach ($changed as $column) {
+            ActivityLogger::log(
+                event: 'updated',
+                description: 'Turned '.$names[$column].' '.($organization->{$column} ? 'on' : 'off'),
+                subject: $organization,
+                logName: 'check-ins',
+                subjectLabel: $organization->name,
+            );
+        }
+
+        $last = end($changed);
+        Inertia::flash('toast', ['type' => 'success', 'message' => ucfirst($names[$last]).' turned '.($organization->{$last} ? 'on.' : 'off.')]);
 
         return back();
     }

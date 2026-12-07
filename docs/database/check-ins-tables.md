@@ -1,8 +1,10 @@
 # Database: check-ins tables
 
-The table behind [Check-ins](../modules/check-ins.md), created by
-`2026_11_05_000000_create_check_ins` (ERD §9) — see
-[ADR 0102](../decisions/0102-confidential-mood-check-ins-and-what-only-your-records-hold.md).
+The tables behind [Check-ins](../modules/check-ins.md): `check_ins`, created by
+`2026_11_05_000000_create_check_ins` (ERD §9; see
+[ADR 0102](../decisions/0102-confidential-mood-check-ins-and-what-only-your-records-hold.md)),
+and `check_in_pulses`, created by `2026_12_08_000000_create_check_in_pulses` (see
+[ADR 0115](../decisions/0115-attrition-reads-how-people-say-the-job-feels.md)).
 Tenant-scoped (`organization_id`). **Confidential:** no screen, API, assistant tool or
 export reads a row for anyone but its owner; HR reads `CheckInResults` aggregates for
 groups of five or more. Excluded from Data Export (`DataExportCatalogue::EXCLUDED`).
@@ -31,3 +33,32 @@ One employee's answers for one month.
 
 Not activity-logged when answered: who answered is as confidential as what. Turning check-ins
 on or off (`organizations.check_ins_enabled`) is logged under `check-ins`.
+
+## `check_in_pulses`
+
+One employee's quarterly answers for one quarter. **Not confidential**: the person is
+told before answering that the attrition-risk reading uses them and that HR sees the
+answers that moved it. Each answer is the code the attrition model reads (see the
+question table in [Check-ins](../modules/check-ins.md#the-quarterly-questions)). Also
+excluded from Data Export, and not activity-logged when answered.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | bigint (PK) | |
+| `organization_id` | FK → organizations | Tenant; `cascadeOnDelete`. |
+| `employee_id` | FK → employees | Whose answers; `cascadeOnDelete`. |
+| `quarter` | date | The quarter's first day, on the organisation's clock (`CheckInPeriod::quarter()`). |
+| `period` | date | The month whose check-in they were given with. They change only with that check-in. |
+| `job_security`, `deserved_promotion`, `training_useful` | tinyint, nullable | 0 No, 1 Yes. |
+| `work_life_balance` | tinyint, nullable | 0 Difficult, 1 Medium, 2 Easy. |
+| `exhaustion`, `physical_stress` | tinyint, nullable | 0 No, 1 Sometimes, 2 Yes. |
+| `commitment`, `environment_satisfaction` | tinyint, nullable | 0 Low, 1 Medium, 2 High. |
+| `submitted_at` | timestamp | The last time it was saved. |
+| timestamps | | |
+
+A null answer was skipped. A row with every answer null is "not this quarter".
+
+**Indexes:** unique (`employee_id`, `quarter`); (`organization_id`, `quarter`).
+
+`organizations.check_in_pulse_enabled` (boolean, default true) says whether the check-in
+asks them; turning it on or off is logged under `check-ins`.

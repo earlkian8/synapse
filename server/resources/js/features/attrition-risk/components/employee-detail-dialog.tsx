@@ -26,11 +26,18 @@ import { formatPoints, formatShare } from '@/features/prediction-insights/lib';
 import { usePredictionContext } from '@/features/prediction-insights/use-prediction-context';
 import type { PredictionContextState } from '@/features/prediction-insights/use-prediction-context';
 import { attritionSteps, attritionVerdict, whatCouldHelp } from '../brief';
-import { INPUT_FIELDS, TIER_MEANINGS } from '../constants';
+import {
+    INPUT_FIELDS,
+    PULSE_INPUTS,
+    TIER_MEANINGS,
+    inputsRead,
+} from '../constants';
 import {
     hasReasons,
     plainReasons,
     pointsRows,
+    quarterlyAnswered,
+    readsQuarterly,
     riskLevels,
     shownScore,
 } from '../explain';
@@ -173,7 +180,11 @@ function Summary({
             {help.length > 0 && !context?.offboarding && (
                 <BreakdownSection
                     title="What could help"
-                    description="What the result would be if one thing on their record changed. It is a guide, not a promise."
+                    description={
+                        readsQuarterly(score)
+                            ? 'What the result would be if one thing changed: their training, or how they said they feel. HR can only help bring a feeling about. It is a guide, not a promise.'
+                            : 'What the result would be if one thing on their record changed. It is a guide, not a promise.'
+                    }
                 >
                     <HelpList changes={help} current={score.tier} />
                 </BreakdownSection>
@@ -211,15 +222,39 @@ function Record({
     state: PredictionContextState;
 }) {
     const signs = readSigns(score);
+    const own = signs.filter((sign) => sign.kind === 'emotional');
+    const recorded = signs.filter((sign) => sign.kind === 'behavioural');
+    const quarterly = readsQuarterly(score);
 
     return (
         <>
-            {signs.length > 0 && (
+            {quarterly && (
                 <BreakdownSection
-                    title="Signs of how they may be feeling"
-                    description="Read from work records and their team’s check-in results, never their own answers. Treat these as things to ask about."
+                    title="In their own words"
+                    description="From their answers to the quarterly questions, which they were told HR would see. Their monthly check-in answers are never read."
                 >
-                    <SignList signs={signs} />
+                    {own.length > 0 ? (
+                        <SignList signs={own} />
+                    ) : (
+                        <p className="rounded-xl border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
+                            {quarterlyAnswered(score) === 0
+                                ? 'They have not answered the quarterly questions in the last six months. The questions are optional, so this is not a sign of anything.'
+                                : 'They skipped the questions these are read from.'}
+                        </p>
+                    )}
+                </BreakdownSection>
+            )}
+
+            {recorded.length > 0 && (
+                <BreakdownSection
+                    title={
+                        quarterly
+                            ? 'What their record suggests'
+                            : 'Signs of how they may be feeling'
+                    }
+                    description="Read from work records and their team’s check-in results, never their own monthly answers. Treat these as things to ask about."
+                >
+                    <SignList signs={recorded} />
                 </BreakdownSection>
             )}
 
@@ -245,11 +280,32 @@ const READ_AS: Record<string, string> = {
     overtime_hours_90d: 'Not used in the score',
     absences_90d: 'Read together with late arrivals',
     lates_90d: 'Read together with absences',
+    trainings_3y: 'Completed programmes, from Training',
+    ...Object.fromEntries(
+        PULSE_INPUTS.map((key) => [
+            key,
+            'Their answer, from the quarterly questions',
+        ]),
+    ),
 };
+
+const FIELDS = Object.fromEntries(INPUT_FIELDS.map((f) => [f.key, f]));
+
+/** Why an input the score reads is missing from someone's record. */
+function missing(key: string): string {
+    if ((PULSE_INPUTS as string[]).includes(key)) {
+        return 'Not answered in the last six months, so it never counts as a reason';
+    }
+
+    return key === 'trainings_3y'
+        ? 'Training is not tracked here, so it never counts as a reason'
+        : 'Not on record, so it never counts as a reason';
+}
 
 function Working({ score, run }: { score: RiskScore; run: RiskRun }) {
     const employee = score.employee!;
     const evidence = run.reference?.evidence ?? null;
+    const inputs = inputsRead(run, score.features).map((key) => FIELDS[key]);
 
     return (
         <>
@@ -294,7 +350,7 @@ function Working({ score, run }: { score: RiskScore; run: RiskRun }) {
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {INPUT_FIELDS.map((field) => {
+                            {inputs.map((field) => {
                                 const value = score.features[field.key];
 
                                 return (
@@ -311,8 +367,7 @@ function Working({ score, run }: { score: RiskScore; run: RiskRun }) {
                                             {value === undefined ||
                                             value === null ? (
                                                 <span className="text-muted-foreground">
-                                                    Not on record, so it never
-                                                    counts as a reason
+                                                    {missing(field.key)}
                                                 </span>
                                             ) : (
                                                 field.format(value)
@@ -327,6 +382,8 @@ function Working({ score, run }: { score: RiskScore; run: RiskRun }) {
                 <p className="text-sm leading-relaxed text-muted-foreground">
                     Age, gender and anything else about who a person is are
                     never used.
+                    {readsQuarterly(score) &&
+                        ' Pay, promotions and attendance are kept with the score, but the system that scored this does not read them.'}
                 </p>
             </BreakdownSection>
 
@@ -339,8 +396,9 @@ function Working({ score, run }: { score: RiskScore; run: RiskRun }) {
                         : evidence.source === 'survey'
                           ? `The system learned from a survey of ${evidence.people} workers at other employers, ${evidence.left} of whom had resigned. Your people may be different, so use this to decide who to talk to first.`
                           : `The system learned from your own records of ${evidence.people} people, ${evidence.left} of whom resigned.`}{' '}
-                    It cannot see their workload, how they get on with their
-                    manager and team, job offers, or what is happening at home.
+                    {readsQuarterly(score)
+                        ? 'It cannot see how they get on with their manager and team, job offers, or what is happening at home.'
+                        : 'It cannot see their workload, how they get on with their manager and team, job offers, or what is happening at home.'}
                 </p>
             </BreakdownSection>
         </>
@@ -364,7 +422,7 @@ function SignsCounted({ score, run }: { score: RiskScore; run: RiskRun }) {
     return (
         <BreakdownSection
             title="Which signs count in the score"
-            description="Signs of how someone may be feeling, by the name research gives them."
+            description="Signs of how someone may be feeling, by the name research gives them: from their own quarterly answers, or from their record."
         >
             <TableCard>
                 <DataTable>

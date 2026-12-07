@@ -46,16 +46,17 @@ def performance_rows(people: int = 120, cycles: int = 4, seed: int = 2) -> list[
 
 def attrition_rows(people: int = 600, signal: bool = True, seed: int = 3) -> list[dict]:
     """Risk-score snapshots and whether the person resigned within the year: here
-    new hires leave, and attendance was never tracked."""
+    people in their first five years leave (the first tenure band, so a model can see it),
+    no one has answered the quarterly questions, and nothing only the
+    organisation's records hold is on record."""
     rng = np.random.default_rng(seed)
     rows = []
     for person in range(people):
         tenure = float(rng.uniform(0, 15))
-        p = (0.75 if tenure < 1 else 0.12) if signal else 0.2
+        p = (0.75 if tenure < 5 else 0.12) if signal else 0.2
         rows.append({
             "group": f"e{person}",
-            "features": {"tenure_years": tenure, "monthly_salary": float(rng.uniform(12_000, 70_000)),
-                         "employment_type": "regular", "ever_promoted": 0, "years_since_promotion": tenure},
+            "features": {"tenure_years": tenure, "trainings_3y": int(rng.integers(0, 6))},
             "outcome": int(rng.random() < p),
         })
     return rows
@@ -155,7 +156,7 @@ def test_a_forecast_no_better_than_repeating_the_last_rating_fails():
     assert forecast["interval"]["low"] <= forecast["score"] <= forecast["interval"]["high"]
 
 
-def test_an_attrition_model_passes_even_with_no_attendance_tracked():
+def test_an_attrition_model_passes_even_with_no_quarterly_answers():
     rng = np.random.default_rng(0)
     outcome = training.train("attrition", attrition_rows(), lambda records: rng.random(len(records)))
     assert outcome.verdict == "passed", outcome.findings
@@ -203,12 +204,10 @@ def attrition_rows_with_climate(people: int = 600, telling: bool = True, seed: i
         if telling:
             p = 0.7 if mood < 2.6 else 0.08
         else:
-            p = 0.75 if tenure < 1 else 0.12
+            p = 0.75 if tenure < 5 else 0.12
         rows.append({
             "group": f"e{person}",
-            "features": {"tenure_years": tenure, "monthly_salary": float(rng.uniform(12_000, 70_000)),
-                         "employment_type": "regular", "ever_promoted": 0, "years_since_promotion": tenure,
-                         "team_mood": round(mood, 2)},
+            "features": {"tenure_years": tenure, "trainings_3y": int(rng.integers(0, 6)), "team_mood": round(mood, 2)},
             "outcome": int(rng.random() < p),
         })
     return rows

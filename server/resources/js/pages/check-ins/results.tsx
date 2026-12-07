@@ -1,6 +1,7 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import {
     DoorOpen,
+    Eye,
     Gauge,
     MessageSquareHeart,
     ShieldCheck,
@@ -42,7 +43,7 @@ import { BreakdownSection } from '@/features/prediction-insights/components/brea
  * answers are shown; nothing here can be traced to one person.
  */
 export default function CheckInResultsPage() {
-    const { results, trend, periods, min_group, enabled, can } =
+    const { results, trend, periods, min_group, enabled, pulse_enabled, can } =
         usePage<ResultsPageProps>().props;
     const company = results.company;
     const [saving, setSaving] = useState(false);
@@ -89,11 +90,16 @@ export default function CheckInResultsPage() {
         },
     ];
 
-    const toggle = (on: boolean) => {
+    // Each switch saves its own setting; the quarterly questions ride on the
+    // monthly check-in, so they wait while it is off (ADR 0115).
+    const toggle = (
+        setting: 'check_ins_enabled' | 'check_in_pulse_enabled',
+        on: boolean,
+    ) => {
         setSaving(true);
         router.post(
             checkInRoutes.settings,
-            { check_ins_enabled: on },
+            { [setting]: on },
             { preserveScroll: true, onFinish: () => setSaving(false) },
         );
     };
@@ -132,19 +138,49 @@ export default function CheckInResultsPage() {
                     </Select>
 
                     {can.manage ? (
-                        <div className="flex items-center gap-2.5">
-                            <Switch
-                                id="check-ins-enabled"
-                                checked={enabled}
-                                disabled={saving}
-                                onCheckedChange={toggle}
-                            />
-                            <Label
-                                htmlFor="check-ins-enabled"
-                                className="text-sm"
-                            >
-                                Monthly check-ins {enabled ? 'on' : 'off'}
-                            </Label>
+                        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                            <div className="flex items-center gap-2.5">
+                                <Switch
+                                    id="check-ins-enabled"
+                                    checked={enabled}
+                                    disabled={saving}
+                                    onCheckedChange={(on) =>
+                                        toggle('check_ins_enabled', on)
+                                    }
+                                />
+                                <Label
+                                    htmlFor="check-ins-enabled"
+                                    className="text-sm"
+                                >
+                                    Monthly check-ins {enabled ? 'on' : 'off'}
+                                </Label>
+                            </div>
+                            <div className="flex items-center gap-2.5">
+                                <Switch
+                                    id="check-in-pulse-enabled"
+                                    checked={enabled && pulse_enabled}
+                                    disabled={saving || !enabled}
+                                    onCheckedChange={(on) =>
+                                        toggle('check_in_pulse_enabled', on)
+                                    }
+                                    aria-describedby="check-in-pulse-hint"
+                                />
+                                <Label
+                                    htmlFor="check-in-pulse-enabled"
+                                    className="text-sm"
+                                >
+                                    Quarterly questions{' '}
+                                    {enabled && pulse_enabled ? 'on' : 'off'}
+                                </Label>
+                                <span
+                                    id="check-in-pulse-hint"
+                                    className="sr-only"
+                                >
+                                    Eight questions once a quarter that feed
+                                    each person's attrition-risk reading. Asked
+                                    only while monthly check-ins are on.
+                                </span>
+                            </div>
                         </div>
                     ) : (
                         !enabled && (
@@ -230,7 +266,27 @@ export default function CheckInResultsPage() {
                             strongest published signs that people will. A team's
                             latest shown result also feeds the attrition model
                             your company trains on its own records, never
-                            anyone's own answers.
+                            anyone's own monthly answers.
+                        </p>
+                    </div>
+                    <div className="flex items-start gap-3 sm:col-span-3">
+                        <Eye
+                            className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                            aria-hidden
+                        />
+                        <p className="text-muted-foreground">
+                            <span className="font-medium text-foreground">
+                                The quarterly questions.
+                            </span>{' '}
+                            {enabled && pulse_enabled
+                                ? 'Once a quarter, the check-in also asks eight questions about how the job feels: job security, work–life balance, exhaustion, physical strain, commitment, promotion, the work environment and training.'
+                                : 'When turned on, the check-in also asks eight questions once a quarter about how the job feels: job security, work–life balance, exhaustion, physical strain, commitment, promotion, the work environment and training.'}{' '}
+                            They are not confidential, and people are told so
+                            before answering: each person's answers go into
+                            their own attrition-risk reading, which shows the
+                            answers that moved it. Every question can be
+                            skipped. They are never shown on this page, and
+                            never exported.
                         </p>
                     </div>
                 </section>

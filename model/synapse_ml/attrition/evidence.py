@@ -1,15 +1,15 @@
 """What the attrition model's data shows, answer by answer — the evidence an HR reader
 can check a reason against.
 
-For every model input, the share of people in each band who left: "of the 15 people
-surveyed who had been absent 6–10 days in their last three months, 8 left (53%),
-against 28% overall". These are plain counts from the rows the model learned from,
-not model output, so they say what the data holds even where the model reads an
-answer in combination with others.
+For every model input, the share of people in each band who left: "of the 404 people
+surveyed who said they felt psychological exhaustion, 207 left (51%), against 43%
+overall". These are plain counts from the rows the model learned from, not model
+output, so they say what the data holds even where the model reads an answer in
+combination with others.
 
-The same is counted for each behavioural indicator, by level
-(:mod:`synapse_ml.attrition.indicators`): "of the 27 people surveyed whose absences and
-lateness together read as high withdrawal, 14 left (52%)".
+The same is counted for each reading of an emotional state, by level
+(:mod:`synapse_ml.attrition.indicators`): "of the people surveyed whose answers read as
+severe strain, …".
 
 ``profile`` builds the table from any training frame — the survey for the reference
 model, an organisation's own records for its local one (``synapse_ml.local``) — and
@@ -58,14 +58,16 @@ def band_label(feature: str, value: Any) -> str | None:
         return str(value)
     if feature in SIGNAL_EDGES:
         return SIGNAL_LABELS[feature][int(np.digitize([float(value)], SIGNAL_EDGES[feature])[0])]
+    if feature not in BAND_LABELS:  # a value no band is defined for is shown as it is
+        return str(value)
     return BAND_LABELS[feature][band_of(feature, float(value))]
 
 
 def profile(X: pd.DataFrame, y, source: str) -> dict[str, Any]:
-    """Leave rates by band for every model input, and by level for every behavioural
-    indicator ``X`` holds the inputs of (overtime is not a model input, so pass it in
-    for workload strain and effort–reward imbalance). ``source`` names whose rows they
-    are: ``"survey"`` (the reference) or ``"own_records"`` (an organisation's)."""
+    """Leave rates by band for every model input, and by level for every reading ``X``
+    holds the inputs of (an organisation's records hold the behavioural ones too).
+    ``source`` names whose rows they are: ``"survey"`` (the reference) or
+    ``"own_records"`` (an organisation's)."""
     left = np.asarray(y, dtype=int)
     table: dict[str, list[dict[str, Any]]] = {}
     # The signals only an organisation's own records hold (ADR 0102), where they do.

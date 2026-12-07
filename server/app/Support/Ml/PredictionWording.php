@@ -3,6 +3,7 @@
 namespace App\Support\Ml;
 
 use App\Models\PerformanceForecast;
+use App\Support\CheckIns\CheckInPulseQuestions;
 use App\Support\Employees\EmployeeDisclosure;
 
 /**
@@ -11,9 +12,9 @@ use App\Support\Employees\EmployeeDisclosure;
  *
  * The screens keep these in their TypeScript constants; this is the server-side
  * copy, so "At watch", "Below target" and "Appraisal still in draft" read the
- * same in chat as on the page. One input never leaves here: the attrition model
- * takes pay, and pay is withheld from the assistant for everybody
- * ({@see EmployeeDisclosure::WITHHELD}).
+ * same in chat as on the page. One value never leaves here: pay, which an
+ * organisation's own attrition model may read as a signal, is withheld from the
+ * assistant for everybody ({@see EmployeeDisclosure::WITHHELD}).
  */
 final class PredictionWording
 {
@@ -51,36 +52,66 @@ final class PredictionWording
         AppraisalHistory::NONE_BEFORE_PERIOD => ['Only appraised in the period being forecast', 'included once a later period is forecast'],
     ];
 
-    /** Attrition inputs never named or valued outside the page: pay. */
+    /** Attrition values never named or valued outside the page: pay. */
     public const WITHHELD_INPUTS = ['monthly_salary'];
 
-    /** The attrition inputs, in the page's order, with their labels. */
+    /**
+     * The attrition inputs and signals, in the page's order, with their labels: the
+     * two recorded inputs, the eight quarterly answers (ADR 0115), then what only the
+     * records hold. Labels of inputs from earlier models stay, so a stored run still
+     * reads.
+     */
     private const ATTRITION_INPUTS = [
-        'employment_type' => 'Employment type',
         'tenure_years' => 'Tenure',
+        'trainings_3y' => 'Training programmes, last 3 years',
+        'job_security' => 'Feels their job is secure',
+        'work_life_balance' => 'Work–life balance',
+        'exhaustion' => 'Mental or emotional exhaustion',
+        'physical_stress' => 'Physical stress',
+        'commitment' => 'Commitment to the organisation',
+        'deserved_promotion' => 'Getting the promotion they deserve',
+        'environment_satisfaction' => 'Satisfaction with the work environment',
+        'training_useful' => 'Benefits from training',
         'years_since_promotion' => 'Since last promotion',
         'ever_promoted' => 'Promoted here before',
         'overtime_hours_90d' => 'Overtime, last 90 days',
         'absences_90d' => 'Absences, last 90 days',
         'lates_90d' => 'Late arrivals, last 90 days',
+        'months_since_recognition' => 'Since last recognised',
+        'leave_days_365d' => 'Leave taken, last year',
+        'team_mood' => 'Team mood',
+        'team_engagement' => 'Team engagement',
+        'team_leave_thoughts' => 'Team often thinking of leaving',
+        'employment_type' => 'Employment type',
     ];
 
     /**
-     * Reasons that are not inputs: behavioural indicators the model builds from them
-     * (ADR 0101), by the key a factor carries.
+     * Reasons that are not inputs: composites an earlier model read (ADR 0101), by the
+     * key a stored factor carries.
      */
     private const ATTRITION_INDICATOR_REASONS = [
         'withdrawal' => 'Withdrawal (absences and lateness)',
     ];
 
     /**
-     * The behavioural indicators of emotional states, as the page names them. Effort–reward
-     * imbalance is read from pay, so it is never stated outside the page either.
+     * The readings of emotional states, as the page names them: the emotional ones
+     * from the person's own quarterly answers, the behavioural ones from the records.
+     * Effort–reward imbalance (an earlier reading) is read from pay, so it is never
+     * stated outside the page either.
      */
     public const ATTRITION_INDICATORS = [
+        'strain' => 'Strain',
+        'job_insecurity' => 'Job insecurity',
+        'weak_commitment' => 'Weak commitment',
+        'passed_over' => 'Passed over',
+        'workplace_discomfort' => 'Workplace discomfort',
+        'stalled_growth' => 'Stalled growth',
         'withdrawal' => 'Withdrawal',
         'career_stagnation' => 'Career stagnation',
         'workload_strain' => 'Workload strain',
+        'team_mood' => 'Team mood',
+        'recognition_gap' => 'Recognition gap',
+        'rest' => 'Rest',
     ];
 
     private const EMPLOYMENT_TYPES = ['regular' => 'Regular', 'probationary' => 'Probationary', 'part_time' => 'Part-time', 'contractual' => 'Contractual'];
@@ -95,13 +126,20 @@ final class PredictionWording
             return null;
         }
 
-        $shown = match ($key) {
-            'employment_type' => self::EMPLOYMENT_TYPES[(string) $value] ?? (string) $value,
-            'tenure_years', 'years_since_promotion' => self::years((float) $value),
-            'ever_promoted' => (float) $value > 0 ? 'Yes' : 'Never',
-            'overtime_hours_90d' => round((float) $value).' h',
-            'absences_90d' => self::count((float) $value, 'day', 'days'),
-            'lates_90d' => self::count((float) $value, 'time', 'times'),
+        $answers = collect(CheckInPulseQuestions::all())->keyBy('key');
+
+        $shown = match (true) {
+            $answers->has($key) => collect($answers[$key]['options'])->firstWhere('value', (int) $value)['label'] ?? (string) $value,
+            $key === 'employment_type' => self::EMPLOYMENT_TYPES[(string) $value] ?? (string) $value,
+            in_array($key, ['tenure_years', 'years_since_promotion'], true) => self::years((float) $value),
+            $key === 'trainings_3y' => self::count((float) $value, 'programme', 'programmes'),
+            $key === 'ever_promoted' => (float) $value > 0 ? 'Yes' : 'Never',
+            $key === 'overtime_hours_90d' => round((float) $value).' h',
+            $key === 'absences_90d', $key === 'leave_days_365d' => self::count((float) $value, 'day', 'days'),
+            $key === 'lates_90d' => self::count((float) $value, 'time', 'times'),
+            $key === 'months_since_recognition' => self::years((float) $value / 12),
+            $key === 'team_leave_thoughts' => self::percent((float) $value),
+            default => self::number((float) $value),
         };
 
         return self::ATTRITION_INPUTS[$key].': '.$shown;

@@ -9,10 +9,11 @@ use Carbon\CarbonImmutable;
 
 /**
  * Attrition Risk's terms of graduation (ADR 0046). Its own model would learn who
- * resigns *here*, from the example the general model reads: an employee's record as
- * it stood when they were scored — exactly as stored on the risk score, since tenure,
- * salary and last quarter's attendance cannot be reconstructed afterwards — and
- * whether they resigned within the following year.
+ * resigns *here*, from the example the general model reads: an employee's record and
+ * latest quarterly answers as they stood when they were scored — exactly as stored on
+ * the risk score, since none of it can be reconstructed afterwards — with the signals
+ * only this organisation's records hold, and whether they resigned within the
+ * following year.
  *
  * **Stored scores are the examples.** Per person, scores are taken at least a year
  * apart (the earliest first), so their follow-up years never overlap and no
@@ -177,35 +178,40 @@ class AttritionGraduation implements GraduationSurface
     {
         $total = $counts->active();
         $tracked = $counts->attendanceTracked();
-        $attendance = 'Counted from the daily attendance records. For anyone with none in that time, the usual figure is used, and their result says so.';
+        $attendance = 'Counted from the daily attendance records; kept with every score, and read as a behavioural sign beside it.';
 
         return [
-            ['key' => 'employment_type', 'label' => 'Employment type', 'source' => 'Employee record', 'state' => 'supplied',
-                'covered' => $counts->typed(), 'total' => $total,
-                'note' => 'Regular, probationary, part-time or contractual.'],
+            // The general model's ten inputs (ADR 0115).
             ['key' => 'date_hired', 'label' => 'Hire date (tenure)', 'source' => 'Employee record', 'state' => 'supplied',
                 'covered' => $counts->hired(), 'total' => $total,
-                'note' => 'Tenure is the strongest single sign of leaving: new hires and people six to ten years in leave most.'],
-            ['key' => 'salary', 'label' => 'Monthly salary', 'source' => 'Employee record', 'state' => 'supplied',
-                'covered' => $counts->salaried(), 'total' => $total,
-                'note' => 'Read in pesos a month, as the survey asked it.'],
-            ['key' => 'since_promotion', 'label' => 'Time since last promotion', 'source' => 'Employee profile', 'state' => 'supplied',
+                'note' => 'Tenure is the strongest single sign of leaving: people in their first five years leave most.'],
+            ['key' => 'training', 'label' => 'Training programmes completed, last 3 years', 'source' => 'Training', 'state' => 'supplied',
+                'covered' => $counts->trainedRecently(), 'total' => $total,
+                'note' => 'Completed programmes. People given more training leave less; for someone with none, that is what is read.'],
+            ['key' => 'quarterly_questions', 'label' => 'How the job feels (the quarterly questions)', 'source' => 'Check-ins', 'state' => 'supplied',
+                'covered' => $counts->pulseAnswered(), 'total' => $total,
+                'note' => 'Eight questions each person may answer once a quarter with their check-in: job security, work–life balance, exhaustion, physical stress, commitment, promotion, the work environment and whether training helped. Counted for answers in the last six months; for anyone without, the typical answer is used and their result says so.'],
+            // What only these records hold: kept with every score (ADR 0102, 0115).
+            ['key' => 'since_promotion', 'label' => 'Time since last promotion', 'source' => 'Employee profile', 'state' => 'learned',
                 'covered' => $counts->promoted(), 'total' => $total,
                 'note' => 'Read from the promotion history. For someone never promoted, the wait is their whole tenure.'],
-            ['key' => 'absences', 'label' => 'Absences, last 90 days', 'source' => 'Attendance', 'state' => 'supplied',
+            ['key' => 'absences', 'label' => 'Absences, last 90 days', 'source' => 'Attendance', 'state' => 'learned',
                 'covered' => $tracked, 'total' => $total,
                 'note' => "Approved leave, rest days and holidays are not absences. {$attendance}"],
-            ['key' => 'lates', 'label' => 'Late arrivals, last 90 days', 'source' => 'Attendance', 'state' => 'supplied',
+            ['key' => 'lates', 'label' => 'Late arrivals, last 90 days', 'source' => 'Attendance', 'state' => 'learned',
                 'covered' => $tracked, 'total' => $total, 'note' => $attendance],
-            ['key' => 'overtime', 'label' => 'Overtime hours, last 90 days', 'source' => 'Attendance', 'state' => 'supplied',
+            ['key' => 'overtime', 'label' => 'Overtime hours, last 90 days', 'source' => 'Attendance', 'state' => 'learned',
                 'covered' => $tracked, 'total' => $total,
-                'note' => 'Hours worked beyond the shift, approved or not — the survey asked how much people worked, not how much was signed off.'],
+                'note' => 'Hours worked beyond the shift, approved or not.'],
+            ['key' => 'salary', 'label' => 'Monthly salary', 'source' => 'Employee record', 'state' => 'learned',
+                'covered' => $counts->salaried(), 'total' => $total,
+                'note' => 'Pay in one currency can’t travel between companies, so only your own model may learn from it.'],
+            ['key' => 'employment_type', 'label' => 'Employment type', 'source' => 'Employee record', 'state' => 'available',
+                'covered' => $counts->typed(), 'total' => $total,
+                'note' => 'Recorded, but not used: the survey the general model learned from asked nothing like it.'],
             ['key' => 'department', 'label' => 'Department', 'source' => 'Employee record', 'state' => 'available',
                 'covered' => $counts->inDepartment(), 'total' => $total,
-                'note' => 'Recorded, but not used: the survey the general model learned from couldn’t be matched to a department list.'],
-            ['key' => 'training', 'label' => 'Trainings completed, last 12 months', 'source' => 'Training', 'state' => 'available',
-                'covered' => $counts->trained(), 'total' => $total,
-                'note' => 'Tracked, but the survey didn’t ask about training, so the general model can’t use it.'],
+                'note' => 'Recorded, but deliberately not read: a department describes the employer, not how the job feels to the person.'],
             ['key' => 'departure_type', 'label' => 'Departure type', 'source' => 'Offboarding', 'state' => 'available',
                 'covered' => $counts->departedWithReason(), 'total' => $counts->departed(),
                 'note' => 'Counted against the people who left, not headcount. It is what your own model learns from: only resignations count as leaving.'],
