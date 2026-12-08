@@ -5,7 +5,6 @@ If your workplace has a QR station â€” a screen at the entrance showing a code â
 1. Open the app and go to **Clock**.
 2. Tap **Scan to Time In** (or **Scan a QR station instead**, if you can also clock in the usual way).
 3. Point your camera at the code on the screen. Hold still until it reads.
-4. If your company asks for a selfie, take one.
 
 The punch is recorded the moment the scan is accepted, and your name appears on the screen.
 

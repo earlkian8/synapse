@@ -22,7 +22,7 @@ FROM php:${PHP_VERSION}-fpm-trixie AS php-base
 
 COPY --from=mlocati/php-extension-installer:latest /usr/bin/install-php-extensions /usr/local/bin/
 RUN install-php-extensions \
-        bcmath exif gd gmp intl opcache pcntl pdo_pgsql pgsql zip
+        bcmath exif gd gmp intl mbstring opcache pcntl pdo_pgsql pgsql zip
 
 # ---------------------------------------------------------------------------
 # Build: Composer dependencies + Vite assets. Wayfinder's Vite plugin runs

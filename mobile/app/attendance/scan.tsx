@@ -18,7 +18,6 @@ import { ApiError } from '@/lib/api';
 import { useClockZone } from '@/lib/clock-zone';
 import { formatTime } from '@/lib/format';
 import { getPreciseCoords, type PreciseFix } from '@/lib/location';
-import { captureSelfie } from '@/lib/selfie';
 import { useTheme } from '@/theme/theme';
 import { palette } from '@/theme/tokens';
 import type { PunchType, QrScanResponse } from '@/types/api';
@@ -26,7 +25,6 @@ import type { PunchType, QrScanResponse } from '@/types/api';
 type Phase =
   | { kind: 'aim' }
   | { kind: 'checking' }
-  | { kind: 'selfie'; scan: QrScanResponse; type: PunchType }
   | { kind: 'punching'; scan: QrScanResponse }
   | { kind: 'refused'; message: string; locationOff?: boolean }
   | { kind: 'done'; type: PunchType; at: string };
@@ -37,7 +35,7 @@ const PUNCH_TYPES: PunchType[] = ['clock_in', 'break_start', 'break_end', 'clock
  * Clock in by scanning a QR station's code (ADR 0103). The camera looks for the
  * code while the phone finds a fresh, precise fix; the scan goes to the server
  * with both, which judges the phone to be at the station or turns it away and
- * says why. A policy that wants a selfie gets one next, then the punch is made.
+ * says why, then the punch is made. The app takes no photo (ADR 0117).
  *
  * Opened from Clock (`?type=` is the button they pressed), or from the phone's
  * own camera through the link a station shows (`?code=`), when the punch is
@@ -76,11 +74,11 @@ export default function ScanStationScreen() {
   }, [router]);
 
   const punch = useCallback(
-    async (scan: QrScanResponse, type: PunchType, photoUri: string | null) => {
+    async (scan: QrScanResponse, type: PunchType) => {
       setPhase({ kind: 'punching', scan });
 
       try {
-        await attendanceApi.qrPunch(scan.ticket, type, photoUri);
+        await attendanceApi.qrPunch(scan.ticket, type);
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         setPhase({ kind: 'done', type, at: formatTime(new Date().toISOString(), zone) });
         setTimeout(leave, 1700);
@@ -118,12 +116,7 @@ export default function ScanStationScreen() {
           return;
         }
 
-        if (scan.day.selfie_required) {
-          setPhase({ kind: 'selfie', scan, type });
-          return;
-        }
-
-        await punch(scan, type, null);
+        await punch(scan, type);
       } catch (error) {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         setPhase({
@@ -162,11 +155,6 @@ export default function ScanStationScreen() {
     handled.current = false;
     if (fix?.denied || !fix?.coords) void locate();
     setPhase({ kind: 'aim' });
-  };
-
-  const takeSelfie = async (scan: QrScanResponse, type: PunchType) => {
-    const uri = await captureSelfie();
-    if (uri) await punch(scan, type, uri);
   };
 
   const cameraOn = !params.code && permission?.granted && (phase.kind === 'aim' || phase.kind === 'checking');
@@ -230,19 +218,6 @@ export default function ScanStationScreen() {
               {phase.kind === 'checking' ? 'Checking you’re at the station…' : `Recording your ${label.toLowerCase()}…`}
             </AppText>
           </View>
-        ) : phase.kind === 'selfie' ? (
-          <PanelBody
-            icon="camera"
-            title={`Scanned at ${phase.scan.station.name}`}
-            body="Your company asks for a selfie with every punch. Take one to finish."
-          >
-            <Button
-              label="Take selfie"
-              icon="camera"
-              variant="tint"
-              onPress={() => void takeSelfie(phase.scan, phase.type)}
-            />
-          </PanelBody>
         ) : phase.kind === 'refused' ? (
           <Animated.View entering={FadeIn.duration(180)} accessibilityLiveRegion="assertive">
             <PanelBody icon="warning" tone={readable('#FF3B30', colors.card)} title="Not recorded" body={phase.message}>

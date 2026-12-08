@@ -105,7 +105,7 @@ export function QueuedPunches({ punches, timeZone }: { punches: QueuedPunch[]; t
               icon={meta.icon}
               iconColor={meta.color}
               title={meta.label}
-              subtitle={`${at} · ${formatAgo(punch.punched_at, timeZone)}${punch.photoUri ? ' · with selfie' : ''}`}
+              subtitle={`${at} · ${formatAgo(punch.punched_at, timeZone)}`}
               accessory={
                 <Button
                   label="Remove"

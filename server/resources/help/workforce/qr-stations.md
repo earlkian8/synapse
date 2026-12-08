@@ -19,7 +19,7 @@ A scan clocks somebody in only when all of these hold:
 - **One phone, one person.** A phone (or a phone's browser) that clocked somebody in can't clock in anybody else for 12 hours, so nobody clocks in a friend from their own phone.
 - **On the office Wi-Fi**, when the station asks for it. The phone must reach SYNAPSE through the same internet connection as the screen, so someone at home is turned away even with a faked location. Phones on mobile data are turned away too, so tell people to join the Wi-Fi.
 
-Their attendance policy still decides the rest: whether a selfie is needed, the day's order, and whether QR punches are taken at all.
+Their attendance policy still decides the rest: whether a selfie is needed when scanning with the phone's camera, the day's order, and whether QR punches are taken at all.
 
 > [!TIP]
 > To make everyone clock in at the screen, open their **Attendance Policy** and, under **How people punch**, leave **QR station** on and turn **Mobile app** and **Web** off. The app then shows **Scan to Time In** instead of the plain button.

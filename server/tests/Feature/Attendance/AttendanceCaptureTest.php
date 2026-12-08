@@ -15,7 +15,6 @@ use App\Support\Attendance\PolicyResolver;
 use App\Support\Attendance\SchedulePatternWriter;
 use App\Support\Attendance\ShiftResolver;
 use Carbon\CarbonImmutable;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 
@@ -216,18 +215,17 @@ test('entry by HR is refused when the policy takes it away, and leaves no day be
     expect(AttendanceRecord::count())->toBe(0);
 });
 
-test('a phone punch without a selfie is refused when the policy needs one', function () {
+test('a phone punch needs no selfie, even where the policy asks for one', function () {
     Storage::fake('uploads');
     $user = actingAsUserWith(['attendance.clock']);
     captureWorker(['selfie_required' => true], $user);
     Sanctum::actingAs($user);
 
-    $this->postJson('/api/attendance/punch', ['type' => 'clock_in'])
-        ->assertStatus(422)
-        ->assertJsonPath('message', 'Your attendance policy needs a selfie with every punch from the app. Take one and try again.');
+    // The app takes no photo (ADR 0117): the policy's photo is for kiosks and
+    // browser scans.
+    $this->postJson('/api/attendance/punch', ['type' => 'clock_in'])->assertOk();
 
-    $this->post('/api/attendance/punch', ['type' => 'clock_in', 'photo' => UploadedFile::fake()->image('me.jpg')], ['Accept' => 'application/json'])
-        ->assertOk();
+    expect(AttendancePunch::sole()->photo)->toBeNull();
 });
 
 test('a web punch is accepted only from an allowed address, read through a trusted proxy', function () {

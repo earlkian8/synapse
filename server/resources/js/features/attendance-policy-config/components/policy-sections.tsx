@@ -860,7 +860,7 @@ function ClockingRules({
                 onCheckedChange={(selfie_required) =>
                     onChange('capture', { selfie_required })
                 }
-                sentence="Take a photo of the person with every app, QR and kiosk punch."
+                sentence="Take a photo of the person with every kiosk punch, and every QR punch scanned with the phone’s camera."
                 hint="Kept with the punch, so HR can see who clocked in."
             />
 

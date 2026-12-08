@@ -122,7 +122,7 @@ Everything is tenant-scoped (ADR 0005).
   [ADR 0035](../decisions/0035-assistant-answers-from-a-retrieved-brief.md).
 - **Mobile API** (`/api`, token-authenticated) — the same clock engine for the DTR app:
   `POST /api/auth/login`, `GET /api/attendance/today` (the current shift, as on the web
-  card), `POST /api/attendance/punch` (with GPS + selfie), `GET /api/attendance/records`,
+  card), `POST /api/attendance/punch` (with GPS; it still accepts a photo, which the app no longer takes, ADR 0117), `GET /api/attendance/records`,
   `GET /api/attendance/summary`. The session payload's `employee.timezone` (the base
   site's clock, else `organization.timezone`) is the clock the app shows times on; a
   day carries its own `timezone`. A punch may carry `client_id` (a resend returns
@@ -245,6 +245,10 @@ distance and the fence verdict, refusing a person under a `block` geofence; a ki
 is placed at the kiosk's site (`placeAtKiosk()`, ADR 0092) — and only
 then saves the day, writes
 the punch and recomputes. **A refused punch writes nothing**, and keeps no photo either.
+**A policy's photo is asked only where a camera works** (ADR 0117): a kiosk, and a QR
+code scanned in a browser. A phone punch, and a QR punch from the app, are not refused
+for having none; `QrScans::punch()` passes the ticket's `client` (`app | browser`) to
+the clock for this.
 **The photo is kept first**, by `PunchPhotos::store()` (ADR 0116), which every punch
 endpoint uses: the app's, the web's, a kiosk's and a QR station's. A photo the storage
 won't take is refused on the `photo` field alone ("The photo couldn't be saved on the

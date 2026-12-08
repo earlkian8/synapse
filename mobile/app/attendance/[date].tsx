@@ -1,4 +1,3 @@
-import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -13,7 +12,6 @@ import { AppText } from '@/components/ui/text';
 import { ToneWell } from '@/components/ui/tone-well';
 import { attendanceApi } from '@/features/attendance/api';
 import { PUNCH_META, PUNCH_TIMELINE_LABEL } from '@/features/attendance/punch-meta';
-import { fileSource } from '@/lib/api';
 import { useClockZone } from '@/lib/clock-zone';
 import { formatClock, formatDate, formatMinutes, formatTime, formatWeekday } from '@/lib/format';
 import { enter } from '@/lib/motion';
@@ -36,7 +34,6 @@ export default function AttendanceDayScreen() {
   const record = data?.data?.[0] ?? null;
   const meta = record ? attendanceMeta(record.status) : null;
   const punches = record?.punches ?? [];
-  const selfie = punches.find((p) => p.photo)?.photo ?? null;
 
   const metrics = record
     ? [
@@ -126,22 +123,8 @@ export default function AttendanceDayScreen() {
             </ListSection>
           </Animated.View>
 
-          {selfie && (
-            <Animated.View entering={enter(2)}>
-              <ListSection header="Verification photo">
-                <Image
-                  source={fileSource(selfie)}
-                  style={styles.photo}
-                  contentFit="cover"
-                  transition={250}
-                  accessibilityLabel="Verification selfie"
-                />
-              </ListSection>
-            </Animated.View>
-          )}
-
           {record.remarks && (
-            <Animated.View entering={enter(3)}>
+            <Animated.View entering={enter(2)}>
               <ListSection header="Remarks">
                 <View style={styles.note}>
                   <AppText variant="body" selectable>
@@ -224,5 +207,4 @@ const styles = StyleSheet.create({
   itemBody: { flex: 1, paddingTop: 5, gap: 2 },
   itemGap: { paddingBottom: 18 },
   itemTitle: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-  photo: { width: '100%', aspectRatio: 4 / 3 },
 });

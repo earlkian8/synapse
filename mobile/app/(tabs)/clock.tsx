@@ -1,5 +1,4 @@
 import * as Haptics from 'expo-haptics';
-import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
@@ -28,7 +27,6 @@ import { useClockZone } from '@/lib/clock-zone';
 import { formatClock, formatDayHeading, formatElapsed, formatMinutes, formatTime } from '@/lib/format';
 import { getCurrentCoords, type Coords } from '@/lib/location';
 import { enter } from '@/lib/motion';
-import { captureSelfie } from '@/lib/selfie';
 import { attendanceMeta } from '@/lib/status';
 import { useQuery } from '@/lib/use-query';
 import { useTheme } from '@/theme/theme';
@@ -68,7 +66,6 @@ export default function ClockScreen() {
   const [pendingType, setPendingType] = useState<PunchType | null>(null);
   const [coords, setCoords] = useState<Coords | null>(null);
   const [locating, setLocating] = useState(false);
-  const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [justPunched, setJustPunched] = useState<{ type: PunchType; at: string; queued: boolean } | null>(null);
 
@@ -119,7 +116,6 @@ export default function ClockScreen() {
     }
 
     setPendingType(type);
-    setPhotoUri(null);
     setCoords(null);
     setLocating(true);
     const fix = await getCurrentCoords();
@@ -127,11 +123,6 @@ export default function ClockScreen() {
     setLocating(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qrOnly]);
-
-  const addSelfie = useCallback(async () => {
-    const uri = await captureSelfie();
-    if (uri) setPhotoUri(uri);
-  }, []);
 
   const submitPunch = useCallback(async () => {
     if (!pendingType) return;
@@ -144,7 +135,6 @@ export default function ClockScreen() {
       latitude: coords?.latitude,
       longitude: coords?.longitude,
       accuracy: coords?.accuracy,
-      photoUri,
     };
 
     const done = pendingType;
@@ -173,7 +163,6 @@ export default function ClockScreen() {
         latitude: punch.latitude,
         longitude: punch.longitude,
         accuracy: punch.accuracy,
-        photoUri,
         clientId: punch.client_id,
       });
 
@@ -193,7 +182,7 @@ export default function ClockScreen() {
       setSubmitting(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingType, coords, photoUri, timeZone]);
+  }, [pendingType, coords, timeZone]);
 
   const statusMeta = record?.first_in_at ? attendanceMeta(record.status) : null;
 
@@ -384,14 +373,6 @@ export default function ClockScreen() {
                 }
                 accessory={locating ? <ActivityIndicator /> : undefined}
               />
-              <ListRow
-                icon={photoUri ? undefined : 'camera'}
-                iconColor={colors.primary}
-                leading={photoUri ? <Image source={{ uri: photoUri }} style={styles.selfie} /> : undefined}
-                title={photoUri ? 'Selfie attached' : 'Verification selfie'}
-                subtitle={photoUri ? 'Tap to retake' : 'Optional'}
-                onPress={addSelfie}
-              />
             </ListSection>
 
             <Button
@@ -484,5 +465,4 @@ const styles = StyleSheet.create({
   stat: { flex: 1, alignItems: 'center', gap: 3 },
   rule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', marginVertical: 4 },
   lateNote: { marginTop: 8, marginLeft: 16 },
-  selfie: { width: 30, height: 30, borderRadius: 8 },
 });

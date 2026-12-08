@@ -112,7 +112,8 @@ class AttendanceClock
      * `kiosk` (the {@see AttendanceKiosk} a `kiosk` punch was made at, which
      * places it at the kiosk's site), `qr_station` (the
      * {@see AttendanceQrStation} a `qr` punch's code was scanned from, ADR 0103)
-     * and `device_hash` (the SHA-256 of the phone's install id).
+     * and `device_hash` (the SHA-256 of the phone's install id), and `client`
+     * (`app` or `browser`: where a `qr` punch's code was scanned).
      *
      * @param  array<string, mixed>  $context
      *
@@ -894,7 +895,10 @@ class AttendanceClock
 
     /**
      * The policy's rules about how a person punches (ADR 0040): a web punch from
-     * an allowed address, a phone or kiosk punch with a photo of the person.
+     * an allowed address, and a photo of the person where one is taken.
+     *
+     * The phone app takes no photo (ADR 0117), so the policy's photo is asked
+     * only of a kiosk and of a QR code scanned in a browser.
      *
      * @param  array<string, mixed>  $context
      *
@@ -910,8 +914,8 @@ class AttendanceClock
             }
         }
 
-        if (in_array($source, ['mobile', 'qr'], true) && $policy->selfieRequired && blank($context['photo'] ?? null)) {
-            throw new AttendancePunchException('Your attendance policy needs a selfie with every punch from the app. Take one and try again.');
+        if ($source === 'qr' && ($context['client'] ?? 'app') === 'browser' && $policy->selfieRequired && blank($context['photo'] ?? null)) {
+            throw new AttendancePunchException('Your attendance policy needs a selfie with every punch. Take one and try again.');
         }
 
         // A kiosk's camera is the photo (ADR 0092): nobody can be told to take one.

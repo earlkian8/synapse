@@ -2,7 +2,7 @@ The **Clock** tab is your punch clock. It shows your company's time and today's 
 
 **Time In** → **Start Break** → **End Break** → **Time Out**
 
-Each punch records your **location**, and you can add a **selfie** — your company's policy may require one. Before a punch is sent, you're shown the time and where you are.
+Each punch records your **location**. Before a punch is sent, you're shown the time and where you are.
 
 Below the button, the day so far: when you clocked in and out, and how long you've worked.
 

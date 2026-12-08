@@ -51,7 +51,8 @@ export const attendanceApi = {
       } as unknown as Blob);
     }
 
-    // A selfie on a weak signal takes longer to upload than a plain punch.
+    // The app takes no photo (ADR 0117); only a punch queued by an older version
+    // still carries one, and a photo on a weak signal takes longer to upload.
     return api.post<TodayResponse & { duplicate?: boolean }>('/attendance/punch', form, {
       timeoutMs: photoUri ? 60_000 : 30_000,
     });
@@ -72,22 +73,9 @@ export const attendanceApi = {
       device_id: await deviceId(),
     }),
 
-  /** Spend a scan's ticket on a punch, with the selfie a policy may ask for. */
-  qrPunch: (ticket: string, type: PunchType, photoUri?: string | null) => {
-    const form = new FormData();
-    form.append('ticket', ticket);
-    form.append('type', type);
-
-    if (photoUri) {
-      form.append('photo', {
-        uri: photoUri,
-        name: 'selfie.jpg',
-        type: 'image/jpeg',
-      } as unknown as Blob);
-    }
-
-    return api.post<TodayResponse>('/attendance/qr/punch', form, { timeoutMs: photoUri ? 60_000 : 30_000 });
-  },
+  /** Spend a scan's ticket on a punch. */
+  qrPunch: (ticket: string, type: PunchType) =>
+    api.post<TodayResponse>('/attendance/qr/punch', { ticket, type }),
 
   records: (from: string, to: string) =>
     api.get<Paginated<AttendanceRecord>>(`/attendance/records?from=${from}&to=${to}&per_page=100`),

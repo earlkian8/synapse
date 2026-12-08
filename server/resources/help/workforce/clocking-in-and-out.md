@@ -9,7 +9,7 @@ The card shows your company's current time and date, and **your current shift**.
 
 **Clock in** → **Start break** → **End break** → **Clock out**
 
-Press it at each point in your day. Your location is captured with every punch, and you can attach a selfie if you like (your company's policy may require one in the mobile app).
+Press it at each point in your day. Your location is captured with every punch, and you can attach a selfie if you like.
 
 If you work nights, the card keeps showing the shift you started — at 2 a.m. you still see last night's shift, not an empty new day.
 

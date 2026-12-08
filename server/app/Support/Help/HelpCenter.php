@@ -690,9 +690,9 @@ final class HelpCenter
         ],
         'clocking-in-on-mobile' => [
             'category' => 'mobile-app', 'title' => 'Clocking in from your phone',
-            'summary' => 'The Clock tab, your location and selfie, punching when you have no signal, and your week’s schedule.',
+            'summary' => 'The Clock tab, your location, punching when you have no signal, and your week’s schedule.',
             'any' => [],
-            'keywords' => ['mobile clock in', 'phone', 'offline', 'no signal', 'queued punch', 'gps', 'selfie', 'send now', 'my schedule', 'shift', 'roster', 'rest day'],
+            'keywords' => ['mobile clock in', 'phone', 'offline', 'no signal', 'queued punch', 'gps', 'send now', 'my schedule', 'shift', 'roster', 'rest day'],
             'related' => ['clocking-in-and-out', 'joining-your-company-on-mobile'],
         ],
         'leave-on-mobile' => [

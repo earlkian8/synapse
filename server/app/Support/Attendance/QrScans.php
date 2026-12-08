@@ -267,6 +267,7 @@ final class QrScans
             'source' => 'qr',
             'qr_station' => $station,
             'device_hash' => $held['device'] ?? null,
+            'client' => $held['client'] ?? 'app',
             'latitude' => $held['latitude'] ?? null,
             'longitude' => $held['longitude'] ?? null,
             'accuracy' => $held['accuracy'] ?? null,

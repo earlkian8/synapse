@@ -13,7 +13,6 @@ use App\Support\Attendance\QrCodes;
 use App\Support\Attendance\QrScans;
 use App\Support\Tenancy;
 use Carbon\CarbonImmutable;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 
@@ -351,24 +350,15 @@ test('a QR-only policy turns the plain clock button away, and takes the scan', f
     $this->postJson('/api/attendance/qr/punch', ['ticket' => $ticket, 'type' => 'clock_in'])->assertOk();
 });
 
-test('a policy that wants a photo refuses a QR punch without one, and keeps the ticket', function () {
+test('a QR punch from the app needs no photo, even where the policy asks for one', function () {
     Storage::fake('uploads');
     qrWorker(['selfie_required' => true]);
-    $ticket = qrScan(qrShown(qrStation()), qrAt(0))
-        ->assertJsonPath('day.selfie_required', true)
-        ->json('ticket');
+    $ticket = qrScan(qrShown(qrStation()), qrAt(0))->json('ticket');
 
-    $this->postJson('/api/attendance/qr/punch', ['ticket' => $ticket, 'type' => 'clock_in'])
-        ->assertUnprocessable()
-        ->assertJsonPath('reason', 'punch_refused');
+    // The app takes no photo (ADR 0117); a browser scan still does.
+    $this->postJson('/api/attendance/qr/punch', ['ticket' => $ticket, 'type' => 'clock_in'])->assertOk();
 
-    $this->post('/api/attendance/qr/punch', [
-        'ticket' => $ticket,
-        'type' => 'clock_in',
-        'photo' => UploadedFile::fake()->image('selfie.jpg'),
-    ], ['Accept' => 'application/json'])->assertOk();
-
-    expect(AttendancePunch::sole()->photo)->not->toBeNull();
+    expect(AttendancePunch::sole()->photo)->toBeNull();
 });
 
 // ── HR's side ────────────────────────────────────────────────────────────────
