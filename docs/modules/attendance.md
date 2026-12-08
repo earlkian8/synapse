@@ -244,7 +244,14 @@ allowlist, the mobile or kiosk photo). Then it **places** the punch — the near
 distance and the fence verdict, refusing a person under a `block` geofence; a kiosk punch
 is placed at the kiosk's site (`placeAtKiosk()`, ADR 0092) — and only
 then saves the day, writes
-the punch and recomputes. **A refused punch writes nothing.** There is one mode: the
+the punch and recomputes. **A refused punch writes nothing**, and keeps no photo either.
+**The photo is kept first**, by `PunchPhotos::store()` (ADR 0116), which every punch
+endpoint uses: the app's, the web's, a kiosk's and a QR station's. A photo the storage
+won't take is refused on the `photo` field alone ("The photo couldn't be saved on the
+server.") and logged. Before, the uploads disk's `false` was saved as the path "0", a
+photo that didn't exist, which met a selfie requirement. A photo larger than PHP accepts
+says so ("It may be too large") instead of Laravel's "failed to upload"
+(`PunchPhotos::MESSAGES`). There is one mode: the
 scanners' `record_only` went with them (ADR 0054). `nextExpected()` / `allowed()` drive the
 UI's buttons; `currentRecord()` is the day the clock card shows. `applyManualPunches()`
 backs HR manual entry and corrections; the punches it replaces are soft-deleted, so a

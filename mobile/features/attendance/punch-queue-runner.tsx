@@ -16,8 +16,9 @@ const RETRY_MS = 30_000;
  * whenever the app comes back to the foreground — so a punch made in a dead spot
  * arrives without anybody having to remember it. A punch the server refuses (too
  * old, out of order) is dropped and the person told, since only HR entering the
- * time can put it right. The refusal is told here, whoever sent it — this runner,
- * or the Clock screen's Send button.
+ * time can put it right. One sent without its selfie is told too (ADR 0116). Both
+ * are told here, whoever sent the punch — this runner, or the Clock screen's Send
+ * button.
  */
 export function PunchQueueRunner() {
   const { user, organization } = useAuth();
@@ -26,12 +27,15 @@ export function PunchQueueRunner() {
 
   useEffect(
     () =>
-      punchQueue.onRefused((refused) => {
-        for (const { punch, message } of refused) {
-          toast.show(
-            `${PUNCH_META[punch.type].label} at ${formatTime(punch.punched_at, timeZone)} couldn’t be recorded: ${message}`,
-            'error',
-          );
+      punchQueue.onNotice((notices) => {
+        for (const { kind, punch, message } of notices) {
+          const punchAt = `${PUNCH_META[punch.type].label} at ${formatTime(punch.punched_at, timeZone)}`;
+
+          if (kind === 'refused') {
+            toast.show(`${punchAt} couldn’t be recorded: ${message}`, 'error');
+          } else {
+            toast.show(`${punchAt} was recorded without its selfie. ${message}`, 'info');
+          }
         }
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps

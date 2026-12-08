@@ -11,8 +11,8 @@ use App\Models\WorkLocation;
 use App\Support\ActivityLogger;
 use App\Support\Attendance\AttendanceClock;
 use App\Support\Attendance\AttendancePunchException;
+use App\Support\Attendance\PunchPhotos;
 use App\Support\Attendance\QrScans;
-use App\Support\Files\Uploads;
 use App\Support\OrganizationClock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -66,9 +66,7 @@ class AttendanceController extends Controller
         $employee = $this->employee($request);
         $offline = $request->filled('punched_at');
 
-        $photo = $request->hasFile('photo')
-            ? $request->file('photo')->store('attendance/punches', Uploads::DISK)
-            : null;
+        $photo = PunchPhotos::store($request->file('photo'));
 
         try {
             $captured = $this->clock->capture($employee, $request->string('type')->toString(), [
@@ -86,6 +84,8 @@ class AttendanceController extends Controller
                 'device_hash' => $request->filled('device_id') ? QrScans::deviceHash($request->string('device_id')->toString()) : null,
             ]);
         } catch (AttendancePunchException $e) {
+            PunchPhotos::forget($photo);
+
             return response()->json(['message' => $e->getMessage()], 422);
         }
 

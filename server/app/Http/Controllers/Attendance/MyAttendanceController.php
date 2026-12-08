@@ -11,7 +11,7 @@ use App\Models\WorkLocation;
 use App\Support\ActivityLogger;
 use App\Support\Attendance\AttendanceClock;
 use App\Support\Attendance\AttendancePunchException;
-use App\Support\Files\Uploads;
+use App\Support\Attendance\PunchPhotos;
 use App\Support\OrganizationClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -84,9 +84,7 @@ class MyAttendanceController extends Controller
     {
         $employee = $this->employee($request);
 
-        $photo = $request->hasFile('photo')
-            ? $request->file('photo')->store('attendance/punches', Uploads::DISK)
-            : null;
+        $photo = PunchPhotos::store($request->file('photo'));
 
         try {
             $record = $this->clock->punch($employee, $request->string('type')->toString(), [
@@ -100,6 +98,8 @@ class MyAttendanceController extends Controller
                 'ip' => $request->ip(),
             ]);
         } catch (AttendancePunchException $e) {
+            PunchPhotos::forget($photo);
+
             return $this->respond($e->getMessage(), 'warning');
         }
 
