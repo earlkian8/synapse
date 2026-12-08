@@ -146,7 +146,7 @@ Set these yourself (see `server/.env.example` for the full list):
 
 | Group | Variables |
 | --- | --- |
-| App | `APP_KEY`, `APP_URL`, `TRUSTED_PROXIES` (the platform's load balancer, or `*`, so HTTPS and client IPs are read from forwarded headers) |
+| App | `APP_KEY`, `APP_URL`, `TRUSTED_PROXIES` (the platform's load balancer, or `*`, so HTTPS and client IPs are read from forwarded headers), `SESSION_SECURE_COOKIE=true` (the sign-in cookie is then only ever sent over HTTPS; leave it unset only when serving plain `http://`, where a secure cookie would never come back) |
 | Database | `DB_CONNECTION=pgsql`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, `DB_SSLMODE` |
 | Files | the `SUPABASE_STORAGE_*` variables and `SUPABASE_EXPORTS_BUCKET` (below) |
 | Mail | `MAIL_*` — verification codes, invitations and notifications are sent by email |

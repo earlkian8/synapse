@@ -49,6 +49,17 @@ class ShiftResolver
     private array $schedules = [];
 
     /**
+     * The shift a template gives a date, kept for one forMany() call. Most people
+     * share a handful of templates, and building the same day again for each of
+     * them was most of a 400-person roster's second. A shift is immutable, so
+     * one object can serve them all. Emptied on every call, so an edited
+     * template is read afresh.
+     *
+     * @var array<string, ResolvedShift>
+     */
+    private array $built = [];
+
+    /**
      * The shift one employee works on one date.
      */
     public function for(Employee $employee, string $date): ResolvedShift
@@ -70,6 +81,7 @@ class ShiftResolver
             return [];
         }
 
+        $this->built = [];
         $dates = $this->dates($from, $to);
         $ids = $employees->pluck('id')->all();
 
@@ -165,6 +177,16 @@ class ShiftResolver
             return null;
         }
 
+        $key = "{$schedule->id}|{$date}|{$source}|{$cycleOffset}";
+
+        return $this->built[$key] ??= $this->build($schedule, $date, $source, $cycleOffset);
+    }
+
+    /**
+     * Build the shift a loaded template gives a date.
+     */
+    private function build(WorkSchedule $schedule, string $date, string $source, int $cycleOffset): ResolvedShift
+    {
         $index = $this->dayIndex($schedule, $date, $cycleOffset);
         $day = $schedule->patternDays()->get($index);
 

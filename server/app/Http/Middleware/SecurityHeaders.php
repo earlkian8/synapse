@@ -88,6 +88,14 @@ class SecurityHeaders
     private const MAP_CONNECT = ['https://nominatim.openstreetmap.org'];
 
     /**
+     * The demo company's portraits: OrganizationSeeder gives each seeded
+     * employee a picture hosted here, and Employee::photoUrl() passes such
+     * absolute URLs through. People can only upload files, never set a URL, so
+     * nothing but seeded demo data ever points at this host.
+     */
+    private const DEMO_PORTRAITS = ['https://randomuser.me'];
+
+    /**
      * Build the Content-Security-Policy.
      *
      * Inline scripts (the dark-mode bootstrap + Vite tags) are allowed via the
@@ -112,7 +120,7 @@ class SecurityHeaders
             "default-src 'self'",
             'script-src '.implode(' ', $scriptSrc),
             "style-src 'self' 'unsafe-inline'",
-            "img-src 'self' data: blob: ".implode(' ', self::MAP_IMAGES),
+            "img-src 'self' data: blob: ".implode(' ', [...self::MAP_IMAGES, ...self::DEMO_PORTRAITS]),
             "font-src 'self'",
             'connect-src '.implode(' ', $connectSrc),
             "object-src 'none'",
