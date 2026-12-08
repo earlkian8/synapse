@@ -92,22 +92,45 @@ every `useQuery` screen refetches against the new company's tenant context.
   button (Time In → Break → Time Out) driven by the server's `allowed` /
   `next_expected`, today's in/out/worked, and the shift. Confirming a punch is a sheet
   (location, optional selfie), and a recorded punch lands with a full-screen check. Captures real GPS (`expo-location`) and an optional selfie
-  (`expo-image-picker`), submitted as multipart to `POST /attendance/punch`
-  through the canonical `AttendanceClock`. Live worked-hours counter + status chip.
+  (`expo-image-picker`), scaled down to 1280 px on its longest side
+  (`expo-image-manipulator`, `lib/selfie.ts`, ADR 0116) so it is a few hundred
+  kilobytes rather than several megabytes, submitted as multipart to
+  `POST /attendance/punch` through the canonical `AttendanceClock`. An app built
+  before the image module was added sends the photo as taken. Live worked-hours
+  counter + status chip.
   **Punching offline** (ADR 0040): a punch that cannot reach the server — or any punch
   while others are still waiting — is **queued** on the phone
   (`features/attendance/punch-queue.ts`, in AsyncStorage) with the phone's time and a
-  client id, and the button moves on as if it had been recorded. A banner says how many
-  are waiting, with **Send now**, and the Clock tab carries a badge.
+  client id, and the button moves on as if it had been recorded. A card says how many
+  are waiting, with **Send**, and the Clock tab carries a badge.
+  **A waiting punch can't trap anybody** (ADR 0116,
+  `features/attendance/components/queued-punches.tsx`):
+  - **Each waiting punch is listed** with its time, and **Remove** takes it off the
+    phone after a confirmation. A removed punch is never recorded, and the buttons go
+    back to where the server has the day. The confirmation warns when later waiting
+    punches may then be refused as out of order. A removal waits for a send under way,
+    and says so if the punch went meanwhile.
+  - **The card says why the last try failed**: the phone couldn't connect, SYNAPSE
+    took too long, or SYNAPSE failed on its side (with the error code). It no longer
+    says "Couldn't reach SYNAPSE" for all three. A development build adds what the
+    phone reported ("Network request failed").
+  - **Its selfie is kept** in the app's documents (`punch-photos.ts`), because the
+    camera's file sits in the cache, which Android may empty. The copy is deleted
+    once the punch is sent, refused or removed.
+  - **A punch goes without its selfie rather than not at all.** That happens when the
+    photo has gone from the phone, or when the server turns away the photo alone (a
+    422 whose only error is on `photo`: too large, unreadable, or not saved). A toast
+    says it was recorded without its selfie, and why. A policy that requires a selfie
+    still refuses it, and that refusal is told like any other.
   `PunchQueueRunner` (mounted in the tab layout) sends the queue oldest first every 30
   seconds and whenever the app returns to the foreground; a punch the server refuses
   (older than the policy's offline window, say) is dropped with a toast saying why — HR
   enters it instead. Only one send runs at a time: `flush()` shares the attempt in
-  flight, so **Send now** pressed during a background send waits for it and reports
-  its outcome (sent, still unreachable, or refused). Every request has a deadline
+  flight, so **Send** pressed during a background send waits for it and reports
+  its outcome (sent, still not through and why, or refused). Every request has a deadline
   (`lib/api.ts`: 30 s, 60 s for a punch with a selfie), because React Native's Android
   HTTP client sets none — before, one connection that never answered left the queue
-  "sending" for good and **Send now** did nothing. A resend is harmless: the same client id returns
+  "sending" for good and **Send** did nothing. A resend is harmless: the same client id returns
   `duplicate`. The day screen shows each punch's site and distance, and whether it was
   sent offline.
 - **Attendance** — a month switcher (swipe the calendar sideways to turn the month), a

@@ -17,7 +17,7 @@ use App\Support\Attendance\KioskException;
 use App\Support\Attendance\KioskPins;
 use App\Support\Attendance\KioskPresenter;
 use App\Support\Attendance\KioskTickets;
-use App\Support\Files\Uploads;
+use App\Support\Attendance\PunchPhotos;
 use App\Support\Tenancy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -180,9 +180,7 @@ class KioskDeviceController extends Controller
 
         $type = $request->string('type')->toString();
         $employee = $pin->employee;
-        $photo = $request->hasFile('photo')
-            ? $request->file('photo')->store('attendance/punches', Uploads::DISK)
-            : null;
+        $photo = PunchPhotos::store($request->file('photo'));
 
         try {
             $captured = $this->clock->capture($employee, $type, [
@@ -192,9 +190,7 @@ class KioskDeviceController extends Controller
                 'ip' => $request->ip(),
             ]);
         } catch (AttendancePunchException $e) {
-            if ($photo !== null) {
-                Uploads::disk()->delete($photo);
-            }
+            PunchPhotos::forget($photo);
 
             return response()->json(['message' => $e->getMessage()], 422);
         }

@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Attendance;
 
 use App\Models\AttendancePunch;
+use App\Support\Attendance\PunchPhotos;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -37,5 +38,16 @@ class PunchRequest extends FormRequest
             'punched_at' => ['nullable', 'date'],
             'sent_at' => ['nullable', 'date', 'required_with:punched_at'],
         ];
+    }
+
+    /**
+     * A photo turned away says why. The app sends a queued punch again without its
+     * photo when only the photo is refused (ADR 0116).
+     *
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return PunchPhotos::MESSAGES;
     }
 }

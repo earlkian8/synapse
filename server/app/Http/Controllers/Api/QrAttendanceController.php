@@ -9,9 +9,9 @@ use App\Http\Resources\AttendanceRecordResource;
 use App\Models\Employee;
 use App\Support\Attendance\AttendanceClock;
 use App\Support\Attendance\AttendancePunchException;
+use App\Support\Attendance\PunchPhotos;
 use App\Support\Attendance\QrScanException;
 use App\Support\Attendance\QrScans;
-use App\Support\Files\Uploads;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -54,9 +54,7 @@ class QrAttendanceController extends Controller
     {
         $employee = $this->employee($request);
 
-        $photo = $request->hasFile('photo')
-            ? $request->file('photo')->store('attendance/punches', Uploads::DISK)
-            : null;
+        $photo = PunchPhotos::store($request->file('photo'));
 
         try {
             $captured = $this->scans->punch(
@@ -66,11 +64,11 @@ class QrAttendanceController extends Controller
                 $photo,
             );
         } catch (QrScanException $e) {
-            $this->discard($photo);
+            PunchPhotos::forget($photo);
 
             return response()->json(['message' => $e->getMessage(), 'reason' => $e->reason], 422);
         } catch (AttendancePunchException $e) {
-            $this->discard($photo);
+            PunchPhotos::forget($photo);
 
             return response()->json(['message' => $e->getMessage(), 'reason' => 'punch_refused'], 422);
         }
@@ -83,14 +81,6 @@ class QrAttendanceController extends Controller
             'allowed' => $this->clock->allowed($record),
             'duplicate' => false,
         ]);
-    }
-
-    /** A refused punch keeps no photo. */
-    private function discard(?string $photo): void
-    {
-        if ($photo !== null) {
-            Uploads::disk()->delete($photo);
-        }
     }
 
     private function employee(Request $request): Employee

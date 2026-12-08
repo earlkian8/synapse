@@ -4,6 +4,7 @@ namespace App\Http\Requests\Attendance;
 
 use App\Http\Controllers\Attendance\QrWebScanController;
 use App\Models\AttendancePunch;
+use App\Support\Attendance\PunchPhotos;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -24,5 +25,13 @@ class QrWebPunchRequest extends FormRequest
             'type' => ['required', 'string', Rule::in(AttendancePunch::TYPES)],
             'photo' => ['nullable', 'image', 'max:5120'],
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return PunchPhotos::MESSAGES;
     }
 }

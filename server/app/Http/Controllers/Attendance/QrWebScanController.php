@@ -16,10 +16,10 @@ use App\Support\Attendance\AttendanceClock;
 use App\Support\Attendance\AttendancePunchException;
 use App\Support\Attendance\KioskException;
 use App\Support\Attendance\KioskPins;
+use App\Support\Attendance\PunchPhotos;
 use App\Support\Attendance\QrCodes;
 use App\Support\Attendance\QrScanException;
 use App\Support\Attendance\QrScans;
-use App\Support\Files\Uploads;
 use App\Support\Hashid;
 use App\Support\OrganizationClock;
 use App\Support\Tenancy;
@@ -180,16 +180,12 @@ class QrWebScanController extends Controller
 
         $employee = $holder['employee'];
         $type = $request->string('type')->toString();
-        $photo = $request->hasFile('photo')
-            ? $request->file('photo')->store('attendance/punches', Uploads::DISK)
-            : null;
+        $photo = PunchPhotos::store($request->file('photo'));
 
         try {
             $captured = $this->scans->punch($employee, $request->string('ticket')->toString(), $type, $photo);
         } catch (QrScanException|AttendancePunchException $e) {
-            if ($photo !== null) {
-                Uploads::disk()->delete($photo);
-            }
+            PunchPhotos::forget($photo);
 
             return $this->refusal($e instanceof QrScanException ? $e->reason : 'punch_refused', $e->getMessage());
         }

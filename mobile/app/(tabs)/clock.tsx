@@ -15,12 +15,12 @@ import { Sheet } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AppText } from '@/components/ui/text';
 import { useToast } from '@/components/ui/toast';
-import { ToneWell } from '@/components/ui/tone-well';
 import { attendanceApi } from '@/features/attendance/api';
 import { ClockRing } from '@/features/attendance/components/clock-ring';
 import { PunchSuccess } from '@/features/attendance/components/punch-success';
+import { QueuedPunches } from '@/features/attendance/components/queued-punches';
 import { PUNCH_META } from '@/features/attendance/punch-meta';
-import { isOffline, newPunchId, punchQueue, useQueuedPunches } from '@/features/attendance/punch-queue';
+import { describeFailure, isOffline, newPunchId, punchQueue, useQueuedPunches } from '@/features/attendance/punch-queue';
 import { dayHeadline, shiftMinutes } from '@/features/attendance/shift';
 import { ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -71,7 +71,6 @@ export default function ClockScreen() {
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [justPunched, setJustPunched] = useState<{ type: PunchType; at: string; queued: boolean } | null>(null);
-  const [sendingQueue, setSendingQueue] = useState(false);
 
   // Live clock + worked counter.
   useEffect(() => {
@@ -182,10 +181,10 @@ export default function ClockScreen() {
       await today.reload();
     } catch (error) {
       if (isOffline(error)) {
-        // No connection: keep it, with the time it was made, and send it later.
+        // It didn't get through: keep it, with the time it was made, and send it later.
         await punchQueue.add(punch);
         recorded(true);
-        toast.show(`No connection. ${PUNCH_META[done].label} at ${at} is saved on this phone and will be sent when you’re back online.`, 'info');
+        toast.show(`${describeFailure(error)} ${PUNCH_META[done].label} at ${at} is saved on this phone and will be sent automatically.`, 'info');
       } else {
         const message = error instanceof ApiError ? error.message : 'Could not record your punch.';
         toast.show(message, 'error');
@@ -195,25 +194,6 @@ export default function ClockScreen() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingType, coords, photoUri, timeZone]);
-
-  // Send what is waiting now, and say how it went. A refusal is told by the
-  // queue runner, which hears of it whoever sent the punch.
-  const sendQueued = useCallback(async () => {
-    setSendingQueue(true);
-    const result = await punchQueue.flush();
-    setSendingQueue(false);
-
-    if (result.offline) {
-      toast.show(
-        `Couldn’t reach SYNAPSE. ${result.waiting === 1 ? 'Your punch is' : `${result.waiting} punches are`} still saved on this phone and will be sent automatically.`,
-        'error',
-      );
-    } else if (result.sent > 0) {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      toast.show(result.sent === 1 ? 'Punch sent.' : `${result.sent} punches sent.`, 'success');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const statusMeta = record?.first_in_at ? attendanceMeta(record.status) : null;
 
@@ -234,31 +214,10 @@ export default function ClockScreen() {
       onRefresh={today.refresh}
       tabInset
     >
-      {/* Punches waiting to be sent */}
+      {/* Punches waiting to be sent, each of which can be taken back */}
       {queued.length > 0 && (
         <Animated.View entering={enter(0)}>
-          <Card style={styles.queue}>
-            <ToneWell icon="offline" color={status.late} />
-            <View style={styles.flex}>
-              <AppText variant="headline">
-                {queued.length} {queued.length === 1 ? 'punch' : 'punches'} waiting to send
-              </AppText>
-              <AppText variant="footnote" tone="secondary">
-                Saved on this phone with the time you made {queued.length === 1 ? 'it' : 'them'}, and sent as soon as
-                there’s a connection.
-              </AppText>
-            </View>
-            <Button
-              label={sendingQueue ? 'Sending' : 'Send'}
-              icon="send"
-              variant="gray"
-              size="sm"
-              fullWidth={false}
-              loading={sendingQueue}
-              disabled={sendingQueue}
-              onPress={() => void sendQueued()}
-            />
-          </Card>
+          <QueuedPunches punches={queued} timeZone={timeZone} />
         </Animated.View>
       )}
 
@@ -512,7 +471,6 @@ function LiveDot({ color }: { color: string }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  queue: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   face: { alignItems: 'center', gap: 20, paddingTop: 28, paddingBottom: 20 },
   time: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
   period: { marginBottom: 2 },
