@@ -1,6 +1,8 @@
 # 0019 — Remove the Payroll and Benefits modules (out of HR-management scope)
 
-- **Status:** Accepted
+- **Status:** Superseded for payroll by
+  [ADR 0118 — Payroll is worked out from the time records](./0118-payroll-is-worked-out-from-the-time-records.md)
+  (2026-12-10). The removal of Benefits still stands.
 - **Date:** 2026-06-27
 - **Supersedes:** [ADR 0011 — Benefits Administration](./0011-benefits-administration.md)
 - **Related:** [Employees](../modules/employees.md),

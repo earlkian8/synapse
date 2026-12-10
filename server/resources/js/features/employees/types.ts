@@ -166,6 +166,8 @@ export type ManagedEmployee = {
     date_regularized: string | null;
     tenure_human: string | null;
 
+    /** Monthly-rated or daily-rated (ADR 0118): what `basic_salary` is a rate of. */
+    pay_basis: 'monthly' | 'daily';
     basic_salary: string | null;
     bank_name: string | null;
     bank_account_no: string | null;

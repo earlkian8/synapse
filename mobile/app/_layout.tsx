@@ -127,6 +127,8 @@ function RootNavigator() {
         <Stack.Screen name="qr/[code]" options={{ animation: 'none' }} />
         <Stack.Screen name="discipline/index" />
         <Stack.Screen name="discipline/[id]" />
+        <Stack.Screen name="payslips/index" />
+        <Stack.Screen name="payslips/[id]" />
         <Stack.Screen name="leave/index" />
         <Stack.Screen name="leave/new" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="leave/[id]" />

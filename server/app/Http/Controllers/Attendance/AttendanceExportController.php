@@ -27,7 +27,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * worked, absences, half days, late and undertime minutes, and every minute
  * bucket — approved overtime apart from computed overtime. Its columns are
  * documented in docs/modules/attendance-policies.md so an external payroll system
- * can map them; they are minutes, never money (ADR 0019).
+ * can map them; they are minutes, never money. SYNAPSE's own Payroll reads the
+ * days directly instead (ADR 0118).
  */
 class AttendanceExportController extends Controller
 {

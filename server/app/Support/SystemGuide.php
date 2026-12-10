@@ -118,6 +118,34 @@ final class SystemGuide
             'assistant' => 'File or cancel your own leave, and tell you your balances.',
             'keywords' => ['my leave', 'file leave', 'my balance', 'days left', 'time off'],
         ],
+        'payroll' => [
+            'title' => 'Payroll — Pay runs', 'menu' => 'Workforce → Payroll', 'path' => '/payroll/runs', 'any' => ['payroll.view'],
+            'about' => 'Pay worked out from the attendance records, one run at a time: a regular payroll for a date range, a 13th month, or one leaver\'s final pay. A run is generated in one click for everyone, one department or the people chosen, checked and adjusted as a draft, approved, then released to the people it pays, or voided with a reason. SSS, PhilHealth, Pag-IBIG and withholding tax are worked out from the company\'s payroll settings.',
+            'tasks' => ['Generate payroll for a pay period', 'Read the checks before approving: overtime not approved, missing clock-outs, negative net pay', 'Open a payslip, add an adjustment or recompute it', 'Approve, release or void a run', 'Download the register (Excel, CSV, PDF), the bank file or every payslip as PDF'],
+            'assistant' => 'Not available: the assistant does not read or change payroll. Use this screen.',
+            'keywords' => ['payroll', 'pay run', 'salary', 'payslip', 'generate payroll', 'cutoff', '13th month', 'thirteenth month', 'final pay', 'last pay', 'register', 'bank file', 'release payroll', 'void payroll'],
+        ],
+        'payroll-people' => [
+            'title' => 'Payroll — Pay & loans', 'menu' => 'Workforce → Payroll → Pay & loans', 'path' => '/payroll/people', 'any' => ['payroll.view'],
+            'about' => 'Each person\'s standing allowances and deductions and the loans repaid through payroll, and who is missing a salary, a bank account or government numbers.',
+            'tasks' => ['Give someone a recurring allowance or deduction', 'Record an SSS, Pag-IBIG or company loan and its amortization', 'Find people with no bank account or no salary set'],
+            'assistant' => 'Not available: the assistant does not read or change payroll. Use this screen.',
+            'keywords' => ['allowance', 'recurring deduction', 'loan', 'sss loan', 'pag-ibig loan', 'cash advance', 'amortization', 'pay items'],
+        ],
+        'remittances' => [
+            'title' => 'Payroll — Remittances', 'menu' => 'Workforce → Payroll → Remittances', 'path' => '/payroll/remittances', 'any' => ['payroll.view'],
+            'about' => 'A month\'s government remittances from the released pay runs: SSS, PhilHealth and Pag-IBIG contributions, employee and employer shares, and the BIR 1601-C withholding tax summary.',
+            'tasks' => ['Download one agency\'s list as CSV', 'Download all four in one Excel workbook'],
+            'assistant' => 'Not available: the assistant does not read payroll. Use this screen.',
+            'keywords' => ['remittance', 'sss contribution', 'philhealth', 'pag-ibig', 'pagibig', 'hdmf', '1601-c', 'withholding tax', 'bir'],
+        ],
+        'my-payslips' => [
+            'title' => 'My payslips', 'menu' => 'Workforce → Payroll (also the mobile app\'s Services)', 'path' => '/payroll/me', 'any' => ['payroll.view-own'],
+            'about' => 'Your own payslips, once HR releases them: earnings, deductions, contributions, tax and take-home pay, with this year\'s totals, and each one as a PDF.',
+            'tasks' => ['Open a payslip', 'Download it as PDF', 'See this year\'s gross pay, take-home pay and tax withheld'],
+            'assistant' => 'Not available: the assistant never reads pay, yours included. Open this screen instead.',
+            'keywords' => ['my payslip', 'payslip', 'pay slip', 'my pay', 'my salary', 'take home', 'net pay', 'tax withheld'],
+        ],
         'performance' => [
             'title' => 'Performance Management', 'menu' => 'Workforce', 'path' => '/performance', 'any' => ['performance.view'],
             'about' => 'Appraisals scored against the company\'s frameworks, review cycles, and AI insights on results.',
@@ -369,6 +397,13 @@ final class SystemGuide
             'tasks' => ['Add and edit leave types'],
             'assistant' => 'Everything on this screen.',
             'keywords' => ['leave type', 'vacation leave', 'sick leave', 'maternity', 'paternity'],
+        ],
+        'payroll-settings' => [
+            'title' => 'Payroll Settings', 'menu' => 'Company Setup', 'path' => '/setup/payroll', 'any' => ['setup.payroll.view'],
+            'about' => 'How pay is worked out: the pay schedule (weekly, twice a month or monthly), the daily-rate factor, overtime, holiday and night premiums, the SSS, PhilHealth and Pag-IBIG tables, the withholding tax table, the 13th month\'s tax-free ceiling, the leave paid out at final pay, and the kinds of allowance and deduction.',
+            'tasks' => ['Set the pay schedule', 'Update a contribution or tax table when the rates change', 'Add the kinds of allowance and deduction you use'],
+            'assistant' => 'Not available: the assistant does not read or change payroll. Use this screen.',
+            'keywords' => ['payroll settings', 'pay schedule', 'cutoff', 'premium', 'overtime rate', 'night differential', 'sss table', 'tax table', 'allowance type', 'deduction type'],
         ],
         'award-types' => [
             'title' => 'Award Types', 'menu' => 'Company Setup', 'path' => '/setup/award-types', 'any' => ['setup.award-types.view'],

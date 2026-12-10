@@ -22,6 +22,14 @@ class Employee extends Model
     /** @use HasFactory<EmployeeFactory> */
     use BelongsToOrganization, HasFactory, SoftDeletes;
 
+    /**
+     * What `basic_salary` is (ADR 0118): a salary for the month, or a rate for
+     * each day worked.
+     *
+     * @var list<string>
+     */
+    public const PAY_BASES = ['monthly', 'daily'];
+
     protected $fillable = [
         'organization_id',
         'user_id',
@@ -46,6 +54,8 @@ class Employee extends Model
         'date_hired',
         'date_regularized',
         'basic_salary',
+        // Whether `basic_salary` is a monthly salary or a daily rate (ADR 0118).
+        'pay_basis',
         'bank_name',
         'bank_account_no',
         'tin',
@@ -208,6 +218,34 @@ class Employee extends Model
     public function certifications(): HasMany
     {
         return $this->hasMany(EmployeeCertification::class);
+    }
+
+    /**
+     * The allowances and deductions paid or charged every run (ADR 0118).
+     *
+     * @return HasMany<EmployeePayItem, $this>
+     */
+    public function payItems(): HasMany
+    {
+        return $this->hasMany(EmployeePayItem::class);
+    }
+
+    /**
+     * Loans repaid out of pay (ADR 0118).
+     *
+     * @return HasMany<EmployeeLoan, $this>
+     */
+    public function loans(): HasMany
+    {
+        return $this->hasMany(EmployeeLoan::class);
+    }
+
+    /**
+     * @return HasMany<Payslip, $this>
+     */
+    public function payslips(): HasMany
+    {
+        return $this->hasMany(Payslip::class);
     }
 
     /**

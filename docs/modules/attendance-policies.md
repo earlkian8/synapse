@@ -195,8 +195,9 @@ re-judge later ones until they are re-applied.
 
 `GET /attendance/export?tab=period` — the anchor `date`'s month, or `from` and `to`
 (`Y-m-d`, at most 62 days); honours `department` and `search`. Offered on the monthly tab
-as **Payroll summary**. One row per employee; figures in **whole minutes**, never money
-(ADR 0019). The columns, in order
+as **Payroll summary**. One row per employee; figures in **whole minutes**, never money,
+for a payroll system outside SYNAPSE. SYNAPSE's own [Payroll](./payroll.md) reads the
+same days directly (ADR 0118). The columns, in order
 (`PeriodSummaryExport::COLUMNS`):
 
 | Column | Meaning |

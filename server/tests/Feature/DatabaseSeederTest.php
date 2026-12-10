@@ -6,6 +6,8 @@ use App\Models\EvaluationPeriod;
 use App\Models\JobApplication;
 use App\Models\JobPosting;
 use App\Models\Organization;
+use App\Models\PayrollRun;
+use App\Models\Payslip;
 use App\Models\PerformanceEvaluation;
 use App\Models\RecruitmentPipeline;
 use App\Models\Role;
@@ -138,6 +140,13 @@ test('the seed produces a coherent demo workspace', function () {
     expect(AttritionRiskRun::count())->toBe(13)
         ->and(AttritionRiskRun::oldest('created_at')->first()->scores()->first()->features)
         ->toHaveKeys(['tenure_years', 'monthly_salary', 'years_since_promotion', 'absences_90d', 'overtime_hours_90d']);
+
+    // 10. Payroll (ADR 0118): last period released — the mobile employee has a
+    //     payslip to open — and the period after it a draft to check.
+    expect(PayrollRun::query()->where('status', 'released')->count())->toBe(1)
+        ->and(PayrollRun::query()->where('status', 'draft')->count())->toBe(1)
+        ->and(Payslip::query()->released()->where('employee_id', $staff->employee->id)->exists())->toBeTrue()
+        ->and(Payslip::query()->where('net', '<', 0)->exists())->toBeFalse();
 });
 
 test('the seeded workspace renders for the account it was seeded for', function () {

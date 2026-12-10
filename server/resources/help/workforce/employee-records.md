@@ -12,7 +12,7 @@ Most people should arrive through a hire in [Recruitment](/help/talent-acquisiti
 
 - **Personal information** — name and contact details.
 - **Employment** — department, position, manager, employment type, status and key dates.
-- **Compensation** — salary and payout details.
+- **Compensation** — salary, whether it is paid by the month or by the day (**Paid by**, which [payroll](/help/workforce/running-payroll) reads), and payout details.
 - **Government IDs** — statutory numbers used for filing.
 - **System account** — optionally, the login this person signs in with.
 

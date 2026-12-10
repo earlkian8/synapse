@@ -117,6 +117,10 @@ class DatabaseSeeder extends Seeder
         // Offboarding (exits across the lifecycle + clearance checklists).
         $this->call(OffboardingSeeder::class);
 
+        // Payroll (settings, allowances, loans, a released run and a draft, ADR 0118)
+        // — on the attendance and leave above.
+        $this->call(PayrollSeeder::class);
+
         // Per-employee profile records (documents, certifications, promotions)
         // that the operational module seeders above don't produce.
         $this->call(EmployeeProfileSeeder::class);

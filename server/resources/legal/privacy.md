@@ -26,6 +26,7 @@ Depending on what your organisation uses, this can include:
 - **Employee records (the 201 file):** personal details such as date of birth, sex, civil status and home address; contact details; position, department, manager, employment type, status and key dates; **compensation** and **bank details**; **government ID numbers** (TIN, SSS, PhilHealth and Pag-IBIG); documents, certifications and career history.
 - **Attendance:** when you clock in and out and take breaks, how each punch was made, the **location** of your device when you punched (if your organisation's settings check where people punch), an optional or required **photo** taken with a punch, and your device's clock time for punches sent while offline.
 - **Leave:** requests, dates, reasons, decisions and balances.
+- **Payroll:** your **payslips** — pay rate, earnings, deductions, government contributions, **tax withheld** and net pay — with standing allowances and deductions, **loans** repaid through payroll, and the bank and government ID numbers each payslip is made out to. You see your own payslips once your organisation releases them.
 - **Performance:** appraisals, ratings, comments and review cycles.
 - **Training, awards and events:** enrollments and results, recognitions and their citations, invitations and replies.
 - **Onboarding and offboarding:** checklists and, for an exit, its type, dates and reason.

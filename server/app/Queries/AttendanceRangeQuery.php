@@ -12,6 +12,7 @@ use App\Support\Attendance\ResolvedShift;
 use App\Support\Attendance\ShiftResolver;
 use App\Support\HolidayCalendar;
 use App\Support\OrganizationClock;
+use App\Support\Payroll\PayrollEngine;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,8 +20,10 @@ use Illuminate\Support\Collection;
 
 /**
  * Builds a per-employee, per-day matrix of attendance across a date range — the
- * shared foundation for the weekly grid ({@see AttendanceWeeklyQuery}) and the
- * monthly report ({@see AttendanceMonthlyReport}).
+ * shared foundation for the weekly grid ({@see AttendanceWeeklyQuery}), the
+ * monthly report ({@see AttendanceMonthlyReport}) and Payroll's pay
+ * ({@see PayrollEngine}, ADR 0118), so pay and the screens
+ * read a day the same way.
  *
  * Like the daily roster, every (filtered) employee appears for every day: a saved
  * {@see AttendanceRecord}'s status + totals where one exists, otherwise a
@@ -39,10 +42,6 @@ class AttendanceRangeQuery
      */
     public function days(string $start, string $end, ?int $department = null, string $search = ''): Collection
     {
-        $startDate = CarbonImmutable::parse($start)->startOfDay();
-        $endDate = CarbonImmutable::parse($end)->startOfDay();
-        $today = CarbonImmutable::parse(OrganizationClock::today());
-
         $employees = Employee::query()
             ->with(['department:id,name'])
             ->when($department, fn (Builder $q) => $q->where('department_id', $department))
@@ -51,8 +50,30 @@ class AttendanceRangeQuery
             ->orderBy('last_name')
             ->get();
 
+        return $this->forEmployees($employees, $start, $end);
+    }
+
+    /**
+     * The same matrix for a set of employees the caller already chose — how
+     * Payroll reads the days it pays (ADR 0118), in the order given.
+     *
+     * @param  Collection<int, Employee>  $employees
+     * @return Collection<int, array{employee: Employee, cells: list<array<string, mixed>>}>
+     */
+    public function forEmployees(Collection $employees, string $start, string $end): Collection
+    {
+        $startDate = CarbonImmutable::parse($start)->startOfDay();
+        $endDate = CarbonImmutable::parse($end)->startOfDay();
+        $today = CarbonImmutable::parse(OrganizationClock::today());
+        $ids = $employees->pluck('id')->all();
+
+        if ($ids === []) {
+            return collect();
+        }
+
         // All saved records in the window, grouped by employee then keyed by date.
         $records = AttendanceRecord::query()
+            ->whereIn('employee_id', $ids)
             ->whereBetween('work_date', [$startDate->toDateString(), $endDate->toDateString()])
             ->get()
             ->groupBy('employee_id')
@@ -61,11 +82,14 @@ class AttendanceRangeQuery
             ));
 
         // Approved leave overlapping the window, grouped by employee.
+        // Whether each is paid comes with it, for Payroll (ADR 0118).
         $leaves = LeaveRequest::query()
+            ->with('type:id,is_paid')
+            ->whereIn('employee_id', $ids)
             ->where('status', 'approved')
             ->whereDate('start_date', '<=', $endDate->toDateString())
             ->whereDate('end_date', '>=', $startDate->toDateString())
-            ->get(['employee_id', 'start_date', 'end_date'])
+            ->get(['employee_id', 'leave_type_id', 'start_date', 'end_date', 'is_half_day'])
             ->groupBy('employee_id');
 
         // The window's holidays, loaded once — each person's, their site's
@@ -122,11 +146,17 @@ class AttendanceRangeQuery
         $isFuture = $day->gt($today);
 
         $record = $records->get($date);
+        $leave = $this->leaveOn($leaves, $day);
 
         if ($record) {
             return [
                 'date' => $date,
                 'status' => $record->status,
+                // What Payroll prices the day by (ADR 0118): the holiday and the
+                // working day it was judged with, and the leave behind it.
+                'holiday_type' => $record->rules['holiday_type'] ?? $holiday?->type,
+                'is_working_day' => (bool) ($record->rules['is_working_day'] ?? $shift->isWorkingDay),
+                'leave' => $leave,
                 'worked_minutes' => (int) $record->worked_minutes,
                 'late_minutes' => (int) $record->late_minutes,
                 'overtime_minutes' => (int) $record->overtime_minutes,
@@ -151,16 +181,17 @@ class AttendanceRangeQuery
             ];
         }
 
+        $rules = DayRules::fromShift($shift, $holiday);
         $status = $isFuture
             ? null
-            : AttendanceCalculator::noPunchStatus(
-                DayRules::fromShift($shift, $holiday),
-                $this->onLeave($leaves, $day),
-            );
+            : AttendanceCalculator::noPunchStatus($rules, $leave !== null);
 
         return [
             'date' => $date,
             'status' => $status,
+            'holiday_type' => $holiday?->type,
+            'is_working_day' => $rules->isWorkingDay,
+            'leave' => $leave,
             'worked_minutes' => 0,
             'late_minutes' => 0,
             'overtime_minutes' => 0,
@@ -182,14 +213,21 @@ class AttendanceRangeQuery
     }
 
     /**
-     * Whether any of the employee's approved leaves covers the given day.
+     * The employee's approved leave covering the given day, if any: whether its
+     * type is paid, and whether it is a half day.
      *
      * @param  Collection<int, LeaveRequest>  $leaves
+     * @return array{paid: bool, half_day: bool}|null
      */
-    private function onLeave(Collection $leaves, CarbonInterface $day): bool
+    private function leaveOn(Collection $leaves, CarbonInterface $day): ?array
     {
-        return $leaves->contains(
+        $leave = $leaves->first(
             fn (LeaveRequest $leave): bool => $day->betweenIncluded($leave->start_date, $leave->end_date),
         );
+
+        return $leave === null ? null : [
+            'paid' => (bool) ($leave->type?->is_paid ?? true),
+            'half_day' => (bool) $leave->is_half_day,
+        ];
     }
 }

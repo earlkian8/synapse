@@ -7,12 +7,12 @@
  * open. A small store rather than React state, because Home and the Services tab
  * read and change the same list.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useSyncExternalStore } from 'react';
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useEffect, useSyncExternalStore } from "react";
 
-import { useAuth } from '@/lib/auth';
+import { useAuth } from "@/lib/auth";
 
-import { servicesFor, type Service, type ServiceKey } from './catalog';
+import { servicesFor, type Service, type ServiceKey } from "./catalog";
 
 /** Seven tiles and "All services" fill Home's two rows of four. */
 export const MAX_SHORTCUTS = 7;
@@ -22,15 +22,15 @@ export const MAX_SHORTCUTS = 7;
  * tabs. Clock and Attendance are tabs already, so they are not repeated here.
  */
 const DEFAULTS: ServiceKey[] = [
-  'leave',
-  'fileLeave',
-  'schedule',
-  'events',
-  'recognition',
-  'holidays',
-  'rewards',
-  'awards',
-  'record',
+  "leave",
+  "fileLeave",
+  "schedule",
+  "events",
+  "recognition",
+  "holidays",
+  "rewards",
+  "awards",
+  "record",
 ];
 
 type Owner = { userId: number; organizationId: number };
@@ -40,7 +40,8 @@ let owner: Owner | null = null;
 let pinned: ServiceKey[] | null = null;
 const listeners = new Set<() => void>();
 
-const storageKey = ({ userId, organizationId }: Owner) => `synapse.shortcuts.${userId}.${organizationId}`;
+const storageKey = ({ userId, organizationId }: Owner) =>
+  `synapse.shortcuts.${userId}.${organizationId}`;
 
 function emit() {
   listeners.forEach((listener) => listener());
@@ -55,7 +56,10 @@ const store = {
 };
 
 async function bind(next: Owner | null): Promise<void> {
-  if (owner?.userId === next?.userId && owner?.organizationId === next?.organizationId) {
+  if (
+    owner?.userId === next?.userId &&
+    owner?.organizationId === next?.organizationId
+  ) {
     return;
   }
 
@@ -82,7 +86,9 @@ function save(keys: ServiceKey[]) {
   emit();
 
   if (owner) {
-    void AsyncStorage.setItem(storageKey(owner), JSON.stringify(keys)).catch(() => {});
+    void AsyncStorage.setItem(storageKey(owner), JSON.stringify(keys)).catch(
+      () => {},
+    );
   }
 }
 
@@ -98,13 +104,21 @@ export function useShortcuts() {
   const organizationId = organization?.id;
 
   useEffect(() => {
-    void bind(userId !== undefined && organizationId !== undefined ? { userId, organizationId } : null);
+    void bind(
+      userId !== undefined && organizationId !== undefined
+        ? { userId, organizationId }
+        : null,
+    );
   }, [userId, organizationId]);
 
   const available = servicesFor(user);
   const byKey = new Map(available.map((service) => [service.key, service]));
-  const chosen = (keys ?? DEFAULTS).filter((key) => byKey.has(key)).slice(0, MAX_SHORTCUTS);
-  const shortcuts = chosen.map((key) => byKey.get(key)).filter((service): service is Service => !!service);
+  const chosen = (keys ?? DEFAULTS)
+    .filter((key) => byKey.has(key))
+    .slice(0, MAX_SHORTCUTS);
+  const shortcuts = chosen
+    .map((key) => byKey.get(key))
+    .filter((service): service is Service => !!service);
 
   const isPinned = (key: ServiceKey) => chosen.includes(key);
 
@@ -124,7 +138,8 @@ export function useShortcuts() {
     reset() {
       pinned = null;
       emit();
-      if (owner) void AsyncStorage.removeItem(storageKey(owner)).catch(() => {});
+      if (owner)
+        void AsyncStorage.removeItem(storageKey(owner)).catch(() => {});
     },
     /** Whether the person has changed them from the default. */
     customized: keys !== null,

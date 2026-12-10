@@ -43,6 +43,7 @@ commit history rather than repeating them.
 - [Certificates](./modules/certificates.md) — each company's own designs for training, award and employment certificates; a public check by code.
 - [Events & Meetings](./modules/events.md) — scheduled events/meetings with a derived lifecycle + an invitee roster.
 - [Offboarding](./modules/offboarding.md) — structured employee exits: a department-grouped clearance checklist + the separation bridge.
+- [Payroll](./modules/payroll.md) — pay worked out from the time records in one click: draft, approve, release or void; PH contributions and tax from editable tables; 13th month and final pay; registers, payslips, bank and remittance files; payslips on the web and in the app.
 - [Promotion Readiness](./modules/promotion-readiness.md) — an ML score of each employee's readiness for promotion, from their appraisal record.
 - [Performance Forecast](./modules/performance-forecast.md) — next-period performance ratings with a range and a confidence, from the shared ML service.
 - [Attrition Risk](./modules/attrition-risk.md) — who is likely to leave, with the factors behind each score, from a model trained on attrition surveys.
@@ -91,6 +92,7 @@ commit history rather than repeating them.
 - [certificates tables](./database/certificates-tables.md) — certificate designs + the verification codes printed on certificates.
 - [events tables](./database/events-tables.md) — events (derived status) + event attendees (invitee roster).
 - [offboarding tables](./database/offboarding-tables.md) — clearance templates, exit cases + clearance checklist.
+- [payroll tables](./database/payroll-tables.md) — payroll settings, kinds of pay item, standing items and loans, runs, payslips + lines; `employees.pay_basis`.
 - [work schedule & holiday tables](./database/work-schedule-holidays-tables.md) — work schedules + the holiday calendar.
 - [promotion readiness tables](./database/promotion-readiness-tables.md) — assessment runs + per-employee scores.
 - [performance forecast tables](./database/performance-forecast-tables.md) — forecast runs + per-employee forecasts.
@@ -182,6 +184,7 @@ commit history rather than repeating them.
 - [0093 — The app ships through EAS, as com.synapsehr.app](./decisions/0093-the-app-ships-through-eas-as-com-synapsehr-app.md)
 - [0096 — People report problems to the SYNAPSE team](./decisions/0096-people-report-problems-to-the-synapse-team.md)
 - [0108 — The predictive screens in plain words](./decisions/0108-the-predictive-screens-in-plain-words.md)
+- [0118 — Payroll is worked out from the time records](./decisions/0118-payroll-is-worked-out-from-the-time-records.md) (supersedes 0019 for payroll)
 
 ### Changelog
 - [2026-06-10 — Profile photos, email verification & toast styling](./changelog/2026-06-10-01-user-profile-photos-verification-toasts.md)
@@ -306,3 +309,4 @@ commit history rather than repeating them.
 - [2026-10-13 — The admin portal](./changelog/2026-10-13-03-admin-portal.md)
 - [2026-10-13 — Admin portal: centred dialogs](./changelog/2026-10-13-04-admin-portal-dialogs.md)
 - [2026-10-21 — Report a problem, from the ERP and the app](./changelog/2026-10-21-01-report-a-problem.md)
+- [2026-12-10 — Payroll](./changelog/2026-12-10-01-payroll.md)

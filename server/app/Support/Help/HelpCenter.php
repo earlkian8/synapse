@@ -52,7 +52,7 @@ final class HelpCenter
         ],
         'workforce' => [
             'title' => 'Workforce',
-            'description' => 'Employee records, attendance, leave, appraisals, training, recognition, events and check-ins.',
+            'description' => 'Employee records, attendance, leave, payroll, appraisals, training, recognition, events and check-ins.',
             'icon' => 'users',
         ],
         'offboarding' => [
@@ -321,6 +321,38 @@ final class HelpCenter
             'keywords' => ['file leave', 'my leave', 'request time off', 'leave balance', 'days left', 'cancel leave', 'half day'],
             'related' => ['leave-on-mobile', 'managing-leave'],
         ],
+        'running-payroll' => [
+            'category' => 'workforce', 'title' => 'Running payroll',
+            'summary' => 'Generate a pay run from attendance in one click, check and correct the draft, then approve, release or void it — including the 13th month and final pay.',
+            'any' => ['payroll.view'],
+            'keywords' => ['payroll', 'pay run', 'generate payroll', 'salary', 'payslip', 'cutoff', 'approve payroll', 'release payroll', 'void', 'adjustment', '13th month', 'thirteenth month', 'final pay', 'last pay', 'register', 'bank file', 'overtime pay', 'holiday pay'],
+            'screens' => ['/payroll', '/payroll/runs', '/payroll/runs/*'],
+            'related' => ['payroll-settings', 'pay-items-and-loans', 'payroll-remittances'],
+        ],
+        'pay-items-and-loans' => [
+            'category' => 'workforce', 'title' => 'Allowances, deductions and loans',
+            'summary' => 'Give someone a recurring allowance or deduction, and record a loan that payroll repays a little each run.',
+            'any' => ['payroll.view'],
+            'keywords' => ['allowance', 'recurring deduction', 'pay items', 'loan', 'sss loan', 'pag-ibig loan', 'salary loan', 'cash advance', 'amortization', 'rice subsidy'],
+            'screens' => ['/payroll/people'],
+            'related' => ['running-payroll', 'payroll-settings'],
+        ],
+        'payroll-remittances' => [
+            'category' => 'workforce', 'title' => 'Government remittances',
+            'summary' => 'A month\'s SSS, PhilHealth and Pag-IBIG contributions and BIR 1601-C withholding tax, from the payroll you released.',
+            'any' => ['payroll.view'],
+            'keywords' => ['remittance', 'contributions', 'sss', 'philhealth', 'pag-ibig', 'pagibig', 'hdmf', '1601-c', 'bir', 'withholding tax', 'employer share'],
+            'screens' => ['/payroll/remittances'],
+            'related' => ['running-payroll', 'payroll-settings'],
+        ],
+        'your-payslips' => [
+            'category' => 'workforce', 'title' => 'Your payslips',
+            'summary' => 'Read the payslips HR released to you, download them as PDF, and see this year\'s pay and tax — on the web or in the app.',
+            'any' => ['payroll.view-own'],
+            'keywords' => ['my payslip', 'payslip', 'pay slip', 'my pay', 'my salary', 'take home pay', 'net pay', 'tax withheld', 'download payslip'],
+            'screens' => ['/payroll/me', '/payroll/me/*'],
+            'related' => ['running-payroll'],
+        ],
         'performance-appraisals' => [
             'category' => 'workforce', 'title' => 'Performance appraisals',
             'summary' => 'Launch a review cycle, rate a scorecard against your framework, then submit and sign it off.',
@@ -557,6 +589,14 @@ final class HelpCenter
             'keywords' => ['leave type', 'vacation leave', 'sick leave', 'entitlement', 'paid leave', 'half day', 'maternity', 'paternity'],
             'screens' => ['/setup/leave-types'],
             'related' => ['managing-leave'],
+        ],
+        'payroll-settings' => [
+            'category' => 'company-setup', 'title' => 'Payroll settings',
+            'summary' => 'Your pay schedule, the daily-rate factor and premiums, the SSS, PhilHealth, Pag-IBIG and tax tables, and the kinds of allowance and deduction.',
+            'any' => ['setup.payroll.view'],
+            'keywords' => ['payroll settings', 'pay schedule', 'semi-monthly', 'cutoff', 'pay day', 'premium', 'overtime rate', 'night differential', 'holiday rate', 'sss table', 'tax table', 'train law', 'days per year', 'allowance type', 'deduction type', 'de minimis'],
+            'screens' => ['/setup/payroll'],
+            'related' => ['running-payroll', 'pay-items-and-loans'],
         ],
         'award-types' => [
             'category' => 'company-setup', 'title' => 'Award types',

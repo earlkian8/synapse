@@ -190,6 +190,13 @@ every `useQuery` screen refetches against the new company's tenant context.
   counted as the day is picked, with a note under 30 days); `resignation/interview` is
   the exit-interview survey: the reason, the seven ratings in one card with tappable
   1–5 scores, the yes / maybe / no questions and the open answers.
+- **Payslips** ([ADR 0118](../decisions/0118-payroll-is-worked-out-from-the-time-records.md))
+  — a service in the *Work* group, shown when the session's `can_see_payslips` is true
+  (`payroll.view-own`). `app/payslips/index.tsx` lists the payslips HR released, newest
+  first, under this year's gross, take-home and tax; `app/payslips/[id].tsx` shows one:
+  the net first, the earnings and deductions, the days behind them, and *Open the PDF*,
+  which opens a short-lived signed link in the browser. Drafts and approved runs never
+  reach the app.
 - **Holidays** ([ADR 0078](../decisions/0078-holidays-that-move-and-holidays-kept-at-some-sites.md))
   — `app/holidays/index.tsx`: the year ahead as the person keeps it, by month, each
   with its weekday, type, whether it is a day off, how it repeats, and a local one's

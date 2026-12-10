@@ -9,7 +9,8 @@ use App\Queries\AttendanceRangeQuery;
 /**
  * The payroll period summary (ADR 0038): one row per employee for a period,
  * every figure in whole minutes so nothing is lost to rounding on the way into a
- * payroll system — minutes, never money (ADR 0019).
+ * payroll system outside SYNAPSE — minutes, never money. SYNAPSE's own Payroll
+ * prices the days itself (ADR 0118).
  *
  * Written by the board's download ({@see AttendanceExportController},
  * `tab=period`).

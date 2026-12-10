@@ -99,6 +99,7 @@ class EmployeeResource extends JsonResource
             'date_regularized' => $this->date_regularized?->toDateString(),
             'tenure_human' => $this->date_hired?->diffForHumans(null, true),
 
+            'pay_basis' => $this->pay_basis ?? 'monthly',
             'basic_salary' => $this->basic_salary,
             'bank_name' => $this->bank_name,
             'bank_account_no' => $this->bank_account_no,

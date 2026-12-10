@@ -6,7 +6,7 @@ How we handle personal information is explained in the [Privacy Policy](/privacy
 
 ## 1. The service
 
-SYNAPSE helps organisations run human resources: recruitment and onboarding, employee records, attendance, leave, performance appraisals, training, recognition, events and offboarding, with reports, predictions and an AI assistant.
+SYNAPSE helps organisations run human resources: recruitment and onboarding, employee records, attendance, leave, payroll, performance appraisals, training, recognition, events and offboarding, with reports, predictions and an AI assistant.
 
 Each organisation has its own **workspace**. The person who registers it becomes its first administrator and decides — through **roles** — who can see and do what in it.
 
@@ -62,7 +62,9 @@ SYNAPSE includes an AI assistant, AI-written insights, predictions (attrition ri
 
 ## 7. Attendance, leave and payroll figures
 
-SYNAPSE works out attendance in **minutes** — worked, late, undertime, overtime, night and holiday minutes — by the schedules and policies your organisation sets. It does not calculate pay. **Your organisation is responsible for checking these figures**, and its schedules, policies and holiday calendar, before using them for payroll or any decision about pay.
+SYNAPSE works out attendance in **minutes** — worked, late, undertime, overtime, night and holiday minutes — by the schedules and policies your organisation sets. If your organisation uses Payroll, SYNAPSE also works out pay from those minutes, with government contributions and withholding tax, using the pay settings, contribution tables and tax table your organisation keeps.
+
+**Your organisation is responsible for its payroll.** That means checking the figures, its schedules, policies, holiday calendar and pay settings, and keeping the contribution and tax tables up to date when the law changes. It must approve each pay run before it is released, and it alone pays its people and files and pays its remittances and taxes. Payslips, registers and remittance files are prepared from what your organisation entered. They are not advice on tax or labour law.
 
 ## 8. Third-party services
 

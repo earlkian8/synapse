@@ -128,6 +128,19 @@ final class DataExportCatalogue
                 ['table' => 'leave_requests'],
             ],
         ],
+        'payroll' => [
+            'label' => 'Payroll', 'section' => 'Workforce', 'permission' => 'payroll.view',
+            'description' => 'The payroll settings, allowances and deductions, loans, every pay run and each payslip line by line (ADR 0118).',
+            'tables' => [
+                ['table' => 'payroll_settings'],
+                ['table' => 'pay_item_types'],
+                ['table' => 'employee_pay_items'],
+                ['table' => 'employee_loans'],
+                ['table' => 'payroll_runs'],
+                ['table' => 'payslips'],
+                ['table' => 'payslip_lines'],
+            ],
+        ],
         'performance' => [
             'label' => 'Performance', 'section' => 'Workforce', 'permission' => 'performance.view',
             'description' => 'The appraisal framework — rating scales, criteria, review templates, cycles — and every evaluation with its scores.',

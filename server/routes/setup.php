@@ -14,6 +14,7 @@ use App\Http\Controllers\Setup\KpiCriterionController;
 use App\Http\Controllers\Setup\KpiSetupController;
 use App\Http\Controllers\Setup\LeaveTypeController;
 use App\Http\Controllers\Setup\OffboardingProgramController;
+use App\Http\Controllers\Setup\PayrollSettingsController;
 use App\Http\Controllers\Setup\PerformanceLibraryController;
 use App\Http\Controllers\Setup\PositionController;
 use App\Http\Controllers\Setup\RatingScaleController;
@@ -137,6 +138,16 @@ Route::middleware(['auth', 'verified'])
 
         // Leave types (the kinds of leave the org grants). Addressed by hashid;
         // restore / force-delete take the hashid as a plain string.
+        // Payroll (ADR 0118): the pay schedule, rate factors, premiums, the
+        // contribution and tax tables, and the kinds of allowance and deduction
+        // (addressed by hashid).
+        Route::get('payroll', [PayrollSettingsController::class, 'index'])->middleware('can:setup.payroll.view')->name('payroll.index');
+        Route::put('payroll', [PayrollSettingsController::class, 'update'])->middleware('can:setup.payroll.manage')->name('payroll.update');
+        Route::post('payroll/items', [PayrollSettingsController::class, 'storeType'])->middleware('can:setup.payroll.manage')->name('payroll.items.store');
+        Route::post('payroll/items/standard', [PayrollSettingsController::class, 'standard'])->middleware('can:setup.payroll.manage')->name('payroll.items.standard');
+        Route::put('payroll/items/{payItemType}', [PayrollSettingsController::class, 'updateType'])->middleware('can:setup.payroll.manage')->name('payroll.items.update');
+        Route::delete('payroll/items/{payItemType}', [PayrollSettingsController::class, 'destroyType'])->middleware('can:setup.payroll.manage')->name('payroll.items.destroy');
+
         Route::get('leave-types', [LeaveTypeController::class, 'index'])->middleware('can:setup.leave-types.view')->name('leave-types.index');
         Route::post('leave-types', [LeaveTypeController::class, 'store'])->middleware('can:setup.leave-types.manage')->name('leave-types.store');
         Route::post('leave-types/{leaveType}', [LeaveTypeController::class, 'update'])->middleware('can:setup.leave-types.manage')->name('leave-types.update');

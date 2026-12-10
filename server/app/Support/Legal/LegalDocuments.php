@@ -27,7 +27,7 @@ final class LegalDocuments
         'privacy' => [
             'title' => 'Privacy Policy',
             'summary' => 'What personal information SYNAPSE holds, why, who it is shared with, how long it is kept, and the rights you have over it.',
-            'effective' => '2026-10-01',
+            'effective' => '2026-12-10',
             'highlights' => [
                 'Your employer decides what goes into its workspace, and is responsible for it. We process it for them, only to run the service.',
                 'Each person sees only what their role allows, and every change is recorded in an audit trail.',
@@ -39,12 +39,12 @@ final class LegalDocuments
         'terms' => [
             'title' => 'Terms of Service',
             'summary' => 'The agreement between you, your organisation and the operator of SYNAPSE: what the service is, what each of us is responsible for, and what happens if something goes wrong.',
-            'effective' => '2026-10-01',
+            'effective' => '2026-12-10',
             'highlights' => [
                 'Your organisation owns its data. We use it only to provide the service.',
                 'Keep your account to yourself, and use SYNAPSE only for your organisation\'s lawful HR work.',
                 'AI and predictions can be wrong. People make the decisions, and should check them.',
-                'Attendance gives payroll figures in minutes. Your organisation checks them before paying anyone.',
+                'Payroll works from the settings and tables your organisation keeps. Your organisation checks and approves every pay run, and pays its people and its remittances itself.',
                 'Philippine law governs these terms.',
             ],
         ],

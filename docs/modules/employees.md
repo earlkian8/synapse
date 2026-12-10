@@ -36,8 +36,9 @@ The Employee core and its sub-records (see the
 [schema reference](../database/employees-tables.md)):
 
 - **`employees`** — identity, placement (department / position / manager / work
-  schedule), employment (type, status, hire dates), compensation, government IDs,
-  optional `user_id` link. Soft-deletes.
+  schedule), employment (type, status, hire dates), compensation (`basic_salary`, and
+  `pay_basis`: whether it is a month's pay or a day's, which [Payroll](./payroll.md)
+  reads), government IDs, optional `user_id` link. Soft-deletes.
 - **`employee_documents`** — the 201 file (title, type, file, uploader).
 - **`employee_certifications`** — name, issuer, issued/expiry dates, file.
 - **`employee_promotions`** — career history (from/to position & salary, date).

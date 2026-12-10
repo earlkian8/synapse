@@ -142,6 +142,8 @@ class MobileSession
             'can_train' => $organization !== null && $user->can('training.participate'),
             // Notices served on them (ADR 0105).
             'can_see_notices' => $organization !== null && $user->can('discipline.respond'),
+            // Their own released payslips (ADR 0118).
+            'can_see_payslips' => $organization !== null && $user->can('payroll.view-own'),
             'notices_to_answer' => $organization !== null && $employee !== null && $user->can('discipline.respond')
                 ? DisciplinaryCase::query()->where('employee_id', $employee->id)->served()->open()->whereNull('explained_at')->count()
                 : 0,

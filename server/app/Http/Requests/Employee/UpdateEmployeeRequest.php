@@ -45,6 +45,7 @@ class UpdateEmployeeRequest extends FormRequest
             'date_hired' => ['required', 'date'],
             'date_regularized' => ['nullable', 'date', 'after_or_equal:date_hired'],
 
+            'pay_basis' => ['sometimes', Rule::in(Employee::PAY_BASES)],
             'basic_salary' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'bank_name' => ['nullable', 'string', 'max:255'],
             'bank_account_no' => ['nullable', 'string', 'max:64'],

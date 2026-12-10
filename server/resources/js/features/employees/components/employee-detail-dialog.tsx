@@ -373,7 +373,12 @@ function ProfileTab({
             </Group>
 
             <Group icon={Award} title="Compensation">
-                <Row label="Basic salary" value={money(e.basic_salary)} />
+                <Row
+                    label={
+                        e.pay_basis === 'daily' ? 'Daily rate' : 'Basic salary'
+                    }
+                    value={money(e.basic_salary)}
+                />
                 <Row label="Bank" value={e.bank_name} />
                 <Row label="Bank account" value={e.bank_account_no} sensitive />
             </Group>

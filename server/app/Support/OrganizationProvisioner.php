@@ -199,6 +199,7 @@ class OrganizationProvisioner
                     'training.participate', 'offboarding.resign',
                     'check-ins.respond',
                     'discipline.respond',
+                    'payroll.view-own',
                     // Reporting an incident about somebody on their team (ADR 0105)
                     'discipline.report',
                     // Interviewing the candidates they are assigned (ADR 0091)
@@ -224,8 +225,8 @@ class OrganizationProvisioner
             //    file/cancel their own leave, answer their event invitations, take
             //    part in recognition, join training and follow their own sessions
             //    and certificates, resign, answer their exit interview and download
-            //    their COE, and interview a candidate when HR assigns them one
-            //    (ADR 0091).
+            //    their COE, interview a candidate when HR assigns them one
+            //    (ADR 0091), and read their own payslips (ADR 0118).
             [
                 'name' => Role::STAFF,
                 'label' => 'Staff',
@@ -241,6 +242,7 @@ class OrganizationProvisioner
                     'recruitment.interview',
                     'check-ins.respond',
                     'discipline.respond',
+                    'payroll.view-own',
                 ],
             ],
         ];

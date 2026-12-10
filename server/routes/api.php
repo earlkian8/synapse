@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\HolidayController;
 use App\Http\Controllers\Api\InvitationController;
 use App\Http\Controllers\Api\LeaveController;
 use App\Http\Controllers\Api\OffboardingController;
+use App\Http\Controllers\Api\PayslipController;
 use App\Http\Controllers\Api\ProblemReportController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\QrAttendanceController;
@@ -25,6 +26,7 @@ use App\Http\Controllers\FileController;
 use App\Http\Controllers\Public\CalendarFeedController as CalendarSubscriptionController;
 use App\Http\Controllers\Public\CertificateDownloadController;
 use App\Http\Controllers\Public\SignedCertificateController;
+use App\Http\Controllers\Public\SignedPayslipController;
 use App\Http\Controllers\Public\TrainingSessionCalendarController;
 use Illuminate\Support\Facades\Route;
 
@@ -76,6 +78,13 @@ Route::get('documents/certificates/{kind}/{subject}/{user}', SignedCertificateCo
     ->whereNumber(['subject', 'user'])
     ->middleware(['signed', 'throttle:20,1'])
     ->name('api.documents.certificate-pdf');
+
+// A payslip opened from the app (ADR 0118), the same way: the short-lived
+// signature in the address is the key.
+Route::get('documents/payslip/{payslip}/{user}', SignedPayslipController::class)
+    ->whereNumber(['payslip', 'user'])
+    ->middleware(['signed', 'throttle:20,1'])
+    ->name('api.documents.payslip');
 
 // A training session for the phone's calendar (ADR 0094), the same way: the
 // browser has no token, so the short-lived signature in the address is the key.
@@ -134,6 +143,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('attendance/qr/punch', [QrAttendanceController::class, 'punch'])->middleware(['can:attendance.clock', 'throttle:20,1'])->name('api.attendance.qr.punch');
 
     // My notices (ADR 0105): the disciplinary cases served on oneself, by hashid.
+    // My payslips (ADR 0118): released ones only, and a link to each one's PDF.
+    Route::middleware('can:payroll.view-own')->group(function () {
+        Route::get('payslips', [PayslipController::class, 'index'])->name('api.payslips.index');
+        Route::get('payslips/{payslip}', [PayslipController::class, 'show'])->name('api.payslips.show');
+        Route::post('payslips/{payslip}/pdf-link', [PayslipController::class, 'pdfLink'])->middleware('throttle:20,1')->name('api.payslips.pdf-link');
+    });
+
     Route::middleware('can:discipline.respond')->group(function () {
         Route::get('discipline', [DisciplineController::class, 'index'])->name('api.discipline.index');
         Route::get('discipline/{case}', [DisciplineController::class, 'show'])->name('api.discipline.show');

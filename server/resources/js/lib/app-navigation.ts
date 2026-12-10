@@ -1,5 +1,6 @@
 import {
     Award,
+    Banknote,
     BarChart3,
     Bell,
     BriefcaseBusiness,
@@ -13,6 +14,7 @@ import {
     DatabaseBackup,
     Gauge,
     GraduationCap,
+    Landmark,
     LayoutGrid,
     LineChart,
     ListChecks,
@@ -146,6 +148,15 @@ export const APP_NAVIGATION: AppNavGroup[] = [
                 // HR lands on the requests, everyone else on their own leave.
                 permissionAny: ['leave.view', 'leave.request'],
                 summary: 'Requests, approvals, balances and your own leave',
+            },
+            {
+                // One entry for everybody (ADR 0118): HR lands on the pay runs,
+                // everyone else on their own payslips.
+                title: 'Payroll',
+                href: '/payroll',
+                icon: Banknote,
+                permissionAny: ['payroll.view', 'payroll.view-own'],
+                summary: 'Pay runs, payslips, loans and remittances',
             },
             {
                 title: 'Performance Management',
@@ -322,6 +333,13 @@ export const APP_NAVIGATION: AppNavGroup[] = [
                 icon: CalendarRange,
                 permission: 'setup.leave-types.view',
                 summary: 'The kinds of leave you offer',
+            },
+            {
+                title: 'Payroll Settings',
+                href: '/setup/payroll',
+                icon: Landmark,
+                permission: 'setup.payroll.view',
+                summary: 'Pay schedule, premiums, contributions and tax',
             },
             {
                 title: 'Award Types',

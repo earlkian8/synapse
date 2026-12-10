@@ -57,7 +57,8 @@ The hub. Soft-deletes.
 | `employment_status` | string | active / on_leave / suspended / resigned / terminated. |
 | `date_hired` | date | |
 | `date_regularized` | date, nullable | |
-| `basic_salary` | decimal(12,2), nullable | |
+| `basic_salary` | decimal(12,2), nullable | A month's pay, or a day's when `pay_basis` is `daily`. |
+| `pay_basis` | string(8) | `monthly` (default) / `daily` ([ADR 0118](../decisions/0118-payroll-is-worked-out-from-the-time-records.md)). |
 | `bank_name` / `bank_account_no` | string, nullable | |
 | `tin` / `sss_no` / `philhealth_no` / `pagibig_no` | string, nullable | Government IDs. |
 | timestamps + `deleted_at` | | Indexed on `employment_status`, `employment_type`. |
@@ -101,8 +102,9 @@ Career history, **auto-recorded** on position/salary change.
 | `reason` | text, nullable | |
 | `approved_by` | FK → users, nullable | |
 
-> The recurring per-employee pay items (`employee_allowances` / `employee_deductions`)
-> were removed with the Payroll module — see
-> [ADR 0019](../decisions/0019-remove-payroll-and-benefits.md). The employee's own
-> compensation fields (`basic_salary`, bank details, government-ID numbers) remain on
-> the `employees` table above.
+> The old per-employee pay items (`employee_allowances` / `employee_deductions`)
+> were removed with the first Payroll module
+> ([ADR 0019](../decisions/0019-remove-payroll-and-benefits.md)). Payroll came back
+> with `employee_pay_items` and `employee_loans` in the
+> [payroll tables](./payroll-tables.md) ([ADR 0118](../decisions/0118-payroll-is-worked-out-from-the-time-records.md)).
+> Payslips copy the bank details and government-ID numbers above when they are worked out.

@@ -108,6 +108,12 @@ class PermissionRegistry
             'offboarding.manage-programs' => 'Manage clearance templates (programs)',
             'offboarding.resign' => 'File your own resignation, answer your exit interview & download your Certificate of Employment (self-service)',
         ],
+        'Payroll' => [
+            'payroll.view' => 'View payroll runs, payslips, registers & remittances',
+            'payroll.manage' => 'Generate & recompute payroll, adjust payslips, and keep pay items & loans',
+            'payroll.approve' => 'Approve, release & void payroll runs',
+            'payroll.view-own' => 'See & download your own payslips (self-service)',
+        ],
         'Company Setup' => [
             'setup.company.view' => 'View company profile',
             'setup.company.manage' => 'Manage company profile',
@@ -127,6 +133,8 @@ class PermissionRegistry
             'setup.award-types.manage' => 'Manage award types',
             'setup.certificates.view' => 'View certificate designs',
             'setup.certificates.manage' => 'Design certificates & choose the default for each kind',
+            'setup.payroll.view' => 'View payroll settings: pay schedule, rates, contribution & tax tables',
+            'setup.payroll.manage' => 'Manage payroll settings & the kinds of allowance and deduction',
         ],
         'User Management' => [
             'users.view' => 'View users',

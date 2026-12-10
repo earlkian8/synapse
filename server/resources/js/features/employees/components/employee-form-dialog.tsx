@@ -114,6 +114,7 @@ function FormBody({
         employment_status: employee?.employment_status ?? 'active',
         date_hired: employee?.date_hired ?? '',
         date_regularized: employee?.date_regularized ?? '',
+        pay_basis: employee?.pay_basis ?? 'monthly',
         basic_salary: str(employee?.basic_salary),
         bank_name: employee?.bank_name ?? '',
         bank_account_no: employee?.bank_account_no ?? '',
@@ -546,9 +547,36 @@ function FormBody({
                 >
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         <FormField
-                            label="Basic salary"
+                            label="Paid by"
+                            error={errors.pay_basis}
+                            hint="A daily-rated employee is paid for the days worked."
+                        >
+                            <FormSelect
+                                value={data.pay_basis}
+                                onChange={(v) =>
+                                    setData(
+                                        'pay_basis',
+                                        v as 'monthly' | 'daily',
+                                    )
+                                }
+                                options={[
+                                    { value: 'monthly', label: 'The month' },
+                                    { value: 'daily', label: 'The day' },
+                                ]}
+                            />
+                        </FormField>
+                        <FormField
+                            label={
+                                data.pay_basis === 'daily'
+                                    ? 'Daily rate'
+                                    : 'Basic salary'
+                            }
                             error={errors.basic_salary}
-                            hint="Monthly, in pesos."
+                            hint={
+                                data.pay_basis === 'daily'
+                                    ? 'A day, in pesos.'
+                                    : 'Monthly, in pesos.'
+                            }
                         >
                             <Input
                                 type="number"

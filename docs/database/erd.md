@@ -11,7 +11,8 @@ portal tables from `2026_10_13_000000_create_admin_portal_tables` on 2026-10-13;
 > problem reports from `2026_10_21_000000_create_problem_reports_tables` on 2026-10-21;
 > §4's ESCO tables from `2026_11_03_000000_learn_skills_from_esco` on 2026-11-03; §6's
 > QR stations and §3's discipline tables from the `2026_11_16_*`
-> migrations on 2026-11-16). It
+> migrations on 2026-11-16; §15's payroll tables and `employees.pay_basis` from
+> `2026_12_10_000000_create_payroll_tables` on 2026-12-10). It
 > replaces the draft that was proposed before the modules were built. The draft's
 > entities that were never built, or were built and later removed, are listed in
 > [What the draft proposed](#what-the-draft-proposed) at the end.
@@ -88,9 +89,11 @@ leave the child meaningless: `leave_requests.leave_type_id`,
    ([ADR 0017](../decisions/0017-predictive-analytics-and-ml-inference.md)).
    `local_models` records each organisation's own trained models
    ([ADR 0046](../decisions/0046-model-graduation-trains-on-the-organisations-own-records.md)).
-7. **No payroll, no benefits.** Both modules were removed
-   ([ADR 0019](../decisions/0019-remove-payroll-and-benefits.md)). The employee's
-   compensation fields stay on `employees` as HR master data.
+7. **Payroll from the time records; no benefits.** Payroll was removed
+   ([ADR 0019](../decisions/0019-remove-payroll-and-benefits.md)) and built again
+   on the attendance day matrix, with each run's rules frozen into it (§15,
+   [ADR 0118](../decisions/0118-payroll-is-worked-out-from-the-time-records.md)).
+   Benefits stay out.
 
 ---
 
@@ -612,6 +615,7 @@ erDiagram
         date date_hired
         date date_regularized
         decimal basic_salary
+        string pay_basis "monthly|daily"
         string bank_name
         string bank_account_no
         string tin
@@ -1873,7 +1877,138 @@ erDiagram
 
 ---
 
-## 15. Framework tables
+## 15. Payroll
+
+Pay runs worked out from the time records, each person's standing pay items and
+loans, and the company's payroll settings. See [payroll tables](./payroll-tables.md)
+and the [Payroll](../modules/payroll.md) module doc
+([ADR 0118](../decisions/0118-payroll-is-worked-out-from-the-time-records.md)).
+
+```mermaid
+erDiagram
+    ORGANIZATION ||--o| PAYROLL_SETTING : "pay schedule, rates, tables"
+    ORGANIZATION ||--o{ PAY_ITEM_TYPE : "kinds of allowance and deduction"
+    EMPLOYEE ||--o{ EMPLOYEE_PAY_ITEM : "standing (cascade)"
+    PAY_ITEM_TYPE ||--o{ EMPLOYEE_PAY_ITEM : "of kind (cascade)"
+    EMPLOYEE ||--o{ EMPLOYEE_LOAN : "repays (cascade)"
+    PAYROLL_RUN ||--o{ PAYSLIP : "pays (cascade)"
+    EMPLOYEE ||--o{ PAYSLIP : "paid (cascade)"
+    PAYSLIP ||--o{ PAYSLIP_LINE : "line by line (cascade)"
+    PAY_ITEM_TYPE |o--o{ PAYSLIP_LINE : "from item (null on delete)"
+    EMPLOYEE_LOAN |o--o{ PAYSLIP_LINE : "repayment (null on delete)"
+
+    PAYROLL_SETTING {
+        bigint id PK
+        bigint organization_id FK "unique: one per company"
+        string pay_frequency "weekly|semi_monthly|monthly"
+        tinyint first_cutoff_day
+        tinyint week_ends_on
+        tinyint pay_day_lag
+        string contribution_timing "split|last"
+        smallint days_per_year
+        decimal hours_per_day
+        json premiums
+        json statutory "sss, philhealth, pagibig"
+        json tax_table
+        decimal thirteenth_month_exempt
+        json convertible_leave "leave codes"
+    }
+
+    PAY_ITEM_TYPE {
+        bigint id PK
+        string name
+        string code
+        string kind "earning|deduction"
+        boolean is_taxable
+        boolean is_active
+        datetime deleted_at
+    }
+
+    EMPLOYEE_PAY_ITEM {
+        bigint id PK
+        bigint employee_id FK
+        bigint pay_item_type_id FK
+        decimal amount "per run"
+        date starts_on
+        date ends_on
+    }
+
+    EMPLOYEE_LOAN {
+        bigint id PK
+        bigint employee_id FK
+        string type "sss_salary|sss_calamity|pagibig_multi_purpose|pagibig_calamity|company|cash_advance"
+        string reference_no
+        decimal principal
+        decimal amortization
+        date starts_on
+        string status "active|paid|stopped"
+    }
+
+    PAYROLL_RUN {
+        bigint id PK
+        string reference UK "PR-2026-0001"
+        string kind "regular|thirteenth_month|final_pay"
+        date period_start
+        date period_end
+        date pay_date
+        string status "draft|approved|released|void"
+        json options
+        json rules "frozen at generation"
+        int employee_count
+        decimal gross
+        decimal deductions
+        decimal net
+        decimal employer_cost
+        datetime approved_at
+        datetime released_at
+        datetime voided_at
+        text void_reason
+    }
+
+    PAYSLIP {
+        bigint id PK
+        bigint payroll_run_id FK
+        bigint employee_id FK
+        json employee "the record at the time"
+        string pay_basis "monthly|daily"
+        decimal rate
+        decimal daily_rate
+        decimal hourly_rate
+        json attendance
+        json contributions
+        decimal gross
+        decimal taxable
+        decimal deductions
+        decimal net
+        decimal employer_cost
+        json warnings
+        datetime viewed_at
+    }
+
+    PAYSLIP_LINE {
+        bigint id PK
+        bigint payslip_id FK
+        string kind "earning|deduction"
+        string category
+        string label
+        decimal quantity
+        decimal rate
+        decimal amount
+        boolean is_taxable
+        boolean is_manual "kept across a recompute"
+        bigint pay_item_type_id FK
+        bigint employee_loan_id FK
+        smallint sort
+    }
+```
+
+> A loan's balance is not stored: it is the principal less its lines in approved and
+> released runs, so a void gives a repayment back. A run's totals are the sum of its
+> payslips.
+
+---
+
+## 16. Framework tables
 
 Laravel's own plumbing, not drawn: `cache`, `cache_locks`, `jobs`, `job_batches`,
 `failed_jobs`, `sessions`, `password_reset_tokens` and `migrations`. Sessions, the
@@ -1906,7 +2041,7 @@ These parts of it did not become tables:
 | `BACKUP` | Built as `data_exports` (§12): an export of one organisation's records, since the shared database is backed up by its host ([ADR 0066](../decisions/0066-data-export-a-copy-of-the-workspace-not-a-backup.md)). |
 | `EMAIL_TEMPLATE` | Never built. Notification mail is rendered from code. |
 | `ATTENDANCE` + `ATTENDANCE_IMPORT_BATCH` | Built instead as `attendance_records` + `attendance_punches`, with schedules, assignments, the roster and policies (§6). There is no bulk import. Device ingestion was built and then removed ([ADR 0054](../decisions/0054-no-kiosks-or-biometric-scanners.md)); the kiosk came back paired and PIN-protected ([ADR 0092](../decisions/0092-kiosks-for-people-without-a-phone-a-paired-device-and-a-pin-of-their-own.md)), scanners did not. So were attendance requests and periods ([ADR 0042](../decisions/0042-no-attendance-requests-or-periods-the-roster-is-setup.md)). |
-| Payroll & Benefits (`PAYROLL_PERIOD`, `PAYSLIP*`, `ALLOWANCE_TYPE`, `DEDUCTION_TYPE`, `EMPLOYEE_ALLOWANCE`, `EMPLOYEE_DEDUCTION`, `BENEFIT_*`) | Built, then removed ([ADR 0019](../decisions/0019-remove-payroll-and-benefits.md)). |
+| Payroll & Benefits (`PAYROLL_PERIOD`, `PAYSLIP*`, `ALLOWANCE_TYPE`, `DEDUCTION_TYPE`, `EMPLOYEE_ALLOWANCE`, `EMPLOYEE_DEDUCTION`, `BENEFIT_*`) | Built, then removed ([ADR 0019](../decisions/0019-remove-payroll-and-benefits.md)). Payroll was built again with new tables (§15, [ADR 0118](../decisions/0118-payroll-is-worked-out-from-the-time-records.md)); benefits were not. |
 | `ML_MODEL` | Replaced by a `model_version` string on each run, plus `local_models` for an organisation's own models (§10). |
 | `ATTRITION_PREDICTION`, `PROMOTION_READINESS` | Built as run + score pairs (§10). |
 | `GENERATED_REPORT` | Not needed: reports are computed on demand and exported straight to the browser ([Reports](../modules/reports.md)). |

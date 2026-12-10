@@ -62,6 +62,8 @@ export type AuthUser = {
   can_train?: boolean;
   /** Notices served on them (ADR 0105), and how many still wait for their answer. */
   can_see_notices?: boolean;
+  /** Whether they may read their own payslips (ADR 0118). */
+  can_see_payslips?: boolean;
   notices_to_answer?: number;
   /** Mood check-ins (ADR 0102): may answer their own, and whether this month's waits. */
   can_check_in?: boolean;

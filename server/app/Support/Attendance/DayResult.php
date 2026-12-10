@@ -13,7 +13,8 @@ use Carbon\CarbonImmutable;
  * `rest_day` and `holiday` are tags laid over those same minutes — a rest-day
  * hour worked at 23:00 is one minute of work that is regular, night and rest day
  * all at once — because a payroll system multiplies premiums, it does not add
- * them. Attendance never holds a rate (ADR 0019).
+ * them. Attendance never holds a rate: Payroll applies the rates to these
+ * minutes (ADR 0118).
  *
  * Everything more specific than a status is a flag, so the board's filters stay a
  * short list and do not grow one status per rule.
