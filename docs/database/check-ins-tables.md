@@ -5,13 +5,17 @@ The tables behind [Check-ins](../modules/check-ins.md): `check_ins`, created by
 [ADR 0102](../decisions/0102-confidential-mood-check-ins-and-what-only-your-records-hold.md)),
 and `check_in_pulses`, created by `2026_12_08_000000_create_check_in_pulses` (see
 [ADR 0115](../decisions/0115-attrition-reads-how-people-say-the-job-feels.md)).
+`2026_12_14_020000_check_in_rhythms` gave `check_ins` its rhythm (see
+[ADR 0120](../decisions/0120-check-ins-come-at-the-companys-own-rhythm.md)).
 Tenant-scoped (`organization_id`). **Confidential:** no screen, API, assistant tool or
 export reads a row for anyone but its owner; HR reads `CheckInResults` aggregates for
 groups of five or more. Excluded from Data Export (`DataExportCatalogue::EXCLUDED`).
 
 ## `check_ins`
 
-One employee's answers for one month.
+One employee's answers for one period of their company's rhythm: a day, week, two
+weeks, month or quarter. A **full** row holds all six answers; a **quick** one, the mood
+alone.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -19,20 +23,25 @@ One employee's answers for one month.
 | `organization_id` | FK → organizations | Tenant; `cascadeOnDelete`. |
 | `employee_id` | FK → employees | Whose answers; `cascadeOnDelete`. Read only to show the person their own months. |
 | `department_id` | FK → departments, nullable | Where they worked when they answered, so a team's past months stay its own when someone moves; `nullOnDelete`. |
-| `period` | date | The month's first day, on the organisation's clock (`CheckInPeriod`). |
-| `mood` | tinyint | 1 (rough) – 5 (great). |
-| `satisfaction` | tinyint | 1 (very dissatisfied) – 5 (very satisfied); single-item job satisfaction. |
-| `energy`, `enthusiasm`, `immersion` | tinyint | UWES-3, each 0 (never) – 6 (always, every day). Engagement is their mean. |
-| `leave_thoughts` | tinyint | 1 (never) – 5 (always): "How often have you considered leaving your job?" |
+| `rhythm` | string(12), default `monthly` | The rhythm it was asked at: `daily`, `weekly`, `fortnightly`, `monthly` or `quarterly` (`CheckInRhythm`). Kept when the company changes rhythm. |
+| `period` | date | The period's first day, on the organisation's clock (`CheckInRhythm::startOf`). |
+| `full` | boolean, default true | Whether all six were asked. False for a quick check-in. |
+| `mood` | tinyint | 1 (rough) – 5 (great). Always answered. |
+| `satisfaction` | tinyint, nullable | 1 (very dissatisfied) – 5 (very satisfied); single-item job satisfaction. Null on a quick row. |
+| `energy`, `enthusiasm`, `immersion` | tinyint, nullable | UWES-3, each 0 (never) – 6 (always, every day). Engagement is their mean. Null on a quick row. |
+| `leave_thoughts` | tinyint, nullable | 1 (never) – 5 (always): "How often have you considered leaving your job?" Null on a quick row. |
 | `note` | text, nullable | For the person alone; **encrypted** (`encrypted` cast) and `$hidden` from serialisation. |
-| `submitted_at` | timestamp | The last time it was saved; answering again in the month changes the row. |
+| `submitted_at` | timestamp | The last time it was saved; answering again in the period changes the row. |
 | timestamps | | |
 
-**Indexes:** unique (`employee_id`, `period`); (`organization_id`, `period`);
-(`organization_id`, `department_id`, `period`).
+**Indexes:** unique (`employee_id`, `rhythm`, `period`), so a weekly row and a monthly
+row starting the same day are different check-ins; (`organization_id`, `period`);
+(`organization_id`, `department_id`, `period`). Rolling the migration back deletes every
+row that isn't a full monthly one, since the old shape can't hold them.
 
 Not activity-logged when answered: who answered is as confidential as what. Turning check-ins
-on or off (`organizations.check_ins_enabled`) is logged under `check-ins`.
+on or off (`organizations.check_ins_enabled`) and setting the rhythm
+(`organizations.check_in_rhythm`) are logged under `check-ins`.
 
 ## `check_in_pulses`
 
@@ -48,7 +57,7 @@ excluded from Data Export, and not activity-logged when answered.
 | `organization_id` | FK → organizations | Tenant; `cascadeOnDelete`. |
 | `employee_id` | FK → employees | Whose answers; `cascadeOnDelete`. |
 | `quarter` | date | The quarter's first day, on the organisation's clock (`CheckInPeriod::quarter()`). |
-| `period` | date | The month whose check-in they were given with. They change only with that check-in. |
+| `period` | date | The period whose check-in they were given with. They change only with that check-in. |
 | `job_security`, `deserved_promotion`, `training_useful` | tinyint, nullable | 0 No, 1 Yes. |
 | `work_life_balance` | tinyint, nullable | 0 Difficult, 1 Medium, 2 Easy. |
 | `exhaustion`, `physical_stress` | tinyint, nullable | 0 No, 1 Sometimes, 2 Yes. |

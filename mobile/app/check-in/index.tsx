@@ -13,7 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AppText } from '@/components/ui/text';
 import { checkInsApi } from '@/features/check-ins/api';
 import { MoodFace } from '@/features/check-ins/components/mood-face';
-import { MoodYear } from '@/features/check-ins/components/mood-year';
+import { MoodStrip } from '@/features/check-ins/components/mood-strip';
 import { answerLabel, monthName, MOOD_WORDS } from '@/features/check-ins/meta';
 import { useReloadOnReturn } from '@/features/training/use-reload-on-return';
 import { enter } from '@/lib/motion';
@@ -22,9 +22,10 @@ import { useTheme } from '@/theme/theme';
 import type { CheckInOverview, MyCheckIn } from '@/types/api';
 
 /**
- * My check-in (ADR 0102), the web's on the phone: this month on the screen's one
- * hero card (waiting, or how it was told with a way to change it), the last twelve
- * months as a row of faces, the chosen month's answers, and who can see them.
+ * My check-in (ADR 0102), the web's on the phone: this period — at the company's
+ * rhythm (ADR 0120) — on the screen's one hero card (waiting, how it was told with a
+ * way to change it, or a day that asks nothing), one's recent periods as faces, the
+ * chosen one's answers, and who can see them.
  */
 export default function CheckInScreen() {
   const router = useRouter();
@@ -34,8 +35,10 @@ export default function CheckInScreen() {
   const overview = data?.data ?? null;
   const [picked, setPicked] = useState<string | null>(null);
 
-  const shownPeriod = picked ?? overview?.history[0]?.period ?? null;
-  const shown = overview?.history.find((c) => c.period === shownPeriod) ?? null;
+  const entries = overview?.entries ?? [];
+  const shown =
+    (picked ? entries.find((c) => c.period === picked && c.rhythm === overview?.rhythm) : entries[0]) ?? null;
+  const counted = (overview?.slots ?? []).filter((s) => s.status === 'answered' || s.status === 'missed' || s.status === 'open');
 
   return (
     <Page title="Check-in" back refreshing={refreshing} onRefresh={refresh} gap={24}>
@@ -48,38 +51,37 @@ export default function CheckInScreen() {
         <ErrorState message={error} onRetry={reload} />
       ) : !overview ? null : !overview.has_employee ? (
         <EmptyState icon="person" title="Not linked to an employee" message="Check-ins belong to employees. Ask HR to link your account." />
-      ) : !overview.enabled && overview.history.length === 0 ? (
-        <EmptyState icon="info" title="Check-ins are off" message="Your company hasn’t turned on monthly check-ins." />
+      ) : !overview.enabled && entries.length === 0 ? (
+        <EmptyState icon="info" title="Check-ins are off" message="Your company hasn’t turned on check-ins." />
       ) : (
         <>
           <Animated.View entering={enter(0)}>
             <ThisMonth overview={overview} onAnswer={(edit) => router.push({ pathname: '/check-in/answer', params: edit ? { edit: '1' } : {} })} />
           </Animated.View>
 
-          {overview.history.length > 0 && (
+          {entries.length > 0 && (
             <Animated.View entering={enter(1)} style={{ gap: spacing.sm }}>
               <View style={styles.heading}>
-                <AppText variant="headline">Your year</AppText>
+                <AppText variant="headline">{overview.strip_label}</AppText>
                 <AppText variant="footnote" tone="secondary">
-                  {overview.history.length} of 12 months
+                  {counted.filter((s) => s.status === 'answered').length} of {counted.length}
                 </AppText>
               </View>
               <Card>
-                <MoodYear
-                  months={overview.months}
-                  history={overview.history}
-                  selected={shownPeriod}
-                  current={overview.period}
+                <MoodStrip
+                  rhythm={overview.rhythm}
+                  slots={overview.slots}
+                  selected={shown?.rhythm === overview.rhythm ? shown.period : null}
                   onSelect={setPicked}
                 />
               </Card>
-              {shown && <MonthAnswers checkIn={shown} overview={overview} />}
+              {shown && <EntryAnswers checkIn={shown} overview={overview} />}
             </Animated.View>
           )}
 
           <Animated.View entering={enter(2)}>
             <ListSection header="Who sees your check-in" withIcons>
-              <ListRow icon="eye" title="You" subtitle="Your answers and your notes, every month." wrap />
+              <ListRow icon="eye" title="You" subtitle="Your answers and your notes, every check-in." wrap />
               <ListRow
                 icon="people"
                 title="HR and department heads"
@@ -107,12 +109,26 @@ export default function CheckInScreen() {
   );
 }
 
-/** This month on the hero card: waiting, or as it was told. */
+/** This period on the hero card: waiting, as it was told, or a day that asks nothing. */
 function ThisMonth({ overview, onAnswer }: { overview: CheckInOverview; onAnswer: (edit: boolean) => void }) {
   const { colors, radius, squircle } = useTheme();
   const current = overview.current;
-  const month = monthName(overview.period);
-  const days = `${overview.days_left} ${overview.days_left === 1 ? 'day' : 'days'}`;
+  const daily = overview.rhythm === 'daily';
+  const days = daily ? 'today' : `${overview.days_left} ${overview.days_left === 1 ? 'day' : 'days'}`;
+  const off = overview.off !== null && !current;
+  const going =
+    overview.rhythm === 'monthly'
+      ? `How’s ${monthName(overview.period)} going?`
+      : overview.rhythm === 'fortnightly'
+        ? 'How are these two weeks going?'
+        : daily
+          ? 'How’s work today?'
+          : `How’s ${overview.period_noun} going?`;
+  const asks = overview.full
+    ? overview.pulse?.ask && !overview.pulse.current
+      ? 'Six quick questions, and this quarter’s eight.'
+      : 'Six quick questions, about a minute.'
+    : 'One question: just the mood.';
 
   return (
     <LinearGradient
@@ -127,21 +143,25 @@ function ThisMonth({ overview, onAnswer }: { overview: CheckInOverview; onAnswer
             {overview.period_label}
           </AppText>
           <AppText variant="title1" color={colors.onHero}>
-            {current ? MOOD_WORDS[current.answers.mood - 1] : `How’s ${month} going?`}
+            {current ? MOOD_WORDS[current.answers.mood - 1] : off ? 'No check-in today' : going}
           </AppText>
           <AppText variant="subheadline" color={colors.onHeroSecondary}>
             {current
-              ? `Checked in. You can change it for ${days} more.`
-              : overview.enabled
-                ? overview.pulse?.ask && !overview.pulse.current
-                  ? `Six quick questions, and this quarter’s eight. ${days} left.`
-                  : `Six quick questions, about a minute. ${days} left.`
-                : 'Check-ins are turned off.'}
+              ? daily
+                ? 'Checked in. You can change it until the end of today.'
+                : `Checked in. You can change it for ${days} more.`
+              : !overview.enabled
+                ? 'Check-ins are turned off.'
+                : off
+                  ? `Today is ${overview.off_label}. Your next check-in opens on your next working day.`
+                  : daily
+                    ? `${asks} Answer it today.`
+                    : `${asks} ${days} left.`}
           </AppText>
         </View>
         <MoodFace mood={current?.answers.mood ?? null} size={92} />
       </View>
-      {overview.enabled && (
+      {overview.enabled && !off && (
         <Button
           label={current ? 'Change my answers' : 'Check in'}
           variant={current ? 'gray' : 'tint'}
@@ -153,16 +173,24 @@ function ThisMonth({ overview, onAnswer }: { overview: CheckInOverview; onAnswer
   );
 }
 
-/** A month's answers, as it was told. */
-function MonthAnswers({ checkIn, overview }: { checkIn: MyCheckIn; overview: CheckInOverview }) {
-  const options = (key: string) => overview.questions.find((q) => q.key === key)?.options;
+/** One check-in's answers, as it was told; a quick one holds the mood alone. */
+function EntryAnswers({ checkIn, overview }: { checkIn: MyCheckIn; overview: CheckInOverview }) {
+  const options = (key: string) => overview.all_questions.find((q) => q.key === key)?.options;
+  const full = checkIn.full !== false;
 
   return (
-    <ListSection header={monthName(checkIn.period, true)}>
+    <ListSection
+      header={checkIn.period_label ?? monthName(checkIn.period, true)}
+      footer={full ? undefined : 'The mood alone. The other questions come with your first check-in of each month.'}
+    >
       <ListRow title="Mood" value={MOOD_WORDS[checkIn.answers.mood - 1]} />
-      <ListRow title="Job satisfaction" value={answerLabel(options('satisfaction'), checkIn.answers.satisfaction)} />
-      <ListRow title="Engagement" value={`${checkIn.engagement.toFixed(1)} of 6`} />
-      <ListRow title="Considered leaving" value={answerLabel(options('leave_thoughts'), checkIn.answers.leave_thoughts)} />
+      {full && checkIn.answers.satisfaction !== null && (
+        <ListRow title="Job satisfaction" value={answerLabel(options('satisfaction'), checkIn.answers.satisfaction)} />
+      )}
+      {full && checkIn.engagement !== null && <ListRow title="Engagement" value={`${checkIn.engagement.toFixed(1)} of 6`} />}
+      {full && checkIn.answers.leave_thoughts !== null && (
+        <ListRow title="Considered leaving" value={answerLabel(options('leave_thoughts'), checkIn.answers.leave_thoughts)} />
+      )}
       {checkIn.note ? <ListRow title={checkIn.note} subtitle="Your note · only you can read it" wrap /> : null}
     </ListSection>
   );

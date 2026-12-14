@@ -11,8 +11,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Check-ins on the phone (ADR 0102), `check-ins.respond`: this month's questions,
- * one's own months, and saving this month's answers. Self-scoped: there is no way
+ * Check-ins on the phone (ADR 0102), `check-ins.respond`: this period's questions
+ * at the company's rhythm (ADR 0120), one's own recent check-ins, and saving this
+ * period's answers. Self-scoped: there is no way
  * to ask for anybody else's. Through {@see CheckInWorkflow}, as the web is.
  */
 class CheckInController extends Controller

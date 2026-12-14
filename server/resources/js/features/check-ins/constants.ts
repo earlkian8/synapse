@@ -1,4 +1,4 @@
-import type { AnswerKey, Answers, Question } from './types';
+import type { AnswerKey, Question, Rhythm } from './types';
 
 /**
  * The mood scale's colours: CSS variables set per scheme in app.css (ADR 0102),
@@ -61,12 +61,27 @@ export function monthShort(period: string): string {
     });
 }
 
+/** A rhythm's period in a word: "day", "week", "two weeks", "month", "quarter". */
+export function rhythmWord(rhythm: Rhythm): string {
+    return {
+        daily: 'day',
+        weekly: 'week',
+        fortnightly: 'two weeks',
+        monthly: 'month',
+        quarterly: 'quarter',
+    }[rhythm];
+}
+
 /** The label of an answer, as the question words it. */
 export function answerLabel(
     questions: Question[],
     key: AnswerKey,
-    value: number,
+    value: number | null | undefined,
 ): string {
+    if (value === null || value === undefined) {
+        return '—';
+    }
+
     return (
         questions
             .find((q) => q.key === key)
@@ -75,13 +90,18 @@ export function answerLabel(
 }
 
 /** UWES-3 engagement from a set of answers, 0–6. */
-export function engagementOf(answers: Partial<Answers>): number | null {
+export function engagementOf(
+    answers: Partial<Record<AnswerKey, number | null>>,
+): number | null {
     const { energy, enthusiasm, immersion } = answers;
 
     if (
         energy === undefined ||
+        energy === null ||
         enthusiasm === undefined ||
-        immersion === undefined
+        enthusiasm === null ||
+        immersion === undefined ||
+        immersion === null
     ) {
         return null;
     }

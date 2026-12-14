@@ -1,6 +1,7 @@
 import { Head, usePage } from '@inertiajs/react';
 import {
     CalendarCheck2,
+    CalendarOff,
     NotebookPen,
     PencilLine,
     PowerOff,
@@ -13,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { CheckInFlow } from '@/features/check-ins/components/check-in-flow';
 import { CheckInsNav } from '@/features/check-ins/components/check-ins-nav';
 import { MoodFace } from '@/features/check-ins/components/mood-face';
-import { MoodYear } from '@/features/check-ins/components/mood-year';
+import { MoodStrip } from '@/features/check-ins/components/mood-strip';
 import { PulseCard } from '@/features/check-ins/components/pulse-card';
 import { WhoSeesThis } from '@/features/check-ins/components/who-sees-this';
 import {
@@ -22,31 +23,42 @@ import {
     monthName,
 } from '@/features/check-ins/constants';
 import type {
+    CheckInOverview,
     MyCheckIn,
     MyCheckInPageProps,
     Question,
 } from '@/features/check-ins/types';
 
 /**
- * My check-in (ADR 0102): this month's six questions when they wait — or, once
- * answered, the month as it was told, with a way to change it until the month ends —
- * and the last twelve months as a row of faces to look back through. Once a quarter
- * the check-in also asks the quarterly questions (ADR 0115); a card beside it says
- * where they stand, and opens the check-in to answer or change them.
+ * My check-in (ADR 0102): this period's check-in when it waits — at the company's
+ * rhythm (ADR 0120): all six questions, or the mood alone once the month's six are
+ * given — or, once answered, the period as it was told, with a way to change it
+ * until it ends; and one's recent periods as a row of faces to look back through.
+ * Under a daily rhythm a rest day, a holiday or leave asks nothing, and says so.
+ * Once a quarter the check-in also asks the quarterly questions (ADR 0115); a card
+ * beside it says where they stand, and opens the check-in to answer or change them.
  */
 export default function MyCheckIns() {
     const { overview } = usePage<MyCheckInPageProps>().props;
-    const { current, history, questions, pulse } = overview;
+    const { current, entries, questions, pulse } = overview;
     const pulseOn = pulse?.enabled === true;
     const [editing, setEditing] = useState(false);
     const [picked, setPicked] = useState<string | null>(null);
 
-    const shownPeriod = picked ?? history[0]?.period ?? null;
-    const shown = history.find((c) => c.period === shownPeriod) ?? null;
+    const shown =
+        (picked
+            ? entries.find(
+                  (c) => c.period === picked && c.rhythm === overview.rhythm,
+              )
+            : entries[0]) ?? null;
     const asking =
         overview.enabled &&
         overview.has_employee &&
+        overview.off === null &&
         (current === null || editing);
+    const counted = overview.slots.filter((slot) =>
+        ['answered', 'missed', 'open'].includes(slot.status),
+    );
 
     return (
         <>
@@ -54,13 +66,7 @@ export default function MyCheckIns() {
             <PageBody>
                 <PageHeader
                     title="My check-in"
-                    description={
-                        !overview.enabled
-                            ? 'Check-ins are turned off in this workspace.'
-                            : current
-                              ? `You checked in for ${overview.period_label}. You can change it for ${overview.days_left} more ${overview.days_left === 1 ? 'day' : 'days'}.`
-                              : `Six quick questions about how ${monthName(overview.period)} is going${pulse?.ask && !pulse.current ? `, and this quarter’s eight` : ''}. ${overview.days_left} ${overview.days_left === 1 ? 'day' : 'days'} left to answer.`
-                    }
+                    description={describe(overview)}
                     actions={<CheckInsNav current="me" />}
                 />
 
@@ -70,19 +76,31 @@ export default function MyCheckIns() {
                         title="Your account isn’t linked to an employee"
                         body="Check-ins belong to employees. Ask HR to link your account to your employee record."
                     />
-                ) : !overview.enabled && history.length === 0 ? (
+                ) : !overview.enabled && entries.length === 0 ? (
                     <Notice
                         icon={<PowerOff className="size-8" />}
                         title="Check-ins are off"
-                        body="Your company hasn’t turned on monthly check-ins. When it does, you’ll be told the month’s is open."
+                        body="Your company hasn’t turned on check-ins. When it does, you’ll be told when one is open."
                     />
                 ) : (
                     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
                         <div className="flex min-w-0 flex-col gap-6">
+                            {overview.off !== null &&
+                                current === null &&
+                                picked === null && (
+                                    <Notice
+                                        icon={
+                                            <CalendarOff className="size-8" />
+                                        }
+                                        title="No check-in today"
+                                        body={`Today is ${overview.off_label}, so nothing is asked and nothing is missed. Your next check-in opens on your next working day.`}
+                                    />
+                                )}
                             {asking ? (
                                 <CheckInFlow
                                     questions={questions}
                                     periodLabel={overview.period_label}
+                                    rhythm={overview.rhythm}
                                     pulse={pulse}
                                     initial={
                                         editing && current
@@ -104,37 +122,48 @@ export default function MyCheckIns() {
                                 />
                             ) : (
                                 shown && (
-                                    <MonthCard
+                                    <EntryCard
                                         checkIn={shown}
-                                        questions={questions}
-                                        isCurrent={
-                                            shown.period === overview.period
-                                        }
+                                        questions={overview.all_questions}
+                                        noun={overview.period_noun}
+                                        isCurrent={shown.id === current?.id}
                                         canChange={
                                             overview.enabled &&
-                                            shown.period === overview.period
+                                            shown.id === current?.id
                                         }
                                         onChange={() => setEditing(true)}
                                     />
                                 )
                             )}
 
-                            {history.length > 0 && (
+                            {entries.length > 0 && (
                                 <section className="flex flex-col gap-3">
                                     <div className="flex items-baseline justify-between gap-3">
                                         <h2 className="text-sm font-semibold">
-                                            Your year
+                                            {overview.strip_label}
                                         </h2>
                                         <p className="text-xs text-muted-foreground">
-                                            {history.length} of 12 months
-                                            checked in
+                                            {
+                                                counted.filter(
+                                                    (slot) =>
+                                                        slot.status ===
+                                                        'answered',
+                                                ).length
+                                            }{' '}
+                                            of {counted.length} checked in
                                         </p>
                                     </div>
-                                    <MoodYear
-                                        months={overview.months}
-                                        history={history}
-                                        selected={asking ? null : shownPeriod}
-                                        current={overview.period}
+                                    <MoodStrip
+                                        rhythm={overview.rhythm}
+                                        slots={overview.slots}
+                                        selected={
+                                            asking
+                                                ? null
+                                                : shown?.rhythm ===
+                                                    overview.rhythm
+                                                  ? shown.period
+                                                  : null
+                                        }
                                         onSelect={(period) => {
                                             setEditing(false);
                                             setPicked(period);
@@ -161,16 +190,60 @@ export default function MyCheckIns() {
     );
 }
 
-/** One month as it was told: the face, every answer, and the private note. */
-function MonthCard({
+/** What the page says under its title: where this period's check-in stands. */
+function describe(overview: CheckInOverview): string {
+    const { current, days_left: days, pulse } = overview;
+
+    if (!overview.enabled) {
+        return 'Check-ins are turned off in this workspace.';
+    }
+
+    if (overview.off !== null && current === null) {
+        return `Today is ${overview.off_label}: no check-in.`;
+    }
+
+    const left =
+        overview.rhythm === 'daily'
+            ? 'today'
+            : `for ${days} more ${days === 1 ? 'day' : 'days'}`;
+
+    if (current) {
+        return `You checked in for ${overview.period_label}. You can change it ${left}.`;
+    }
+
+    const going =
+        overview.rhythm === 'monthly'
+            ? `how ${monthName(overview.period)} is going`
+            : overview.rhythm === 'fortnightly'
+              ? 'how these two weeks are going'
+              : `how ${overview.period_noun} is going`;
+    const due =
+        overview.rhythm === 'daily'
+            ? 'Answer it today.'
+            : `${days} ${days === 1 ? 'day' : 'days'} left to answer.`;
+
+    return overview.full
+        ? `Six quick questions about ${going}${pulse?.ask && !pulse.current ? `, and this quarter’s eight` : ''}. ${due}`
+        : `One question: ${going}. ${due}`;
+}
+
+/**
+ * One check-in as it was told: the face, every answer, and the private note. A
+ * quick one holds the mood alone, and says when the other questions come.
+ */
+function EntryCard({
     checkIn,
     questions,
+    noun,
     isCurrent,
     canChange,
     onChange,
 }: {
     checkIn: MyCheckIn;
+    /** Every question, to word the answers. */
     questions: Question[];
+    /** "this week", for the current check-in's heading. */
+    noun: string;
     isCurrent: boolean;
     canChange: boolean;
     onChange: () => void;
@@ -192,8 +265,8 @@ function MonthCard({
                     <p className="text-3xl font-semibold tracking-tight md:text-4xl">
                         {MOOD_WORDS[checkIn.answers.mood - 1]}
                     </p>
-                    <p className="text-sm text-muted-foreground">
-                        {monthName(checkIn.period, true)}
+                    <p className="text-sm text-muted-foreground md:text-center">
+                        {checkIn.period_label}
                     </p>
                 </div>
             </div>
@@ -209,8 +282,10 @@ function MonthCard({
                                 />
                             )}
                             {isCurrent
-                                ? 'Checked in for this month'
-                                : `How ${monthName(checkIn.period)} went`}
+                                ? `Checked in for ${noun}`
+                                : checkIn.full
+                                  ? 'How it went'
+                                  : 'How it felt'}
                         </h2>
                         <p className="text-sm text-muted-foreground">
                             Saved{' '}
@@ -237,68 +312,79 @@ function MonthCard({
                     )}
                 </div>
 
-                <div className="flex flex-col gap-2">
-                    <div className="flex items-baseline justify-between text-sm">
-                        <span className="font-medium">Engagement</span>
-                        <span className="text-muted-foreground tabular-nums">
-                            <span className="font-semibold text-foreground">
-                                {engagement.toFixed(1)}
-                            </span>{' '}
-                            of 6
-                        </span>
-                    </div>
-                    <div
-                        className="h-2 overflow-hidden rounded-full bg-muted"
-                        role="img"
-                        aria-label={`Engagement ${engagement.toFixed(1)} of 6`}
-                    >
-                        <div
-                            className="h-full rounded-full bg-foreground/80"
-                            style={{ width: `${(engagement / 6) * 100}%` }}
-                        />
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                        Energy{' '}
-                        {answerLabel(
-                            questions,
-                            'energy',
-                            checkIn.answers.energy,
-                        ).toLowerCase()}
-                        , enthusiasm{' '}
-                        {answerLabel(
-                            questions,
-                            'enthusiasm',
-                            checkIn.answers.enthusiasm,
-                        ).toLowerCase()}
-                        , immersed{' '}
-                        {answerLabel(
-                            questions,
-                            'immersion',
-                            checkIn.answers.immersion,
-                        ).toLowerCase()}
-                        .
+                {!checkIn.full && (
+                    <p className="text-sm text-muted-foreground">
+                        The mood alone: the other five questions come with the
+                        first check-in of each month.
                     </p>
-                </div>
+                )}
 
-                <dl className="grid gap-3 sm:grid-cols-2">
-                    {rows.map((q) => (
-                        <div
-                            key={q.key}
-                            className="flex flex-col gap-0.5 rounded-xl bg-muted/40 px-4 py-3"
-                        >
-                            <dt className="text-xs text-muted-foreground">
-                                {q.prompt}
-                            </dt>
-                            <dd className="text-sm font-medium">
-                                {answerLabel(
-                                    questions,
-                                    q.key,
-                                    checkIn.answers[q.key],
-                                )}
-                            </dd>
+                {engagement !== null && (
+                    <div className="flex flex-col gap-2">
+                        <div className="flex items-baseline justify-between text-sm">
+                            <span className="font-medium">Engagement</span>
+                            <span className="text-muted-foreground tabular-nums">
+                                <span className="font-semibold text-foreground">
+                                    {engagement.toFixed(1)}
+                                </span>{' '}
+                                of 6
+                            </span>
                         </div>
-                    ))}
-                </dl>
+                        <div
+                            className="h-2 overflow-hidden rounded-full bg-muted"
+                            role="img"
+                            aria-label={`Engagement ${engagement.toFixed(1)} of 6`}
+                        >
+                            <div
+                                className="h-full rounded-full bg-foreground/80"
+                                style={{ width: `${(engagement / 6) * 100}%` }}
+                            />
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                            Energy{' '}
+                            {answerLabel(
+                                questions,
+                                'energy',
+                                checkIn.answers.energy,
+                            ).toLowerCase()}
+                            , enthusiasm{' '}
+                            {answerLabel(
+                                questions,
+                                'enthusiasm',
+                                checkIn.answers.enthusiasm,
+                            ).toLowerCase()}
+                            , immersed{' '}
+                            {answerLabel(
+                                questions,
+                                'immersion',
+                                checkIn.answers.immersion,
+                            ).toLowerCase()}
+                            .
+                        </p>
+                    </div>
+                )}
+
+                {checkIn.full && (
+                    <dl className="grid gap-3 sm:grid-cols-2">
+                        {rows.map((q) => (
+                            <div
+                                key={q.key}
+                                className="flex flex-col gap-0.5 rounded-xl bg-muted/40 px-4 py-3"
+                            >
+                                <dt className="text-xs text-muted-foreground">
+                                    {q.prompt}
+                                </dt>
+                                <dd className="text-sm font-medium">
+                                    {answerLabel(
+                                        questions,
+                                        q.key,
+                                        checkIn.answers[q.key],
+                                    )}
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
+                )}
 
                 {checkIn.note && (
                     <figure className="flex gap-3 rounded-xl border border-dashed border-border px-4 py-3">

@@ -253,17 +253,17 @@ final class SystemGuide
         ],
         'check-in-results' => [
             'title' => 'Check-in results', 'menu' => 'Workforce › Check-ins', 'path' => '/check-ins/results', 'any' => ['check-ins.view'],
-            'about' => 'How the company and each department felt at work in a month, from the monthly check-ins: mood, job satisfaction, engagement and how many often think about leaving, with the last year\'s trend. Confidential: a group is shown only with five or more answers, smaller ones are pooled, and nobody\'s single answers are ever shown. HR can turn check-ins on or off here.',
-            'tasks' => ['See how a month felt', 'Compare departments', 'Follow mood over the year', 'Turn check-ins on or off'],
+            'about' => 'How the company and each department felt at work over a day, week, two weeks, month or quarter, from the check-ins: mood, job satisfaction, engagement and how many often think about leaving, with the trend over recent periods. Each person counts once a period, however often they checked in. Confidential: a group is shown only with five or more people, smaller ones are pooled, and nobody\'s single answers are ever shown. HR sets how often people check in (every day, week, two weeks, month or quarter) or turns check-ins off here.',
+            'tasks' => ['See how a month or week felt', 'Compare departments', 'Follow mood over time', 'Set how often people check in', 'Turn check-ins on or off'],
             'assistant' => 'Not in chat: read check-in results on this screen.',
-            'keywords' => ['check-in', 'check ins', 'mood', 'pulse survey', 'engagement', 'job satisfaction', 'morale', 'wellbeing', 'thinking of leaving'],
+            'keywords' => ['check-in', 'check ins', 'mood', 'pulse survey', 'engagement', 'job satisfaction', 'morale', 'wellbeing', 'thinking of leaving', 'check-in frequency', 'daily check-in', 'weekly check-in'],
         ],
         'my-check-in' => [
             'title' => 'My check-in', 'menu' => 'Workforce › Check-ins (also the mobile app)', 'path' => '/check-ins/me', 'any' => ['check-ins.respond'],
-            'about' => 'Once a month, six quick questions about how work is going, and your own months to look back on, with a private note only you can read. Your answers are confidential: no one at the company sees them, only results for groups of five or more. You can change this month\'s answers until the month ends.',
-            'tasks' => ['Answer this month\'s check-in', 'Change this month\'s answers', 'Look back at your months'],
+            'about' => 'How work is going, as often as the company asks: every day (on your working days only), week, two weeks, month or quarter. A full check-in is six quick questions; with daily, weekly or two-weekly check-ins only the first of each month is full and the rest ask the mood alone. Your recent check-ins to look back on, with a private note only you can read. Your answers are confidential: no one at the company sees them, only results for groups of five or more. You can change a check-in until its period ends.',
+            'tasks' => ['Answer your check-in', 'Change your answers', 'Look back at your check-ins'],
             'assistant' => 'Not in chat: answer your check-in on this screen or in the app.',
-            'keywords' => ['my check-in', 'mood', 'how am i doing', 'pulse', 'wellbeing', 'feelings', 'monthly survey'],
+            'keywords' => ['my check-in', 'mood', 'how am i doing', 'pulse', 'wellbeing', 'feelings', 'monthly survey', 'daily check-in', 'weekly check-in', 'no check-in today'],
         ],
         'discipline' => [
             'title' => 'Discipline', 'menu' => 'Workforce › Discipline', 'path' => '/discipline/cases', 'any' => ['discipline.view'],

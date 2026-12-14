@@ -88,8 +88,8 @@ class PermissionRegistry
         ],
         'Check-ins' => [
             'check-ins.view' => 'View team check-in results (groups of five or more only)',
-            'check-ins.manage' => 'Turn monthly check-ins on or off',
-            'check-ins.respond' => 'Answer your own monthly check-in (self-service)',
+            'check-ins.manage' => 'Set how often check-ins come, or turn them off',
+            'check-ins.respond' => 'Answer your own check-ins (self-service)',
         ],
         'Events & Meetings' => [
             'events.view' => 'View events & meetings',

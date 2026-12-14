@@ -384,7 +384,7 @@ class Employee extends Model
     }
 
     /**
-     * Their monthly check-ins (ADR 0102) — confidential: read only by them, and by
+     * Their check-ins (ADRs 0102, 0120) — confidential: read only by them, and by
      * the aggregates in {@see CheckInResults}.
      *
      * @return HasMany<CheckIn, $this>

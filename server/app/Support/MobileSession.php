@@ -8,6 +8,8 @@ use App\Models\Organization;
 use App\Models\User;
 use App\Models\WorkLocation;
 use App\Support\Attendance\ShiftResolver;
+use App\Support\CheckIns\CheckInPeriod;
+use App\Support\CheckIns\CheckInRhythm;
 use App\Support\CheckIns\CheckInWorkflow;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -133,9 +135,14 @@ class MobileSession
             // My events and recognition (ADR 0070, 0071).
             'can_respond_events' => $organization !== null && $user->can('events.respond'),
             'can_recognize' => $organization !== null && $user->can('awards.participate'),
-            // Mood check-ins (ADR 0102): answering one's own, and whether this month's waits.
+            // Mood check-ins (ADR 0102): answering one's own, and whether this period's
+            // waits — at the company's rhythm, and on a working day under a daily one
+            // (ADR 0120).
             'can_check_in' => $checkInsOn && $user->can('check-ins.respond'),
-            'check_in_due' => $checkInsOn && $user->can('check-ins.respond') && app(CheckInWorkflow::class)->due($employee),
+            'check_in_due' => $checkInDue = $checkInsOn && $user->can('check-ins.respond') && app(CheckInWorkflow::class)->due($employee),
+            // While it waits: how Home asks it, and whether one tap on a face is the
+            // whole check-in (the mood alone) or starts the six questions.
+            'check_in' => $checkInDue ? $this->checkInPrompt($employee) : null,
             // Leaving (ADR 0076): their resignation, exit interview and certificate.
             'can_resign' => $organization !== null && $user->can('offboarding.resign'),
             // Training (ADR 0094): their programs, sessions and certificates, and joining.
@@ -158,6 +165,31 @@ class MobileSession
      *
      * @return array<string, mixed>
      */
+    /**
+     * How the app's Home asks for the check-in that waits (ADR 0120): the question
+     * on the card, and whether it is quick — the mood alone, saved with one tap —
+     * or the six questions.
+     *
+     * @return array{quick: bool, prompt: string, rhythm: string, period_label: string}
+     */
+    private function checkInPrompt(Employee $employee): array
+    {
+        $rhythm = CheckInPeriod::rhythm();
+
+        return [
+            'quick' => ! app(CheckInWorkflow::class)->asksEverything($employee),
+            'prompt' => match ($rhythm) {
+                CheckInRhythm::DAILY => 'How’s work today?',
+                CheckInRhythm::WEEKLY => 'How’s your week going?',
+                CheckInRhythm::FORTNIGHTLY => 'How are these two weeks going?',
+                CheckInRhythm::QUARTERLY => 'How’s this quarter going?',
+                default => 'How’s '.CheckInPeriod::current()->format('F').' going?',
+            },
+            'rhythm' => $rhythm,
+            'period_label' => CheckInPeriod::label(),
+        ];
+    }
+
     private function shiftPayload(Employee $employee): array
     {
         $shift = app(ShiftResolver::class)->for($employee, OrganizationClock::today(WorkLocation::timezoneFor($employee)));

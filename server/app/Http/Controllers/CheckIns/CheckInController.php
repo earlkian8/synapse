@@ -12,8 +12,8 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * My check-in (ADR 0102), `check-ins.respond`: this month's questions and one's own
- * months. The module's landing page sends HR to the team results and everyone else
+ * My check-in (ADR 0102), `check-ins.respond`: this period's questions — at the
+ * company's rhythm (ADR 0120) — and one's own recent check-ins. The module's landing page sends HR to the team results and everyone else
  * here. Through {@see CheckInWorkflow}, as the app does.
  */
 class CheckInController extends Controller

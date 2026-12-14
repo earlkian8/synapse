@@ -209,7 +209,7 @@ export const APP_NAVIGATION: AppNavGroup[] = [
             },
             {
                 // One entry for everybody (ADR 0102): HR lands on the team
-                // results, everyone else on their own monthly check-in.
+                // results, everyone else on their own check-in.
                 title: 'Check-ins',
                 href: '/check-ins',
                 icon: SmilePlus,

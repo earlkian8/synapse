@@ -10,7 +10,7 @@ import type { ReadingKind, RiskIndicatorReading, RiskScore } from './types';
  * The readings as a reader would name them, each a feeling. The emotional ones (ADR
  * 0115) are the person's own quarterly answers, which they were told HR would see.
  * The behavioural ones (ADRs 0101, 0102) are what work records hint at: signs, not
- * measurements, and no one's own monthly check-in answer is ever read for them, only
+ * measurements, and no one's own check-in answer is ever read for them, only
  * their team's shown result.
  */
 const SIGN_LABELS: Record<string, string> = {

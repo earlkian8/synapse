@@ -26,7 +26,8 @@ Soft-deletes.
 | `join_code` / `join_code_enabled` | string / boolean | The code people type to ask to join (ADR 0026). A credential, so not `$fillable`. |
 | `setup_completed_at` | timestamp, nullable | Null means guided setup is still owed — see [ADR 0032](../decisions/0032-guided-company-setup.md). Organisations that predate the wizard were back-filled as complete. |
 | `setup_steps` | json, nullable | `{step key: "done"｜"skipped"}` for the wizard's steps — one per Company Setup screen ([ADR 0044](../decisions/0044-the-setup-wizard-carries-every-company-setup-screen.md)); anything absent reads as pending. |
-| `check_ins_enabled` | boolean, default true | Whether the company runs monthly mood check-ins ([ADR 0102](../decisions/0102-confidential-mood-check-ins-and-what-only-your-records-hold.md)). Set on Check-ins → Team results; turning it on or off is logged. |
+| `check_ins_enabled` | boolean, default true | Whether the company runs mood check-ins ([ADR 0102](../decisions/0102-confidential-mood-check-ins-and-what-only-your-records-hold.md)). Set on Check-ins → Team results; turning it on or off is logged. |
+| `check_in_rhythm` | string(12), default `monthly` | How often people check in: `daily` (on each person's working days), `weekly`, `fortnightly`, `monthly` or `quarterly` ([ADR 0120](../decisions/0120-check-ins-come-at-the-companys-own-rhythm.md)). Set on Check-ins → Team results; logged. |
 | timestamps + `deleted_at` | | |
 
 > `setup_completed_at` and `setup_steps` are **not** `$fillable`: like `join_code` they

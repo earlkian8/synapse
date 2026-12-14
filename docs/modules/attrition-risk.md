@@ -187,8 +187,9 @@ The field list shows **used in every score**: hire date, training completions ov
 three years, and the quarterly answers. **Learned by your own model**: time since
 last promotion, absences, late arrivals, overtime and salary. **Kept for your own
 model** ([ADR 0102](../decisions/0102-confidential-mood-check-ins-and-what-only-your-records-hold.md)):
-team mood, engagement and thoughts of leaving (the department's latest shown check-in
-result, never the person's monthly answers), time since last recognition, and leave
+team mood, engagement and thoughts of leaving (the department's latest shown monthly
+check-in result, whatever the company's check-in rhythm (ADR 0120), never the person's
+own answers), time since last recognition, and leave
 taken over the last year. Every score stores them (`AttritionRiskAssessor::SIGNAL_FEATURES`); the
 general model can't read them, and the organisation's own model is fitted with and
 without them and keeps them only when they win in 90% of re-checks. **Recorded, but not

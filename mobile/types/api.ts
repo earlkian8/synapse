@@ -65,9 +65,14 @@ export type AuthUser = {
   /** Whether they may read their own payslips (ADR 0118). */
   can_see_payslips?: boolean;
   notices_to_answer?: number;
-  /** Mood check-ins (ADR 0102): may answer their own, and whether this month's waits. */
+  /** Mood check-ins (ADR 0102): may answer their own, and whether this period's waits. */
   can_check_in?: boolean;
   check_in_due?: boolean;
+  /**
+   * While one waits (ADR 0120): how Home asks it, and whether it is quick — the mood
+   * alone, saved with one tap — or the six questions.
+   */
+  check_in?: { quick: boolean; prompt: string; rhythm: CheckInRhythm; period_label: string } | null;
   /** The app's own tour (ADR 0080): still to be offered? */
   tour?: { owed: boolean; version: number } | null;
 };
@@ -701,23 +706,35 @@ export type CheckInAnswerKey = 'mood' | 'satisfaction' | 'energy' | 'enthusiasm'
 
 export type CheckInAnswers = Record<CheckInAnswerKey, number>;
 
+/** How often the company checks in (ADR 0120). */
+export type CheckInRhythm = 'daily' | 'weekly' | 'fortnightly' | 'monthly' | 'quarterly';
+
 export type CheckInQuestion = {
   key: CheckInAnswerKey;
   prompt: string;
+  /** What stretch "how often" covers, e.g. "Over the past month, how often…". */
+  lead?: string | null;
   group: 'mood' | 'satisfaction' | 'engagement' | 'leaving';
   min: number;
   max: number;
   options: { value: number; label: string; hint: string | null }[];
 };
 
-/** One of the person's own months — only ever served to them. */
+/** One of the person's own check-ins — only ever served to them. */
 export type MyCheckIn = {
   id: number;
-  /** The month's first day, YYYY-MM-DD. */
+  /** The period's first day, YYYY-MM-DD. */
   period: string;
-  answers: CheckInAnswers;
-  /** UWES-3 engagement, 0–6. */
-  engagement: number;
+  period_end?: string;
+  /** "December 2026", "Week of 14 December 2026", … */
+  period_label?: string;
+  rhythm?: CheckInRhythm;
+  /** Whether it asked all six; a quick one holds the mood alone. */
+  full?: boolean;
+  /** Every answer but the mood is null on a quick check-in. */
+  answers: { mood: number } & Record<Exclude<CheckInAnswerKey, 'mood'>, number | null>;
+  /** UWES-3 engagement, 0–6; null when not asked. */
+  engagement: number | null;
   /** For the person alone. */
   note: string | null;
   submitted_at: string;
@@ -769,18 +786,48 @@ export type PulseOverview = {
   notice: string;
 };
 
+/** One period of the person's own strip, oldest first (ADR 0120). */
+export type CheckInSlot = {
+  period: string;
+  /** "14", "14 Dec", "Dec", "Q4". */
+  label: string;
+  /** The period in full: "Monday, 14 December 2026". */
+  title: string;
+  status: 'answered' | 'open' | 'missed' | 'off' | 'upcoming';
+  off: 'rest_day' | 'holiday' | 'leave' | null;
+  mood: number | null;
+};
+
 export type CheckInOverview = {
   enabled: boolean;
   has_employee: boolean;
+  rhythm: CheckInRhythm;
+  rhythm_name: string;
   period: string;
+  period_end: string;
   period_label: string;
+  /** "today", "this week", "these two weeks", "this month", "this quarter". */
+  period_noun: string;
   days_left: number;
+  /** Why today asks nothing under a daily rhythm. */
+  off: 'rest_day' | 'holiday' | 'leave' | null;
+  off_label: string | null;
+  /** Whether this period's check-in asks all six, or the mood alone. */
+  full: boolean;
   current: MyCheckIn | null;
-  /** Newest first, the last twelve months. */
+  /** Every check-in of the strip's span, newest first. */
+  entries: MyCheckIn[];
+  slots: CheckInSlot[];
+  /** "Your year", "Your last 12 weeks", … */
+  strip_label: string;
+  /** The full check-ins of the last twelve months (what older versions read). */
   history: MyCheckIn[];
   /** The twelve months, oldest first, ending with this one. */
   months: string[];
+  /** The questions this check-in asks. */
   questions: CheckInQuestion[];
+  /** Every question, to read back an earlier full check-in. */
+  all_questions: CheckInQuestion[];
   /** Absent from a server that predates the quarterly questions. */
   pulse?: PulseOverview;
 };

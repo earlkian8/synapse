@@ -10,7 +10,13 @@ import {
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { MOOD_WORDS, answerLabel, engagementOf, monthName } from '../constants';
+import {
+    MOOD_WORDS,
+    answerLabel,
+    engagementOf,
+    monthName,
+    rhythmWord,
+} from '../constants';
 import { checkInRoutes } from '../routes';
 import type {
     AnswerKey,
@@ -20,6 +26,7 @@ import type {
     PulseOverview,
     PulseQuestion,
     Question,
+    Rhythm,
 } from '../types';
 import { MoodFace } from './mood-face';
 
@@ -33,16 +40,20 @@ const NOTE_MAX = 500;
 type PulseMode = 'undecided' | 'answering' | 'declined';
 
 type Step =
-    | { kind: 'month'; question: Question }
+    | { kind: 'ask'; question: Question }
     | { kind: 'gate' }
     | { kind: 'pulse'; question: PulseQuestion }
     | { kind: 'review' };
 
 /**
- * This month's check-in, one question at a time (ADR 0102). The face beside the
+ * This period's check-in, one question at a time (ADR 0102). The face beside the
  * questions wears the mood answer; nothing else moves it. Choosing an answer moves on
  * by itself, a number key chooses one, and the last step reads every answer back,
  * with a note only the person can read, before anything is saved.
+ *
+ * It asks what the server says this check-in asks (ADR 0120): all six, or — under a
+ * rhythm shorter than a month, once the month's six are given — the mood alone,
+ * which is one choice and then the read-back.
  *
  * Once a quarter it also asks the quarterly questions (ADR 0115). They are not
  * confidential, so they come after a gate that says so; every one can be skipped,
@@ -52,15 +63,21 @@ type Step =
 export function CheckInFlow({
     questions,
     periodLabel,
+    rhythm,
     initial,
     pulse,
     onDone,
     onCancel,
 }: {
+    /** The questions this check-in asks. */
     questions: Question[];
     periodLabel: string;
-    /** This month's answers when changing them. */
-    initial?: { answers: Answers; note: string | null } | null;
+    rhythm: Rhythm;
+    /** This period's answers when changing them. */
+    initial?: {
+        answers: Partial<Record<AnswerKey, number | null>>;
+        note: string | null;
+    } | null;
     /** The quarterly questions, when the server knows them. */
     pulse?: PulseOverview;
     onDone: () => void;
@@ -69,8 +86,13 @@ export function CheckInFlow({
     const asked = pulse?.ask ? pulse : undefined;
     const given = asked?.current ?? null;
 
-    const [answers, setAnswers] = useState<Partial<Answers>>(
-        initial?.answers ?? {},
+    const [answers, setAnswers] = useState<Partial<Answers>>(() =>
+        // Only the answers this check-in asks: a quick one sends the mood alone.
+        Object.fromEntries(
+            questions
+                .map((q) => [q.key, initial?.answers[q.key] ?? undefined])
+                .filter(([, value]) => value !== undefined && value !== null),
+        ),
     );
     const [pulseAnswers, setPulseAnswers] = useState<Partial<PulseAnswers>>(
         given?.answers ?? {},
@@ -85,7 +107,7 @@ export function CheckInFlow({
     const [error, setError] = useState<string | null>(null);
 
     const steps: Step[] = [
-        ...questions.map((question) => ({ kind: 'month' as const, question })),
+        ...questions.map((question) => ({ kind: 'ask' as const, question })),
         ...(asked
             ? [
                   { kind: 'gate' as const },
@@ -107,7 +129,7 @@ export function CheckInFlow({
     const onQuarterly = current.kind === 'gate' || current.kind === 'pulse';
 
     const answered =
-        current.kind === 'month'
+        current.kind === 'ask'
             ? answers[current.question.key] !== undefined
             : current.kind === 'pulse'
               ? pulseAnswers[current.question.key] !== undefined
@@ -142,7 +164,7 @@ export function CheckInFlow({
     // A number key answers: on the monthly scales the number itself (1–5, or 0–6
     // for how often); on a quarterly question, its option by position (1, 2, 3).
     useEffect(() => {
-        if (current.kind !== 'month' && current.kind !== 'pulse') {
+        if (current.kind !== 'ask' && current.kind !== 'pulse') {
             return;
         }
 
@@ -166,7 +188,7 @@ export function CheckInFlow({
             }
 
             if (
-                current.kind === 'month' &&
+                current.kind === 'ask' &&
                 n >= current.question.min &&
                 n <= current.question.max
             ) {
@@ -266,15 +288,15 @@ export function CheckInFlow({
                     }}
                 />
 
-                {current.kind === 'month' && (
+                {current.kind === 'ask' && (
                     <div
                         key={current.question.key}
                         className="flex flex-col gap-5"
                     >
                         <div className="flex flex-col gap-1.5">
-                            {current.question.group === 'engagement' && (
+                            {current.question.lead && (
                                 <p className="text-sm text-muted-foreground">
-                                    This month, how often did you feel this way?
+                                    {current.question.lead}
                                 </p>
                             )}
                             <h2 className="text-xl font-semibold tracking-tight text-balance sm:text-2xl">
@@ -326,6 +348,7 @@ export function CheckInFlow({
 
                 {current.kind === 'review' && (
                     <Review
+                        rhythm={rhythm}
                         questions={questions}
                         answers={answers as Answers}
                         note={note}
@@ -371,7 +394,7 @@ export function CheckInFlow({
                                 aria-hidden
                             />
                             Confidential. No one at your company sees your
-                            monthly answers, only results for groups of five or
+                            check-in answers, only results for groups of five or
                             more.
                         </p>
                     )}
@@ -409,7 +432,7 @@ export function CheckInFlow({
                                 {saving ? 'Saving…' : 'Save check-in'}
                             </Button>
                         )}
-                        {current.kind === 'month' && (
+                        {current.kind === 'ask' && (
                             <Button
                                 type="button"
                                 variant="outline"
@@ -469,13 +492,15 @@ function Progress({
     pulseMode: PulseMode;
     onStep: (step: number) => void;
 }) {
-    const months = steps.filter((s) => s.kind === 'month').length;
+    const months = steps.filter((s) => s.kind === 'ask').length;
     const pulses = steps.filter((s) => s.kind === 'pulse').length;
     const hasGate = steps.some((s) => s.kind === 'gate');
     const current = steps[step];
     const label =
-        current.kind === 'month'
-            ? `Question ${step + 1} of ${months}`
+        current.kind === 'ask'
+            ? months === 1
+                ? 'One question'
+                : `Question ${step + 1} of ${months}`
             : current.kind === 'gate'
               ? 'Once a quarter'
               : current.kind === 'pulse'
@@ -483,7 +508,7 @@ function Progress({
                 : 'Read it back, then save';
 
     const done = (s: Step): boolean =>
-        s.kind === 'month'
+        s.kind === 'ask'
             ? answers[s.question.key] !== undefined
             : s.kind === 'pulse'
               ? pulseAnswers[s.question.key] !== undefined
@@ -493,9 +518,9 @@ function Progress({
 
     const segment = (s: Step, i: number) => {
         const isDone = done(s);
-        const open = s.kind !== 'month';
+        const open = s.kind !== 'ask';
         const name =
-            s.kind === 'month'
+            s.kind === 'ask'
                 ? `Question ${i + 1}`
                 : s.kind === 'gate'
                   ? 'The quarterly questions'
@@ -542,10 +567,10 @@ function Progress({
             <div className="flex items-center gap-2.5">
                 <ol
                     className="flex flex-[6] gap-1.5"
-                    aria-label="This month's questions"
+                    aria-label="This check-in's questions"
                 >
                     {steps.map((s, i) =>
-                        s.kind === 'month' ? segment(s, i) : null,
+                        s.kind === 'ask' ? segment(s, i) : null,
                     )}
                 </ol>
                 {hasGate && (
@@ -618,7 +643,7 @@ function PulseGate({
             </div>
             <p className="text-xs text-muted-foreground">
                 Putting them off asks again in {monthName(pulse.next_quarter)}.
-                Either way, your monthly answers stay confidential.
+                Either way, your other answers stay confidential.
             </p>
         </div>
     );
@@ -856,6 +881,7 @@ function ScaleChoices({
 
 /** Every answer read back, each one a step to change, and the private note. */
 function Review({
+    rhythm,
     questions,
     answers,
     note,
@@ -867,6 +893,7 @@ function Review({
     onPulseStep,
     onGate,
 }: {
+    rhythm: Rhythm;
     questions: Question[];
     answers: Answers;
     note: string;
@@ -885,7 +912,7 @@ function Review({
         <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-1">
                 <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
-                    Here is your month
+                    Here is your {rhythmWord(rhythm)}
                 </h2>
                 {engagement !== null && (
                     <p className="text-sm text-muted-foreground">
@@ -987,7 +1014,7 @@ function Review({
                     onChange={(e) => onNote(e.target.value.slice(0, NOTE_MAX))}
                     rows={3}
                     maxLength={NOTE_MAX}
-                    placeholder="What made the month what it was? (optional)"
+                    placeholder={`What made the ${rhythmWord(rhythm)} what it was? (optional)`}
                     className="min-h-20 rounded-lg border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 />
                 <span className="self-end text-[11px] text-muted-foreground tabular-nums">

@@ -4,7 +4,7 @@ The magnifying glass at the top of **Home** — or **Profile** → **Search** �
 
 ## Check-in
 
-**Services** → **How you're doing** → **Check-in** is your monthly mood check-in: six quick questions, confidential, and your year as twelve faces. While this month's waits, a card on **Home** shows five faces: tap the one that fits and the rest of the questions follow. More: [Mood check-ins](/help/workforce/check-ins).
+**Services** → **How you're doing** → **Check-in** is your mood check-in, as often as your company asks: confidential, with your recent check-ins as a row of faces. While one waits, a card on **Home** shows five faces. Tap the one that fits: for a quick check-in that's all, and it's saved; for a full one, the rest of the questions follow. More: [Mood check-ins](/help/workforce/check-ins).
 
 ## Holidays
 

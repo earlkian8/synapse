@@ -231,7 +231,7 @@ function Record({
             {quarterly && (
                 <BreakdownSection
                     title="In their own words"
-                    description="From their answers to the quarterly questions, which they were told HR would see. Their monthly check-in answers are never read."
+                    description="From their answers to the quarterly questions, which they were told HR would see. Their own check-in answers are never read."
                 >
                     {own.length > 0 ? (
                         <SignList signs={own} />

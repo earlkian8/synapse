@@ -1,14 +1,16 @@
 import { EyeOff } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { formatMean, formatShare } from '../constants';
 import type { DepartmentResult, PeriodResults } from '../types';
 import { MoodBar } from './mood-charts';
 
 /**
- * Each department's month (ADR 0102): how its answers split across the moods, and
- * its satisfaction, engagement and share thinking of leaving. Departments under the
- * five-answer bar are pooled into "Other teams", and that pool too is shown only at
- * five or more. Sorted by name, never ranked: this is a read of the climate, not a
- * league table.
+ * Each department over the window (ADR 0102, 0120): how its people's moods split,
+ * and its satisfaction, engagement and share thinking of leaving. Departments under
+ * the five-person bar are pooled into "Other teams", and that pool too is shown only
+ * at five or more. The three measures only a full check-in answers are held to the
+ * bar on their own, so a week can show a team's mood with a dash beside it. Sorted
+ * by name, never ranked: this is a read of the climate, not a league table.
  */
 export function DepartmentResults({
     results,
@@ -22,7 +24,7 @@ export function DepartmentResults({
     if (departments.length === 0 && !others) {
         return (
             <p className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
-                No one has answered this month yet.
+                No one has answered for {results.period_label} yet.
             </p>
         );
     }
@@ -66,7 +68,7 @@ export function DepartmentResults({
                                 {row.answered} answered
                             </span>
                         </div>
-                        {row.group.shown ? (
+                        {row.group.shown || row.group.full_shown ? (
                             <>
                                 <MoodBar group={row.group} label={row.name} />
                                 <dl className="grid grid-cols-4 gap-2 text-center">
@@ -102,7 +104,7 @@ export function DepartmentResults({
                         ) : (
                             <span className="flex items-center gap-2 text-xs text-muted-foreground">
                                 <EyeOff className="size-3.5" aria-hidden />
-                                Fewer than {minGroup} answers together, so not
+                                Fewer than {minGroup} people together, so not
                                 shown
                             </span>
                         )}
@@ -160,7 +162,7 @@ export function DepartmentResults({
                         {others && (
                             <Row
                                 name={`Other teams (${others.teams})`}
-                                hint={`Teams with fewer than ${minGroup} answers each, together`}
+                                hint={`Teams with fewer than ${minGroup} people each, together`}
                                 group={{
                                     ...others,
                                     id: null,
@@ -168,7 +170,7 @@ export function DepartmentResults({
                                     people: 0,
                                 }}
                                 answered={String(others.answers)}
-                                hiddenNote={`Together still fewer than ${minGroup} answers`}
+                                hiddenNote={`Together still fewer than ${minGroup} people`}
                             />
                         )}
                     </tbody>
@@ -183,7 +185,7 @@ function Row({
     hint,
     group,
     answered,
-    hiddenNote = `Fewer than five answers`,
+    hiddenNote = `Fewer than five people`,
 }: {
     name: string;
     hint?: string;
@@ -204,7 +206,7 @@ function Row({
             <td className="px-3 py-3 text-right text-muted-foreground tabular-nums">
                 {answered}
             </td>
-            {group.shown ? (
+            {group.shown || group.full_shown ? (
                 <>
                     <td className="px-3 py-3">
                         <div className="flex items-center gap-3">
@@ -218,15 +220,27 @@ function Row({
                             </span>
                         </div>
                     </td>
-                    <td className="px-3 py-3 text-right tabular-nums">
-                        {formatMean(group.satisfaction)}
-                    </td>
-                    <td className="px-3 py-3 text-right tabular-nums">
-                        {formatMean(group.engagement)}
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums">
-                        {formatShare(group.leave_share)}
-                    </td>
+                    {[
+                        formatMean(group.satisfaction),
+                        formatMean(group.engagement),
+                        formatShare(group.leave_share),
+                    ].map((value, i) => (
+                        <td
+                            key={i}
+                            className={cn(
+                                'py-3 text-right tabular-nums',
+                                i === 2 ? 'px-4' : 'px-3',
+                                !group.full_shown && 'text-muted-foreground',
+                            )}
+                            title={
+                                group.full_shown
+                                    ? undefined
+                                    : 'Fewer than five people answered all six in this window'
+                            }
+                        >
+                            {value}
+                        </td>
+                    ))}
                 </>
             ) : (
                 <td colSpan={4} className="px-3 py-3 text-muted-foreground">

@@ -1518,9 +1518,9 @@ erDiagram
 
 See [check-ins tables](./check-ins-tables.md) and
 [ADR 0102](../decisions/0102-confidential-mood-check-ins-and-what-only-your-records-hold.md).
-One row per employee per month, confidential: read only by its owner, and by the
-aggregates the results screen shows for groups of five or more. `organizations` gains
-`check_ins_enabled`.
+One row per employee per period of the company's rhythm (ADR 0120), confidential: read
+only by its owner, and by the aggregates the results screen shows for groups of five or
+more people. `organizations` gains `check_ins_enabled` and `check_in_rhythm`.
 
 ```mermaid
 erDiagram
@@ -1531,13 +1531,15 @@ erDiagram
         bigint id PK
         bigint employee_id FK
         bigint department_id FK "nullable"
-        date period "month start, org clock; unique per employee"
+        string rhythm "daily|weekly|fortnightly|monthly|quarterly"
+        date period "period start, org clock; unique per employee and rhythm"
+        boolean full "false: the mood alone"
         tinyint mood "1-5"
-        tinyint satisfaction "1-5"
-        tinyint energy "UWES-3, 0-6"
-        tinyint enthusiasm "UWES-3, 0-6"
-        tinyint immersion "UWES-3, 0-6"
-        tinyint leave_thoughts "1-5"
+        tinyint satisfaction "1-5, null when quick"
+        tinyint energy "UWES-3, 0-6, null when quick"
+        tinyint enthusiasm "UWES-3, 0-6, null when quick"
+        tinyint immersion "UWES-3, 0-6, null when quick"
+        tinyint leave_thoughts "1-5, null when quick"
         text note "encrypted, owner only"
         timestamp submitted_at
     }

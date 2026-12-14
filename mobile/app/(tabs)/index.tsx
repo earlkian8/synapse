@@ -29,8 +29,9 @@ import { eventsApi } from '@/features/events/api';
 import { RESPONSE_COLOR, RESPONSE_LABEL } from '@/features/events/meta';
 import { recognitionApi } from '@/features/recognition/api';
 import { leaveApi } from '@/features/leave/api';
+import { checkInsApi } from '@/features/check-ins/api';
 import { MoodFace } from '@/features/check-ins/components/mood-face';
-import { MOOD_WORDS, monthName } from '@/features/check-ins/meta';
+import { MOOD_WORDS } from '@/features/check-ins/meta';
 import { AllServicesTile, ServiceGrid } from '@/features/services/components/service-grid';
 import { useShortcuts } from '@/features/services/shortcuts';
 import { WorkspaceChip, WorkspaceSwitcher } from '@/features/workspaces/workspace-switcher';
@@ -67,9 +68,26 @@ const BALANCE_WIDTH = 152;
 
 export default function HomeScreen() {
   const { colors, spacing } = useTheme();
-  const { user, organization } = useAuth();
+  const { user, organization, refresh: refreshUser } = useAuth();
   const router = useRouter();
+  const toast = useToast();
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [savingMood, setSavingMood] = useState(false);
+  const checkIn = user?.check_in ?? null;
+
+  /** A quick check-in (ADR 0120) is the mood alone: the face tapped is the answer, saved here. */
+  const saveMood = async (mood: number) => {
+    setSavingMood(true);
+    try {
+      await checkInsApi.save({ mood }, null);
+      toast.show(`Checked in: ${MOOD_WORDS[mood - 1].toLowerCase()}. Thanks.`, 'success');
+      await refreshUser();
+    } catch (e) {
+      toast.show(e instanceof ApiError ? e.message : 'Couldn’t save your check-in. Try again.', 'error');
+    } finally {
+      setSavingMood(false);
+    }
+  };
 
   const canEvents = !!user?.can_respond_events;
   const canRecognize = !!user?.can_recognize;
@@ -135,11 +153,21 @@ export default function HomeScreen() {
             </Animated.View>
           )}
 
-          {/* This month's check-in, while it waits (ADR 0102): a face starts it with that mood. */}
+          {/* The check-in, while it waits (ADR 0102, 0120): a face starts it with that mood,
+              or — for a quick one — is the whole answer. */}
           {user?.check_in_due && (
             <Animated.View entering={enter(1)}>
               <CheckInPrompt
-                onChoose={(mood) => router.push({ pathname: '/check-in/answer', params: { mood: String(mood) } })}
+                prompt={checkIn?.prompt ?? 'How’s work going?'}
+                quick={!!checkIn?.quick}
+                busy={savingMood}
+                onChoose={(mood) => {
+                  if (checkIn?.quick) {
+                    void saveMood(mood);
+                  } else {
+                    router.push({ pathname: '/check-in/answer', params: { mood: String(mood) } });
+                  }
+                }}
                 onOpen={() => router.push('/check-in')}
               />
             </Animated.View>
@@ -500,29 +528,42 @@ function TypeBar({ color }: { color: string }) {
 
 
 /**
- * This month's check-in, on Home while it waits (ADR 0102): five faces, one tap
- * away from answering — the one tapped is the month's mood, and the rest follow.
+ * The check-in, on Home while it waits (ADR 0102): five faces, one tap away from
+ * answering. For a full check-in the one tapped is the mood and the rest follow; for
+ * a quick one (ADR 0120) the tap is the whole check-in.
  */
-function CheckInPrompt({ onChoose, onOpen }: { onChoose: (mood: number) => void; onOpen: () => void }) {
+function CheckInPrompt({
+  prompt,
+  quick,
+  busy,
+  onChoose,
+  onOpen,
+}: {
+  prompt: string;
+  quick: boolean;
+  busy: boolean;
+  onChoose: (mood: number) => void;
+  onOpen: () => void;
+}) {
   const { colors, spacing } = useTheme();
-  const month = monthName(`${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-01`);
 
   return (
-    <Card style={{ gap: spacing.md }}>
-      <Touchable onPress={onOpen} accessibilityRole="button" accessibilityLabel="Your monthly check-in" style={checkInStyles.head}>
+    <Card style={{ gap: spacing.md, opacity: busy ? 0.6 : 1 }}>
+      <Touchable onPress={onOpen} accessibilityRole="button" accessibilityLabel="Your check-in" style={checkInStyles.head}>
         <View style={checkInStyles.flex}>
-          <AppText variant="headline">How’s {month} going?</AppText>
+          <AppText variant="headline">{prompt}</AppText>
           <AppText variant="footnote" tone="secondary">
-            Your monthly check-in. Confidential, about a minute.
+            {quick ? 'Tap a face to check in. Confidential.' : 'Your check-in. Confidential, about a minute.'}
           </AppText>
         </View>
         <Icon name="chevronRight" size={14} color={colors.textTertiary} />
       </Touchable>
-      <View style={checkInStyles.faces} accessibilityRole="radiogroup" accessibilityLabel="How you have felt at work this month">
+      <View style={checkInStyles.faces} accessibilityRole="radiogroup" accessibilityLabel="How you have felt at work">
         {MOOD_WORDS.map((word, i) => (
           <Touchable
             key={word}
-            onPress={() => onChoose(i + 1)}
+            onPress={() => !busy && onChoose(i + 1)}
+            disabled={busy}
             haptic="selection"
             scaleTo={0.88}
             accessibilityRole="radio"

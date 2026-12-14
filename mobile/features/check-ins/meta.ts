@@ -37,11 +37,6 @@ export function monthName(period: string, year = false): string {
   return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long', ...(year ? { year: 'numeric' } : {}) });
 }
 
-/** "N" for November: the year's row fits twelve faces across a phone. */
-export function monthInitial(period: string): string {
-  return monthName(period).slice(0, 1);
-}
-
 export function answerLabel(options: { value: number; label: string }[] | undefined, value: number): string {
   return options?.find((o) => o.value === value)?.label ?? String(value);
 }

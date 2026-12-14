@@ -19,7 +19,7 @@ export function WhoSeesThis({
         {
             icon: Eye,
             who: 'You',
-            what: 'Your answers and your notes, every month.',
+            what: 'Your answers and your notes, every check-in.',
         },
         {
             icon: UsersRound,

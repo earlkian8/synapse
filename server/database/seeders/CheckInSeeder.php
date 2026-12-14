@@ -7,6 +7,7 @@ use App\Models\CheckInPulse;
 use App\Models\Employee;
 use App\Support\CheckIns\CheckInPeriod;
 use App\Support\CheckIns\CheckInPulseQuestions;
+use App\Support\CheckIns\CheckInRhythm;
 use App\Support\OrganizationClock;
 use App\Support\Tenancy;
 use Carbon\CarbonImmutable;
@@ -35,8 +36,9 @@ class CheckInSeeder extends Seeder
         }
 
         mt_srand(1102);
-        $periods = array_reverse(CheckInPeriod::recent(12));
-        $current = CheckInPeriod::current();
+        // A year of monthly check-ins: the demo company keeps the default rhythm.
+        $periods = array_reverse(CheckInRhythm::recent(CheckInRhythm::MONTHLY, CheckInPeriod::today(), 12));
+        $current = CheckInPeriod::month();
         $employees = Employee::query()->where('employment_status', 'active')->get(['id', 'department_id', 'email']);
 
         // Each department: where its mood sits, and which way it is going.

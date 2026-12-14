@@ -6,8 +6,9 @@ import type { PulseKey, PulseOverview } from '../types';
 /**
  * This quarter's questions as the person left them (ADR 0115): what they answered,
  * or that they put them off, and whether they can still be changed. They change
- * only with the month's check-in they were given with, so the one way in is that
- * check-in; once the month has passed the card says when they are asked next.
+ * only with the check-in they were given with, so the one way in is that check-in;
+ * once its period has passed the card says when they are asked next. They come
+ * only with a check-in that asks all six (ADR 0120).
  */
 export function PulseCard({
     pulse,
@@ -15,9 +16,9 @@ export function PulseCard({
     onOpen,
 }: {
     pulse: PulseOverview;
-    /** Whether this month's check-in is open on the page right now. */
+    /** Whether this period's check-in is open on the page right now. */
     asking: boolean;
-    /** Opens this month's check-in, where the quarterly questions are. */
+    /** Opens this period's check-in, where the quarterly questions are. */
     onOpen: () => void;
 }) {
     const current = pulse.current;
@@ -32,12 +33,15 @@ export function PulseCard({
     } else if (current) {
         body = `You put them off this quarter. They are asked again in ${next}.`;
         action = pulse.ask ? 'Answer them after all' : null;
-    } else if (asking) {
+    } else if (asking && pulse.ask) {
         body =
-            'They come after this month’s questions. You can answer them, skip any, or put them off.';
+            'They come after this check-in’s questions. You can answer them, skip any, or put them off.';
+    } else if (pulse.ask) {
+        body = 'Not answered yet. They are asked with this check-in.';
+        action = 'Answer them';
     } else {
-        body = 'Not answered yet. They are asked with this month’s check-in.';
-        action = pulse.ask ? 'Answer them' : null;
+        body =
+            'Not answered yet. They come with a check-in that asks all six questions: your first of each month.';
     }
 
     return (

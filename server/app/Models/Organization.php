@@ -53,9 +53,11 @@ class Organization extends Model
         'kudos_points',
         'kudos_monthly_limit',
         // Mood check-ins (ADR 0102): whether the company runs them, and whether they
-        // carry the quarterly questions the attrition model reads (ADR 0115).
+        // carry the quarterly questions the attrition model reads (ADR 0115), and
+        // how often they are asked (ADR 0120).
         'check_ins_enabled',
         'check_in_pulse_enabled',
+        'check_in_rhythm',
         // Who signs the documents the system generates (ADR 0077).
         'document_signatory_name',
         'document_signatory_title',
@@ -80,6 +82,7 @@ class Organization extends Model
         'kudos_monthly_limit' => 5,
         'check_ins_enabled' => true,
         'check_in_pulse_enabled' => true,
+        'check_in_rhythm' => 'monthly',
     ];
 
     /**

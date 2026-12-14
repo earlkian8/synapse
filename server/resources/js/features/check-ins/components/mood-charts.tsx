@@ -4,22 +4,16 @@ import {
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-import {
-    MOOD_VARS,
-    MOOD_WORDS,
-    formatMean,
-    monthName,
-    monthShort,
-    moodWord,
-} from '../constants';
+import { MOOD_VARS, MOOD_WORDS, formatMean, moodWord } from '../constants';
 import type { GroupResult, TrendPoint } from '../types';
 
 /**
  * The Check-ins charts (ADR 0102), plain HTML and SVG like the predictive screens'
  * kit. Mood is a diverging scale (blue → neutral → amber, validated for colour-blind
  * readers); each mark keeps a 2px gap from its neighbour, every mark has a tooltip,
- * and a group with fewer than five answers is drawn as an outline that says why it
- * is empty instead of a number.
+ * and a group of fewer than five people is drawn as an outline that says why it is
+ * empty instead of a number. A trend's columns are whatever windows it was asked
+ * for — months, weeks, days, quarters (ADR 0120) — each labelled by the server.
  */
 
 /** The mood legend, Rough → Great. Always shown beside a mood chart. */
@@ -63,7 +57,7 @@ export function MoodBar({
                     className,
                 )}
                 role="img"
-                aria-label={`${label}: fewer than five answers, not shown`}
+                aria-label={`${label}: fewer than five people, not shown`}
             />
         );
     }
@@ -96,7 +90,7 @@ export function MoodBar({
                                 {Math.round((count / total) * 100)}%
                             </p>
                             <p className="opacity-80">
-                                {count} of {total} answers
+                                {count} of {total} people
                             </p>
                         </TooltipContent>
                     </Tooltip>
@@ -106,7 +100,7 @@ export function MoodBar({
     );
 }
 
-/** The year's mood, month by month: a 100% column per month. */
+/** Mood window by window: a 100% column per window. */
 export function MoodTrend({
     points,
     selected,
@@ -114,9 +108,16 @@ export function MoodTrend({
     points: TrendPoint[];
     selected: string;
 }) {
+    const columns = {
+        gridTemplateColumns: `repeat(${points.length}, minmax(0, 1fr))`,
+    };
+
     return (
         <figure className="flex flex-col gap-3">
-            <div className="grid h-44 grid-cols-12 items-end gap-1.5 sm:gap-2.5">
+            <div
+                className="grid h-44 items-end gap-1.5 sm:gap-2.5"
+                style={columns}
+            >
                 {points.map((point) => {
                     const isSelected = point.period === selected;
 
@@ -125,7 +126,7 @@ export function MoodTrend({
                             <TooltipTrigger asChild>
                                 <div
                                     tabIndex={0}
-                                    aria-label={`${monthName(point.period, true)}: ${point.shown ? describe(point) : point.answers === 0 ? 'no answers' : 'fewer than five answers, not shown'}`}
+                                    aria-label={`${point.period_label}: ${point.shown ? describe(point) : point.answers === 0 ? 'no answers' : 'fewer than five people, not shown'}`}
                                     className={cn(
                                         'flex h-full flex-col-reverse gap-[2px] rounded-[5px] outline-none focus-visible:ring-2 focus-visible:ring-ring',
                                         !point.shown &&
@@ -153,7 +154,7 @@ export function MoodTrend({
                             </TooltipTrigger>
                             <TooltipContent side="top" className="max-w-56">
                                 <p className="font-semibold">
-                                    {monthName(point.period, true)}
+                                    {point.period_label}
                                 </p>
                                 {point.shown && point.moods ? (
                                     <ul className="mt-1 flex flex-col gap-0.5 tabular-nums">
@@ -191,7 +192,7 @@ export function MoodTrend({
                                                 );
                                             })}
                                         <li className="mt-1 opacity-80">
-                                            {point.answers} answers · average{' '}
+                                            {point.answers} people · average{' '}
                                             {formatMean(point.mood)}
                                         </li>
                                     </ul>
@@ -199,7 +200,7 @@ export function MoodTrend({
                                     <p className="opacity-80">
                                         {point.answers === 0
                                             ? 'No one answered.'
-                                            : `${point.answers} ${point.answers === 1 ? 'answer' : 'answers'}: fewer than five, so not shown.`}
+                                            : `${point.answers} ${point.answers === 1 ? 'person' : 'people'}: fewer than five, so not shown.`}
                                     </p>
                                 )}
                             </TooltipContent>
@@ -207,7 +208,7 @@ export function MoodTrend({
                     );
                 })}
             </div>
-            <div className="grid grid-cols-12 gap-1.5 sm:gap-2.5">
+            <div className="grid gap-1.5 sm:gap-2.5" style={columns}>
                 {points.map((point) => (
                     <span
                         key={point.period}
@@ -217,7 +218,7 @@ export function MoodTrend({
                                 'font-semibold text-foreground',
                         )}
                     >
-                        {monthShort(point.period)}
+                        {point.short_label}
                     </span>
                 ))}
             </div>
@@ -227,9 +228,9 @@ export function MoodTrend({
 }
 
 /**
- * One measure over the year as a line, on its own fixed scale — the three measures
- * are three small charts, never one chart with two axes. Months not shown break the
- * line rather than bridging it.
+ * One measure over the trend's windows as a line, on its own fixed scale — the
+ * three measures are three small charts, never one chart with two axes. Windows not
+ * shown break the line rather than bridging it.
  */
 export function MeasureTrend({
     title,
@@ -246,12 +247,12 @@ export function MeasureTrend({
     format: (value: number) => string;
     ticks: number[];
 }) {
-    // Positions as percentages of the plot: each month at the middle of its column.
+    // Positions as percentages of the plot: each window at the middle of its column.
     const x = (i: number) => ((i + 0.5) / points.length) * 100;
     const y = (v: number) =>
         (1 - (v - domain[0]) / (domain[1] - domain[0])) * 100;
 
-    // Runs of consecutive shown months, each drawn as its own line.
+    // Runs of consecutive shown windows, each drawn as its own line.
     const runs: { i: number; v: number }[][] = [[]];
     points.forEach((point, i) => {
         const v = point.shown ? value(point) : undefined;
@@ -330,7 +331,7 @@ export function MeasureTrend({
                             style={{ left: `${x(p.i)}%`, top: `${y(p.v)}%` }}
                         />
                     ))}
-                    {/* Hit areas: a column per month, wider than the mark. */}
+                    {/* Hit areas: a column per window, wider than the mark. */}
                     <div className="absolute inset-0 flex">
                         {points.map((point) => {
                             const v = point.shown ? value(point) : undefined;
@@ -340,7 +341,7 @@ export function MeasureTrend({
                                     <TooltipTrigger asChild>
                                         <span
                                             tabIndex={0}
-                                            aria-label={`${title}, ${monthName(point.period, true)}: ${v === undefined ? 'not shown' : format(v)}`}
+                                            aria-label={`${title}, ${point.period_label}: ${v === undefined ? 'not shown' : format(v)}`}
                                             className="h-full flex-1 rounded-sm outline-none hover:bg-foreground/5 focus-visible:bg-foreground/5"
                                         />
                                     </TooltipTrigger>
@@ -351,10 +352,12 @@ export function MeasureTrend({
                                                 : format(v)}
                                         </p>
                                         <p className="opacity-80">
-                                            {monthName(point.period, true)}
+                                            {point.period_label}
                                             {v === undefined &&
                                             point.answers > 0
-                                                ? ' · fewer than five answers'
+                                                ? point.shown
+                                                    ? ' · fewer than five people answered all six'
+                                                    : ' · fewer than five people'
                                                 : ''}
                                         </p>
                                     </TooltipContent>
@@ -382,5 +385,5 @@ function describe(group: GroupResult): string {
         )
         .filter(Boolean);
 
-    return `${group.answers} answers, average ${formatMean(group.mood)} (${moodWord(group.mood ?? 3).toLowerCase()}): ${parts.join(', ')}`;
+    return `${group.answers} people, average ${formatMean(group.mood)} (${moodWord(group.mood ?? 3).toLowerCase()}): ${parts.join(', ')}`;
 }

@@ -186,6 +186,7 @@ commit history rather than repeating them.
 - [0108 — The predictive screens in plain words](./decisions/0108-the-predictive-screens-in-plain-words.md)
 - [0118 — Payroll is worked out from the time records](./decisions/0118-payroll-is-worked-out-from-the-time-records.md) (supersedes 0019 for payroll)
 - [0119 — Office networks show a punch was on site](./decisions/0119-office-networks-show-a-punch-was-on-site.md) (amends 0040)
+- [0120 — Check-ins come at the company's own rhythm](./decisions/0120-check-ins-come-at-the-companys-own-rhythm.md) (amends 0102)
 
 ### Changelog
 - [2026-06-10 — Profile photos, email verification & toast styling](./changelog/2026-06-10-01-user-profile-photos-verification-toasts.md)
@@ -312,3 +313,4 @@ commit history rather than repeating them.
 - [2026-10-21 — Report a problem, from the ERP and the app](./changelog/2026-10-21-01-report-a-problem.md)
 - [2026-12-10 — Payroll](./changelog/2026-12-10-01-payroll.md)
 - [2026-12-14 — Office networks](./changelog/2026-12-14-01-office-networks.md)
+- [2026-12-14 — Check-ins at the company's own rhythm](./changelog/2026-12-14-02-check-in-rhythms.md)

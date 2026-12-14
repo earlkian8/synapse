@@ -9,6 +9,10 @@ export type AnswerKey =
 
 export type Answers = Record<AnswerKey, number>;
 
+/** How often the company checks in (CheckInRhythm; ADR 0120). */
+export type Rhythm =
+    'daily' | 'weekly' | 'fortnightly' | 'monthly' | 'quarterly';
+
 export type QuestionOption = {
     value: number;
     label: string;
@@ -19,20 +23,32 @@ export type QuestionOption = {
 export type Question = {
     key: AnswerKey;
     prompt: string;
+    /** What stretch "how often" covers, e.g. "Over the past month, how often…". */
+    lead: string | null;
     group: 'mood' | 'satisfaction' | 'engagement' | 'leaving';
     min: number;
     max: number;
     options: QuestionOption[];
 };
 
-/** One of the person's own months — only ever served to them. */
+/** One of the person's own check-ins — only ever served to them. */
 export type MyCheckIn = {
     id: number;
-    /** The month's first day, YYYY-MM-DD. */
+    /** The period's first day, YYYY-MM-DD. */
     period: string;
-    answers: Answers;
-    /** UWES-3: the mean of energy, enthusiasm and immersion, 0–6. */
-    engagement: number;
+    period_end: string;
+    /** "December 2026", "Week of 14 December 2026", … */
+    period_label: string;
+    rhythm: Rhythm;
+    /** Whether it asked all six; a quick one holds the mood alone. */
+    full: boolean;
+    /** Every answer but the mood is null on a quick check-in. */
+    answers: { mood: number } & Record<
+        Exclude<AnswerKey, 'mood'>,
+        number | null
+    >;
+    /** UWES-3: the mean of energy, enthusiasm and immersion, 0–6; null when not asked. */
+    engagement: number | null;
     /** For the person alone. */
     note: string | null;
     submitted_at: string;
@@ -84,34 +100,70 @@ export type PulseOverview = {
     notice: string;
 };
 
+/** One period of the person's own strip, oldest first. */
+export type CheckInSlot = {
+    period: string;
+    /** "14", "14 Dec", "Dec", "Q4". */
+    label: string;
+    /** The period in full: "Monday, 14 December 2026". */
+    title: string;
+    status: 'answered' | 'open' | 'missed' | 'off' | 'upcoming';
+    /** Why a day asked nothing, under a daily rhythm. */
+    off: 'rest_day' | 'holiday' | 'leave' | null;
+    mood: number | null;
+};
+
 export type CheckInOverview = {
     enabled: boolean;
     has_employee: boolean;
+    rhythm: Rhythm;
+    /** "Every week". */
+    rhythm_name: string;
     period: string;
+    period_end: string;
     period_label: string;
+    /** "today", "this week", "these two weeks", "this month", "this quarter". */
+    period_noun: string;
     days_left: number;
+    /** Why today asks nothing under a daily rhythm. */
+    off: 'rest_day' | 'holiday' | 'leave' | null;
+    /** "your rest day", "a holiday", … */
+    off_label: string | null;
+    /** Whether this period's check-in asks all six, or the mood alone. */
+    full: boolean;
     current: MyCheckIn | null;
-    /** Newest first, the last twelve months. */
-    history: MyCheckIn[];
-    /** The twelve months, oldest first, ending with this one. */
-    months: string[];
+    /** Every check-in of the strip's span, newest first. */
+    entries: MyCheckIn[];
+    slots: CheckInSlot[];
+    /** "Your year", "Your last 12 weeks", … */
+    strip_label: string;
+    /** The questions this check-in asks. */
     questions: Question[];
+    /** Every question, to read back an earlier full check-in. */
+    all_questions: Question[];
     /** Absent from a server that predates the quarterly questions. */
     pulse?: PulseOverview;
 };
 
 export type MyCheckInPageProps = { overview: CheckInOverview };
 
-/** A group's figures; only `answers` when it is too small to show (< 5). */
+/**
+ * A group's figures; only `answers` when it is too small to show (< 5). `answers`
+ * counts people, each once however often they checked in. The five measures only a
+ * full check-in answers are held to the bar on their own (`full_shown`).
+ */
 export type GroupResult = {
     answers: number;
     shown: boolean;
+    /** People who gave the full six in the window. */
+    full_answers?: number;
+    full_shown?: boolean;
     mood?: number;
     satisfaction?: number;
     engagement?: number;
     /** The share who often or always think about leaving, 0–1. */
     leave_share?: number;
-    /** How many answered each mood, Rough → Great. */
+    /** How many people's mood rounds to each step, Rough → Great. */
     moods?: [number, number, number, number, number];
 };
 
@@ -123,7 +175,9 @@ export type DepartmentResult = GroupResult & {
 };
 
 export type PeriodResults = {
+    window: Rhythm;
     period: string;
+    period_end: string;
     period_label: string;
     company: GroupResult & { people: number };
     departments: DepartmentResult[];
@@ -131,16 +185,27 @@ export type PeriodResults = {
     others: (GroupResult & { teams: number }) | null;
 };
 
-export type TrendPoint = GroupResult & { period: string; period_label: string };
+export type TrendPoint = GroupResult & {
+    period: string;
+    period_label: string;
+    /** "Dec", "14 Dec", "Q4", "14". */
+    short_label: string;
+};
 
 export type ResultsPageProps = {
     results: PeriodResults;
     trend: TrendPoint[];
+    /** The window the results are read over. */
+    window: Rhythm;
+    /** The windows the company's rhythm allows. */
+    windows: { value: Rhythm; label: string }[];
     periods: { value: string; label: string }[];
     questions: Question[];
     min_group: number;
     enabled: boolean;
     /** Whether the check-in also asks the quarterly questions (ADR 0115). */
     pulse_enabled: boolean;
+    rhythm: Rhythm;
+    rhythms: { value: Rhythm; label: string }[];
     can: { manage: boolean };
 };

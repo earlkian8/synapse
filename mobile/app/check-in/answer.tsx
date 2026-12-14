@@ -28,13 +28,25 @@ const NOTE_MAX = 500;
 /** Whether the quarterly questions are taken this time: not yet asked, answering, or put off. */
 type PulseMode = 'undecided' | 'answering' | 'declined';
 
+/** The answers a check-in asks, out of whatever is at hand; a skipped (null) one left out. */
+function asked(questions: CheckInQuestion[], answers: Partial<Record<CheckInQuestion['key'], number | null>>) {
+  const out: Partial<CheckInAnswers> = {};
+  for (const q of questions) {
+    const value = answers[q.key];
+    if (value !== null && value !== undefined) out[q.key] = value;
+  }
+  return out;
+}
+
 /**
- * This month's check-in (ADR 0102), one question to a page. The face above the mood
- * question wears the answer; nothing else moves it. Choosing moves on by itself; the
- * last page reads every answer back, with a note only the person can read, before
- * anything is saved. `?edit=1` opens on the read-back with this month's answers.
+ * This period's check-in (ADR 0102), one question to a page, at the company's rhythm
+ * (ADR 0120): all six questions, or the mood alone once the month's six are given —
+ * then straight to the read-back. The face above the mood question wears the answer;
+ * nothing else moves it. Choosing moves on by itself; the last page reads every answer
+ * back, with a note only the person can read, before anything is saved. `?edit=1`
+ * opens on the read-back with this period's answers.
  *
- * Once a quarter the quarterly questions come after the monthly six (ADR 0115). They
+ * Once a quarter the quarterly questions come after a full check-in (ADR 0115). They
  * are not confidential, so a page says so first and offers to put them off; every one
  * can be skipped. Their pages carry an eye, not a lock.
  */
@@ -63,13 +75,16 @@ export default function AnswerCheckInScreen() {
   const [returning, setReturning] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Seeded from this month's answers (and this quarter's) once they arrive.
-  const current: Partial<CheckInAnswers> = answers ?? (editing ? overview!.current!.answers : fromHome ? { mood: preset } : {});
+  // Seeded from this period's answers (and this quarter's) once they arrive — only the
+  // ones this check-in asks, so a quick one sends the mood alone (ADR 0120).
+  const current: Partial<CheckInAnswers> =
+    answers ?? (editing ? asked(questions, overview!.current!.answers) : fromHome ? { mood: preset } : {});
   const currentPulse: Partial<PulseAnswers> = pulseAnswers ?? given?.answers ?? {};
   const pulseMode: PulseMode = mode ?? (given ? (given.answered > 0 ? 'answering' : 'declined') : 'undecided');
   const currentNote = note ?? (editing ? (overview?.current?.note ?? '') : '');
 
-  // The pages: the monthly six, then the gate and (when taken) the quarterly eight, then the read-back.
+  // The pages: the check-in's questions (six, or the mood alone), then the gate and
+  // (when taken) the quarterly eight, then the read-back.
   const gateAt = pulse ? questions.length : -1;
   const pulseCount = pulse && pulseMode === 'answering' ? pulse.questions.length : 0;
   const reviewAt = questions.length + (pulse ? 1 + pulseCount : 0);
@@ -112,7 +127,7 @@ export default function AnswerCheckInScreen() {
           ) as PulseAnswers)
         : null;
     try {
-      const response = await checkInsApi.save(current as CheckInAnswers, currentNote.trim() || null, sent);
+      const response = await checkInsApi.save(asked(questions, current), currentNote.trim() || null, sent);
       toast.show(response.message, 'success');
       void refresh();
       router.back();
@@ -124,7 +139,9 @@ export default function AnswerCheckInScreen() {
   };
 
   const progressLabel = question
-    ? `Question ${at + 1} of ${questions.length}`
+    ? questions.length === 1
+      ? 'One question'
+      : `Question ${at + 1} of ${questions.length}`
     : onGate
       ? 'Once a quarter'
       : pulseQuestion
@@ -186,9 +203,7 @@ export default function AnswerCheckInScreen() {
             <Animated.View key={question.key} entering={FadeIn.duration(220)} style={{ gap: spacing.xl }}>
               <View style={{ gap: spacing.xs }}>
                 <AppText variant="footnote" tone="secondary">
-                  {question.group === 'engagement'
-                    ? `Question ${at + 1} of ${questions.length} · This month, how often did you feel this way?`
-                    : `Question ${at + 1} of ${questions.length}`}
+                  {question.lead ? `${progressLabel} · ${question.lead}` : progressLabel}
                 </AppText>
                 <AppText variant="title2">{question.prompt}</AppText>
               </View>
@@ -247,7 +262,7 @@ export default function AnswerCheckInScreen() {
                 <Button label="Not this quarter" variant="plain" onPress={() => takePulse(false)} fullWidth />
               </View>
               <AppText variant="footnote" tone="secondary">
-                Putting them off asks again in {monthName(pulse.next_quarter)}. Either way, your monthly answers stay
+                Putting them off asks again in {monthName(pulse.next_quarter)}. Either way, your other answers stay
                 confidential.
               </AppText>
 
@@ -300,7 +315,7 @@ export default function AnswerCheckInScreen() {
               <View style={styles.review}>
                 <MoodFace mood={current.mood ?? null} size={88} />
                 <View style={styles.flex}>
-                  <AppText variant="title2">{current.mood ? MOOD_WORDS[current.mood - 1] : 'Your month'}</AppText>
+                  <AppText variant="title2">{current.mood ? MOOD_WORDS[current.mood - 1] : 'Your check-in'}</AppText>
                   <AppText variant="footnote" tone="secondary">
                     Read it back. Tap an answer to change it.
                   </AppText>
@@ -364,7 +379,7 @@ export default function AnswerCheckInScreen() {
                 hint="Only you can read it."
                 value={currentNote}
                 onChangeText={(text) => setNote(text.slice(0, NOTE_MAX))}
-                placeholder="What made the month what it was?"
+                placeholder={`What made ${overview?.period_noun ?? 'it'} what it was?`}
                 multiline
                 maxLength={NOTE_MAX}
               />
@@ -380,7 +395,7 @@ export default function AnswerCheckInScreen() {
               <View style={styles.lock}>
                 <Icon name="lock" size={13} color={colors.textSecondary} />
                 <AppText variant="footnote" tone="secondary" style={styles.flex}>
-                  Confidential. No one at your company sees your monthly answers, only results for groups of five or
+                  Confidential. No one at your company sees your check-in answers, only results for groups of five or
                   more.
                 </AppText>
               </View>

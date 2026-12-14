@@ -8,6 +8,7 @@ use App\Support\ActivityLogger;
 use App\Support\CheckIns\CheckInPeriod;
 use App\Support\CheckIns\CheckInQuestions;
 use App\Support\CheckIns\CheckInResults;
+use App\Support\CheckIns\CheckInRhythm;
 use App\Support\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -17,29 +18,39 @@ use Inertia\Response;
 
 /**
  * Team results (ADR 0102), `check-ins.view`: how the company and each department
- * felt in a month, and the last year's trend — for groups of five or more only
- * ({@see CheckInResults}). Turning check-ins, or their quarterly questions (ADR
- * 0115), on or off needs `check-ins.manage`.
+ * felt over a window — a day, a week, a month or a quarter, never shorter than the
+ * company's rhythm (ADR 0120) — and the trend before it; for groups of five people
+ * or more only ({@see CheckInResults}). The settings — whether check-ins run, how
+ * often, and whether they carry the quarterly questions (ADR 0115) — need
+ * `check-ins.manage`.
  */
 class CheckInResultsController extends Controller
 {
     public function index(Request $request, CheckInResults $results): Response
     {
-        $current = CheckInPeriod::current();
-        $period = CheckInPeriod::parse($request->query('period'));
+        $organization = app(Tenancy::class)->organization();
+        $rhythm = CheckInPeriod::rhythm();
+        $windows = CheckInRhythm::windowsFor($rhythm);
+        $window = in_array($request->query('window'), $windows, true) ? (string) $request->query('window') : CheckInRhythm::defaultWindow($rhythm);
+        $current = CheckInRhythm::startOf($window, CheckInPeriod::today());
+        $period = CheckInPeriod::parse($request->query('period'), $window);
         $period = $period !== null && $period->lte($current) ? $period : $current;
 
         return Inertia::render('check-ins/results', [
-            'results' => $results->period($period),
-            'trend' => $results->trend($current),
+            'results' => $results->period($period, $window),
+            'trend' => $results->trend($current, $window),
+            'window' => $window,
+            'windows' => array_map(fn (string $w): array => ['value' => $w, 'label' => CheckInRhythm::unit($w)], $windows),
             'periods' => array_map(fn (CarbonImmutable $p): array => [
                 'value' => $p->toDateString(),
-                'label' => CheckInPeriod::label($p),
-            ], CheckInPeriod::recent(CheckInResults::TREND_MONTHS)),
-            'questions' => CheckInQuestions::all(),
+                'label' => CheckInRhythm::label($window, $p),
+            ], CheckInRhythm::recent($window, CheckInPeriod::today())),
+            'questions' => CheckInQuestions::all($rhythm),
             'min_group' => CheckInResults::MIN_GROUP,
-            'enabled' => (bool) app(Tenancy::class)->organization()?->check_ins_enabled,
-            'pulse_enabled' => (bool) app(Tenancy::class)->organization()?->check_in_pulse_enabled,
+            'enabled' => (bool) $organization?->check_ins_enabled,
+            'pulse_enabled' => (bool) $organization?->check_in_pulse_enabled,
+            'rhythm' => $rhythm,
+            'rhythms' => CheckInRhythm::options(),
             'can' => ['manage' => $request->user()->can('check-ins.manage')],
         ]);
     }
@@ -55,21 +66,38 @@ class CheckInResultsController extends Controller
             return back();
         }
 
-        $names = ['check_ins_enabled' => 'monthly check-ins', 'check_in_pulse_enabled' => 'the quarterly questions'];
+        $names = ['check_ins_enabled' => 'check-ins', 'check_in_pulse_enabled' => 'the quarterly questions'];
+        $toast = '';
 
         foreach ($changed as $column) {
+            if ($column === 'check_in_rhythm') {
+                $rhythm = CheckInRhythm::of($organization->check_in_rhythm);
+                $description = 'Set check-ins to '.$this->often($rhythm);
+                $toast = 'Check-ins are now '.$this->often($rhythm).'. '.($rhythm === CheckInRhythm::DAILY
+                    ? 'Each person’s opens on their working days.'
+                    : 'The check-in for '.CheckInPeriod::label().' is open.');
+            } else {
+                $description = 'Turned '.$names[$column].' '.($organization->{$column} ? 'on' : 'off');
+                $toast = ucfirst($names[$column]).' turned '.($organization->{$column} ? 'on.' : 'off.');
+            }
+
             ActivityLogger::log(
                 event: 'updated',
-                description: 'Turned '.$names[$column].' '.($organization->{$column} ? 'on' : 'off'),
+                description: $description,
                 subject: $organization,
                 logName: 'check-ins',
                 subjectLabel: $organization->name,
             );
         }
 
-        $last = end($changed);
-        Inertia::flash('toast', ['type' => 'success', 'message' => ucfirst($names[$last]).' turned '.($organization->{$last} ? 'on.' : 'off.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $toast]);
 
         return back();
+    }
+
+    /** "daily", "weekly", "every two weeks", "monthly", "quarterly". */
+    private function often(string $rhythm): string
+    {
+        return $rhythm === CheckInRhythm::FORTNIGHTLY ? 'every two weeks' : CheckInRhythm::adjective($rhythm);
     }
 }

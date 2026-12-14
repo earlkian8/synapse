@@ -157,7 +157,7 @@ test('staff cannot read the results, and only check-ins.manage turns check-ins o
     actingAsUserWith(['check-ins.view', 'check-ins.manage']);
     $this->post(route('check-ins.settings'), ['check_ins_enabled' => false])->assertRedirect();
     expect(testOrganization()->refresh()->check_ins_enabled)->toBeFalse()
-        ->and(ActivityLog::query()->where('log_name', 'check-ins')->sole()->description)->toBe('Turned monthly check-ins off');
+        ->and(ActivityLog::query()->where('log_name', 'check-ins')->sole()->description)->toBe('Turned check-ins off');
 });
 
 test('the results page carries counts and means, never a person or an answer', function () {
