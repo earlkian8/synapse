@@ -11,6 +11,7 @@ use App\Models\WorkLocation;
 use App\Support\ActivityLogger;
 use App\Support\Attendance\AttendanceClock;
 use App\Support\Attendance\AttendancePunchException;
+use App\Support\Attendance\OfficeNetworks;
 use App\Support\Attendance\PunchPhotos;
 use App\Support\OrganizationClock;
 use Carbon\CarbonImmutable;
@@ -71,6 +72,9 @@ class MyAttendanceController extends Controller
             'allowed' => $this->clock->allowed($record),
             'history' => AttendanceRecordResource::collection($history)->resolve($request),
             'summary' => $this->monthSummary($employee->id),
+            // Whether today's policy wants a web punch on the office network,
+            // and whether this browser is on it now (ADR 0119); null when not.
+            'network' => app(OfficeNetworks::class)->status($employee, $request->ip(), $this->clock->policyOf($record), 'web'),
             'can' => [
                 'clock' => $request->user()->can('attendance.clock'),
             ],
@@ -94,7 +98,7 @@ class MyAttendanceController extends Controller
                 'accuracy' => $request->input('accuracy'),
                 'photo' => $photo,
                 'note' => $request->input('note'),
-                // Checked against the policy's web address allowlist (ADR 0040).
+                // Checked against the sites' office networks (ADR 0119).
                 'ip' => $request->ip(),
             ]);
         } catch (AttendancePunchException $e) {

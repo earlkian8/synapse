@@ -26,8 +26,9 @@ export type AttendanceFlag =
     | 'unapproved_overtime'
     | 'rest_day_worked'
     | 'holiday_worked'
-    // What capture and the end-of-day job found (ADR 0040, ADR 0041).
+    // What capture and the end-of-day job found (ADR 0040, ADR 0041, ADR 0119).
     | 'outside_geofence'
+    | 'off_network'
     | 'source_not_allowed'
     | 'clock_skew'
     | 'auto_closed'
@@ -72,8 +73,14 @@ export type Punch = {
     /** The nearest work location, when the punch was placed (ADR 0040). */
     location?: { name: string; radius_meters: number } | null;
     distance_meters?: number | null;
-    /** On site, off site, or not checked (null). */
+    /** Inside a fence, outside, or not checked (null). */
     within_geofence?: boolean | null;
+    /** The address it came from (ADR 0119). */
+    ip_address?: string | null;
+    /** On an office network, off it, or not checked (null). */
+    on_network?: boolean | null;
+    /** The site whose office network it came through. */
+    network_location?: string | null;
     /** The kiosk it was made at (ADR 0092). */
     kiosk?: string | null;
     /** The QR station whose code it was scanned from (ADR 0103). */
@@ -330,5 +337,16 @@ export type MyAttendancePageProps = {
     allowed: PunchType[];
     history: AttendanceRecord[];
     summary: MySummary;
+    /** Null when today's policy doesn't ask for the office network on the web. */
+    network: NetworkStatus | null;
     can: { clock: boolean };
+};
+
+/**
+ * Whether somebody is on one of their sites' office networks right now
+ * (ADR 0119): null when none of their sites has one yet.
+ */
+export type NetworkStatus = {
+    on_network: boolean | null;
+    site: string | null;
 };

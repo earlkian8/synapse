@@ -341,6 +341,7 @@ erDiagram
     WORK_SCHEDULE |o--o{ WORK_LOCATION : "default hours of"
     WORK_SCHEDULE |o--o{ ORGANIZATION : "default hours of"
     WORK_LOCATION ||--o{ EMPLOYEE_WORK_LOCATION : bases
+    WORK_LOCATION ||--o{ WORK_LOCATION_NETWORK : "online through"
     EMPLOYEE ||--o{ EMPLOYEE_WORK_LOCATION : "based at"
     HOLIDAY ||--o{ HOLIDAY_WORK_LOCATION : "kept at"
     WORK_LOCATION ||--o{ HOLIDAY_WORK_LOCATION : keeps
@@ -430,7 +431,20 @@ erDiagram
         bigint default_work_schedule_id FK
         bigint attendance_policy_id FK
         boolean is_active
+        boolean learn_network_from_devices
+        boolean learn_network_from_punches
         datetime deleted_at
+    }
+    WORK_LOCATION_NETWORK {
+        bigint id PK
+        bigint organization_id FK
+        bigint work_location_id FK "unique with kind, value"
+        string kind "address|hostname|learned"
+        string value "IP, CIDR range or DNS name"
+        string label
+        string learned_from "kiosk|qr_station|punches"
+        datetime last_seen_at "learned: trusted 72 h"
+        bigint created_by FK
     }
     EMPLOYEE_WORK_LOCATION {
         bigint id PK
@@ -1028,6 +1042,7 @@ erDiagram
     ATTENDANCE_RECORD ||--o{ ATTENDANCE_PUNCH : "evidenced by"
     EMPLOYEE ||--o{ ATTENDANCE_PUNCH : punches
     WORK_LOCATION |o--o{ ATTENDANCE_PUNCH : "checked against"
+    WORK_LOCATION |o--o{ ATTENDANCE_PUNCH : "networked"
     WORK_LOCATION |o--o{ ATTENDANCE_KIOSK : "stands at"
     ATTENDANCE_KIOSK |o--o{ ATTENDANCE_PUNCH : "made at"
     EMPLOYEE ||--o| EMPLOYEE_KIOSK_PIN : "clocks in with"
@@ -1107,6 +1122,10 @@ erDiagram
         bigint work_location_id FK
         int distance_meters
         boolean within_geofence
+        string ip_address
+        string ip_network "IPv4, or an IPv6 /64"
+        boolean on_network
+        bigint network_location_id FK
         string photo
         string note
         string external_id

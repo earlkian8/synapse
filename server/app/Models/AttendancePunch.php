@@ -14,8 +14,9 @@ use Illuminate\Support\Str;
 
 /**
  * A single punch event on an {@see AttendanceRecord} (clock in/out or break),
- * carrying its capture context — source, GPS coordinates and an optional selfie —
- * so a mobile DTR app's punches are fully auditable.
+ * carrying its capture context — source, GPS coordinates, the address it came
+ * from and an optional selfie — so a mobile DTR app's punches are fully
+ * auditable.
  *
  * A punch HR's edit replaces is never erased: it is soft-deleted, so what the
  * day said before survives.
@@ -78,6 +79,10 @@ class AttendancePunch extends Model
         'work_location_id',
         'distance_meters',
         'within_geofence',
+        'ip_address',
+        'ip_network',
+        'on_network',
+        'network_location_id',
         'external_id',
         'device_punched_at',
         'received_at',
@@ -99,6 +104,7 @@ class AttendancePunch extends Model
             'accuracy' => 'decimal:2',
             'distance_meters' => 'integer',
             'within_geofence' => 'boolean',
+            'on_network' => 'boolean',
             'device_punched_at' => 'datetime',
             'received_at' => 'datetime',
             'clock_skew_seconds' => 'integer',
@@ -141,6 +147,17 @@ class AttendancePunch extends Model
     public function location(): BelongsTo
     {
         return $this->belongsTo(WorkLocation::class, 'work_location_id')->withTrashed();
+    }
+
+    /**
+     * The site whose office network the punch came through (ADR 0119) — an
+     * archived one included.
+     *
+     * @return BelongsTo<WorkLocation, $this>
+     */
+    public function networkLocation(): BelongsTo
+    {
+        return $this->belongsTo(WorkLocation::class, 'network_location_id')->withTrashed();
     }
 
     /**

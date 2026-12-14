@@ -11,6 +11,7 @@ use App\Models\WorkLocation;
 use App\Support\ActivityLogger;
 use App\Support\Attendance\AttendanceClock;
 use App\Support\Attendance\AttendancePunchException;
+use App\Support\Attendance\OfficeNetworks;
 use App\Support\Attendance\PunchPhotos;
 use App\Support\Attendance\QrScans;
 use App\Support\OrganizationClock;
@@ -24,7 +25,10 @@ use Illuminate\Http\Request;
  */
 class AttendanceController extends Controller
 {
-    public function __construct(private readonly AttendanceClock $clock) {}
+    public function __construct(
+        private readonly AttendanceClock $clock,
+        private readonly OfficeNetworks $networks,
+    ) {}
 
     /**
      * The current day's record plus the next expected and allowed punches (drives
@@ -48,6 +52,10 @@ class AttendanceController extends Controller
                 'mobile' => in_array('mobile', $policy->allowedSources, true),
                 'qr' => in_array('qr', $policy->allowedSources, true),
                 'selfie_required' => $policy->selfieRequired,
+                // Whether today's policy looks at the office network, and
+                // whether this phone is on it now (ADR 0119); null when it
+                // does not look.
+                'network' => $this->networks->status($employee, $request->ip(), $policy, 'mobile'),
             ],
         ]);
     }
@@ -80,6 +88,8 @@ class AttendanceController extends Controller
                 'punched_at' => $offline ? $request->date('punched_at') : null,
                 'offline' => $offline,
                 'sent_at' => $request->input('sent_at'),
+                // The office network it came through, when it did (ADR 0119).
+                'ip' => $request->ip(),
                 // Which phone, so one phone clocking in two people shows (ADR 0103).
                 'device_hash' => $request->filled('device_id') ? QrScans::deviceHash($request->string('device_id')->toString()) : null,
             ]);

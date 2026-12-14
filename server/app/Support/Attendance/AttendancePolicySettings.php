@@ -44,7 +44,18 @@ final readonly class AttendancePolicySettings
 
     public const MISSING_CLOCK_OUT_ACTIONS = ['flag', 'auto_close_at_shift_end', 'auto_close_after_minutes'];
 
+    /**
+     * What a punch not shown to be on site gets: nothing, a flag, a refusal.
+     * Stored as `capture.geofence` from when the fence was the only proof; it
+     * covers the office network too (ADR 0119).
+     */
     public const GEOFENCE_MODES = ['off', 'flag', 'block'];
+
+    /** What shows a punch was made on site: where the phone was, the network it came through (ADR 0119). */
+    public const ON_SITE_CHECKS = ['location', 'network'];
+
+    /** With both checks: either one is enough, or both have to agree. */
+    public const ON_SITE_MATCHES = ['any', 'all'];
 
     /** What a shift is spread over before a forgotten clock-out stops claiming punches — ADR 0036's sixteen hours. */
     public const DEFAULT_MAX_SHIFT_SPAN_MINUTES = 960;
@@ -60,7 +71,7 @@ final readonly class AttendancePolicySettings
 
     /**
      * @param  list<string>  $allowedSources
-     * @param  list<string>  $webIpAllowlist
+     * @param  list<string>  $onSiteChecks
      */
     public function __construct(
         // Punch windows
@@ -117,7 +128,9 @@ final readonly class AttendancePolicySettings
         public array $allowedSources = AttendancePunch::CAPTURE_SOURCES,
         public bool $selfieRequired = false,
         public string $geofence = 'off',
-        public array $webIpAllowlist = [],
+        public array $onSiteChecks = ['location'],
+        public string $onSiteMatch = 'any',
+        public bool $webRequiresNetwork = false,
         public int $offlineWindowHours = self::DEFAULT_OFFLINE_WINDOW_HOURS,
         public int $maxClockSkewMinutes = self::DEFAULT_MAX_CLOCK_SKEW_MINUTES,
     ) {}
@@ -187,10 +200,9 @@ final readonly class AttendancePolicySettings
             allowedSources: self::sources($s, $d->allowedSources),
             selfieRequired: self::bool($s, 'capture.selfie_required', $d->selfieRequired),
             geofence: self::oneOf($s, 'capture.geofence', self::GEOFENCE_MODES, $d->geofence),
-            webIpAllowlist: array_values(array_filter(
-                array_map(fn ($ip): string => trim((string) $ip), (array) data_get($s, 'capture.web_ip_allowlist', [])),
-                fn (string $ip): bool => $ip !== '',
-            )),
+            onSiteChecks: self::onSiteChecks($s, $d->onSiteChecks),
+            onSiteMatch: self::oneOf($s, 'capture.on_site_match', self::ON_SITE_MATCHES, $d->onSiteMatch),
+            webRequiresNetwork: self::webRequiresNetwork($s),
             offlineWindowHours: self::int($s, 'capture.offline_window_hours', $d->offlineWindowHours, 1, 720),
             maxClockSkewMinutes: self::int($s, 'capture.max_clock_skew_minutes', $d->maxClockSkewMinutes, 1, 1440),
         );
@@ -258,11 +270,56 @@ final readonly class AttendancePolicySettings
                 'allowed_sources' => $this->allowedSources,
                 'selfie_required' => $this->selfieRequired,
                 'geofence' => $this->geofence,
-                'web_ip_allowlist' => $this->webIpAllowlist,
+                'on_site_checks' => $this->onSiteChecks,
+                'on_site_match' => $this->onSiteMatch,
+                'web_requires_network' => $this->webRequiresNetwork,
                 'offline_window_hours' => $this->offlineWindowHours,
                 'max_clock_skew_minutes' => $this->maxClockSkewMinutes,
             ],
         ];
+    }
+
+    /**
+     * Whether a punch is judged by where the phone was (ADR 0040).
+     */
+    public function checksLocation(): bool
+    {
+        return $this->geofence !== 'off' && in_array('location', $this->onSiteChecks, true);
+    }
+
+    /**
+     * Whether a punch is judged by the network it came through (ADR 0119).
+     */
+    public function checksNetwork(): bool
+    {
+        return $this->geofence !== 'off' && in_array('network', $this->onSiteChecks, true);
+    }
+
+    /**
+     * Whether a punch counts as on site, from what capture found: inside the
+     * fence or not, on an office network or not (null where it could not
+     * tell, or did not look). Only the checks the policy makes count; of
+     * those, the ones with nothing to go on are left out — a company that drew
+     * no office network is not judged by one. Null when nothing was judged.
+     *
+     * With both checks, `any` takes either (a phone on mobile data inside the
+     * fence, or on the office Wi-Fi with a poor fix indoors, is on site);
+     * `all` wants both.
+     */
+    public function onSite(?bool $withinFence, ?bool $onNetwork): ?bool
+    {
+        $verdicts = array_values(array_filter([
+            $this->checksLocation() ? $withinFence : null,
+            $this->checksNetwork() ? $onNetwork : null,
+        ], fn (?bool $verdict): bool => $verdict !== null));
+
+        if ($verdicts === []) {
+            return null;
+        }
+
+        return $this->onSiteMatch === 'all'
+            ? ! in_array(false, $verdicts, true)
+            : in_array(true, $verdicts, true);
     }
 
     /**
@@ -333,6 +390,41 @@ final readonly class AttendancePolicySettings
         $value = data_get($s, $key);
 
         return is_string($value) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $value) === 1 ? $value : $default;
+    }
+
+    /**
+     * What shows a punch was on site — at least one check; none reads as the
+     * fence, which is what a policy saved before ADR 0119 meant.
+     *
+     * @param  array<string, mixed>  $s
+     * @param  list<string>  $default
+     * @return list<string>
+     */
+    private static function onSiteChecks(array $s, array $default): array
+    {
+        $value = data_get($s, 'capture.on_site_checks');
+        $checks = is_array($value) ? array_values(array_intersect(self::ON_SITE_CHECKS, $value)) : [];
+
+        return $checks === [] ? $default : $checks;
+    }
+
+    /**
+     * Whether a web punch needs the office network. A policy or a day's
+     * snapshot from before ADR 0119 listed the addresses itself
+     * (`web_ip_allowlist`); a list with anything in it meant yes, and the
+     * addresses moved to the sites.
+     *
+     * @param  array<string, mixed>  $s
+     */
+    private static function webRequiresNetwork(array $s): bool
+    {
+        $value = data_get($s, 'capture.web_requires_network');
+
+        if ($value !== null) {
+            return filter_var($value, FILTER_VALIDATE_BOOLEAN);
+        }
+
+        return array_filter((array) data_get($s, 'capture.web_ip_allowlist', []), fn ($ip): bool => trim((string) $ip) !== '') !== [];
     }
 
     /**

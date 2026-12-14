@@ -373,6 +373,20 @@ export default function ClockScreen() {
                 }
                 accessory={locating ? <ActivityIndicator /> : undefined}
               />
+              {capture?.network && (
+                <ListRow
+                  icon={capture.network.on_network ? 'wifi' : 'wifiSlash'}
+                  iconColor={capture.network.on_network ? status.present : colors.textTertiary}
+                  title="Office network"
+                  subtitle={
+                    capture.network.on_network
+                      ? `Connected${capture.network.site ? ` at ${capture.network.site}` : ''}`
+                      : capture.network.on_network === false
+                        ? 'Not connected. Join the office Wi-Fi if your punch needs it.'
+                        : 'None is set up for your site yet.'
+                  }
+                />
+              )}
             </ListSection>
 
             <Button

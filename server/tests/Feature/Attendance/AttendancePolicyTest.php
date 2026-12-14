@@ -172,19 +172,32 @@ test('settings that contradict each other are refused', function (array $overrid
     'a monthly allowance with no minutes' => [['lateness' => ['grace_mode' => 'monthly_allowance', 'monthly_grace_minutes' => 0]], 'settings.lateness.monthly_grace_minutes'],
     'a rounding unit not on offer' => [['rounding' => ['unit' => 7]], 'settings.rounding.unit'],
     'no way to punch at all' => [['capture' => ['allowed_sources' => null]], 'settings.capture.allowed_sources'],
-    'an address that is not one' => [['capture' => ['web_ip_allowlist' => ['not-an-ip']]], 'settings.capture.web_ip_allowlist.0'],
+    'an on-site check that is not one' => [['capture' => ['on_site_checks' => ['wifi_name']]], 'settings.capture.on_site_checks.0'],
+    'a way to combine the checks that is not one' => [['capture' => ['on_site_match' => 'most']], 'settings.capture.on_site_match'],
     'a night window of no length' => [['night' => ['start' => '22:00', 'end' => '22:00']], 'settings.night.end'],
 ]);
 
-test('an office network may be a single address or a range', function () {
+test('a policy says how being on site is shown, and whether the web needs the office network (ADR 0119)', function () {
     actingAsSuperAdmin();
 
     $this->post(route('setup.attendance-policies.store'), [
         'name' => 'Office network',
-        'settings' => settingsPayload(['capture' => ['web_ip_allowlist' => ['203.0.113.7', '198.51.100.0/24', '2001:db8::/32']]]),
+        'settings' => settingsPayload(['capture' => [
+            'geofence' => 'flag',
+            'on_site_checks' => ['location', 'network'],
+            'on_site_match' => 'all',
+            'web_requires_network' => true,
+        ]]),
     ])->assertSessionHasNoErrors();
 
-    expect(AttendancePolicy::sole()->settings()->webIpAllowlist)->toHaveCount(3);
+    $settings = AttendancePolicy::sole()->settings();
+
+    expect($settings->onSiteChecks)->toBe(['location', 'network'])
+        ->and($settings->onSiteMatch)->toBe('all')
+        ->and($settings->webRequiresNetwork)->toBeTrue()
+        ->and($settings->checksNetwork())->toBeTrue()
+        // The addresses are the sites' now; a policy keeps none.
+        ->and(AttendancePolicy::sole()->settings['capture'])->not->toHaveKey('web_ip_allowlist');
 });
 
 test('an archived policy stops being the default, and one still in use cannot be deleted', function () {

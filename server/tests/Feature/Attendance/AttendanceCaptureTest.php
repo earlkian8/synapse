@@ -228,10 +228,11 @@ test('a phone punch needs no selfie, even where the policy asks for one', functi
     expect(AttendancePunch::sole()->photo)->toBeNull();
 });
 
-test('a web punch is accepted only from an allowed address, read through a trusted proxy', function () {
+test('a web punch is accepted only from the office network, read through a trusted proxy', function () {
     config(['trustedproxy.proxies' => '10.0.0.1']);
     $user = actingAsUserWith(['attendance.clock']);
-    captureWorker(['web_ip_allowlist' => ['203.0.113.0/24']], $user);
+    office()->networks()->create(['kind' => 'address', 'value' => '203.0.113.0/24']);
+    captureWorker(['web_requires_network' => true], $user);
 
     // Somebody at home, forging the header the office proxy would send.
     $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.9', 'HTTP_X_FORWARDED_FOR' => '203.0.113.20'])

@@ -77,7 +77,7 @@ Each is guarded by the view permission of its screen.
 | | `structure` | `setup.departments.view` | departments, positions |
 | | `schedules` | `setup.schedule.view` | work_schedules, work_schedule_days, holidays, holiday_work_location |
 | | `attendance-policies` | `setup.attendance-policies.view` | attendance_policies |
-| | `locations` | `setup.locations.view` | work_locations, employee_work_locations |
+| | `locations` | `setup.locations.view` | work_locations, work_location_networks, employee_work_locations |
 | System | `users` | `users.view` | users (members) 📎, organization_user |
 | | `roles` | `roles.view` | roles, role_user, permission_role, permissions (the global catalogue) |
 | | `activity-logs` | `activity-logs.view` | activity_logs |

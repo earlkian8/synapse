@@ -271,6 +271,7 @@ final class QrScans
             'latitude' => $held['latitude'] ?? null,
             'longitude' => $held['longitude'] ?? null,
             'accuracy' => $held['accuracy'] ?? null,
+            'ip' => $held['ip'] ?? null,
             'photo' => $photo,
         ]);
 
@@ -440,6 +441,8 @@ final class QrScans
             'latitude' => $record['latitude'],
             'longitude' => $record['longitude'],
             'accuracy' => $record['accuracy'],
+            // The address the scan came from, for the office network (ADR 0119).
+            'ip' => $record['ip'] ?? null,
         ], self::TICKET_SECONDS);
 
         return [

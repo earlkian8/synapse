@@ -8,6 +8,7 @@ export const locationRoutes = {
     store: '/setup/locations',
     update: (hashid: string) => `/setup/locations/${hashid}`,
     people: (hashid: string) => `/setup/locations/${hashid}/people`,
+    network: (hashid: string) => `/setup/locations/${hashid}/network`,
     destroy: (hashid: string) => `/setup/locations/${hashid}`,
     restore: (hashid: string) => `/setup/locations/${hashid}/restore`,
     forceDelete: (hashid: string) => `/setup/locations/${hashid}/force`,

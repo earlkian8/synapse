@@ -4,8 +4,9 @@ import type { LocationsPageProps } from '@/features/locations/types';
 
 /**
  * Company Setup → Locations (ADR 0040): the company's sites, each a fence on a
- * map. A punch from the web or the app is placed against them; whether being
- * off site is flagged or refused is each attendance policy's call.
+ * map and, optionally, an office network (ADR 0119). A punch from the web or
+ * the app is placed against them; whether being off site is flagged or refused
+ * is each attendance policy's call.
  */
 export default function SetupLocations() {
     const props = usePage<LocationsPageProps>().props;
@@ -24,8 +25,9 @@ export default function SetupLocations() {
                             </h1>
                             <p className="text-sm text-muted-foreground">
                                 Where your people work. Each site is a fence on
-                                the map; web and app punches are placed against
-                                it, and every punch keeps where it was made.
+                                the map, and can have an office network; web and
+                                app punches are checked against both, and every
+                                punch keeps where it was made.
                             </p>
                         </div>
                     }

@@ -7,6 +7,7 @@ use App\Http\Requests\Attendance\QrStationRequest;
 use App\Models\AttendanceQrScan;
 use App\Models\AttendanceQrStation;
 use App\Queries\QrStationsScreen;
+use App\Support\Attendance\OfficeNetworks;
 use App\Support\Attendance\QrCodes;
 use App\Support\Attendance\QrImage;
 use App\Support\Attendance\QrStationWorkflow;
@@ -116,7 +117,7 @@ class QrStationController extends Controller
      * to scan. The screen asks again in `refresh_in` seconds — about thirty
      * asks an hour, however fast the code changes.
      */
-    public function code(Request $request, AttendanceQrStation $attendanceQrStation): JsonResponse
+    public function code(Request $request, AttendanceQrStation $attendanceQrStation, OfficeNetworks $networks): JsonResponse
     {
         $station = $attendanceQrStation->loadMissing('location');
 
@@ -127,6 +128,12 @@ class QrStationController extends Controller
         };
 
         $issued = $state === 'live' ? QrCodes::issue($station, $request->user(), $request->ip()) : null;
+
+        // The screen stands on its site: the address it asks from is the
+        // site's office network (ADR 0119). Never at the cost of the screen.
+        if ($state === 'live') {
+            rescue(fn () => $networks->learnFromDevice($station->location, $request->ip(), 'qr_station', $station->name));
+        }
 
         return response()->json([
             'state' => $state,

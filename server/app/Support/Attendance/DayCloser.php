@@ -290,6 +290,7 @@ class DayCloser
         'missing_clock_out' => 'still missing a clock-out',
         'auto_closed' => 'closed automatically',
         'outside_geofence' => 'punched away from the site',
+        'off_network' => 'punched off the office network',
         'clock_skew' => 'stamped by a clock that was off',
     ];
 

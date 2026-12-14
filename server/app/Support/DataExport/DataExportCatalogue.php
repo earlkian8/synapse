@@ -80,10 +80,10 @@ final class DataExportCatalogue
         ],
         'attendance' => [
             'label' => 'Attendance', 'section' => 'Workforce', 'permission' => 'attendance.view',
-            'description' => 'Daily time records with their minute buckets and the rules they were judged by, and every punch with where and how it was captured.',
+            'description' => 'Daily time records with their minute buckets and the rules they were judged by, and every punch with where and how it was captured, and whether it came through an office network. The address a punch came from and a phone\'s id are never included.',
             'tables' => [
                 ['table' => 'attendance_records'],
-                ['table' => 'attendance_punches', 'files' => ['photo'], 'exclude' => ['device_hash']],
+                ['table' => 'attendance_punches', 'files' => ['photo'], 'exclude' => ['device_hash', 'ip_address', 'ip_network']],
             ],
         ],
         'roster' => [
@@ -269,9 +269,10 @@ final class DataExportCatalogue
         ],
         'locations' => [
             'label' => 'Work locations', 'section' => 'Company Setup', 'permission' => 'setup.locations.view',
-            'description' => 'Work sites with their clock-in fences, and who is based where.',
+            'description' => 'Work sites with their clock-in fences and office networks, and who is based where.',
             'tables' => [
                 ['table' => 'work_locations'],
+                ['table' => 'work_location_networks'],
                 ['table' => 'employee_work_locations', 'scope' => 'work_locations'],
             ],
         ],

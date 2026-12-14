@@ -80,15 +80,14 @@ test('without the directory, a real name and a made-up one get the same answer',
 
 test('the capture controls are neither offered nor read out', function () {
     $user = actingAsSuperAdmin();
-    policyNamed('Office', ['capture' => ['geofence' => 'block', 'web_ip_allowlist' => ['203.0.113.0/24'], 'selfie_required' => true]]);
+    policyNamed('Office', ['capture' => ['geofence' => 'block', 'on_site_checks' => ['location', 'network'], 'web_requires_network' => true, 'selfie_required' => true]]);
 
     $declared = json_encode(app(AttendancePoliciesModule::class)->tools($user));
     $read = json_encode(policiesAgent($user, 'get_attendance_policy', ['policy' => 'Office'])->cards);
 
     expect($declared)->not->toContain('allowed_sources')->not->toContain('selfie')->not->toContain('geofence')
-        ->not->toContain('ip_allowlist')->not->toContain('offline_window')->not->toContain('early_clock_in_minutes')
-        ->and($read)->toContain('selfie required, on site only, web punches from 1 office network only')
-        ->not->toContain('203.0.113');
+        ->not->toContain('on_site_checks')->not->toContain('web_requires_network')->not->toContain('offline_window')->not->toContain('early_clock_in_minutes')
+        ->and($read)->toContain('selfie required, on site only, shown by location or the office network, web punches from the office network only');
 });
 
 // ── Reading ──────────────────────────────────────────────────────────────────

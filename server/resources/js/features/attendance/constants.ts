@@ -111,6 +111,7 @@ export const FLAG_LABELS: Record<AttendanceFlag, string> = {
     rest_day_worked: 'Worked a rest day',
     holiday_worked: 'Worked a holiday',
     outside_geofence: 'Punched away from the site',
+    off_network: 'Punched off the office network',
     source_not_allowed: 'Punched from a source the policy doesn’t allow',
     clock_skew: 'Stamped by a clock that was off',
     auto_closed: 'Clock-out written automatically',
@@ -128,6 +129,7 @@ export const CHIP_FLAGS: AttendanceFlag[] = [
     'rest_day_worked',
     'holiday_worked',
     'outside_geofence',
+    'off_network',
     'source_not_allowed',
     'clock_skew',
     'auto_closed',
@@ -147,6 +149,7 @@ export const FLAG_TONES: Record<AttendanceFlag, 'warn' | 'info'> = {
     rest_day_worked: 'info',
     holiday_worked: 'info',
     outside_geofence: 'warn',
+    off_network: 'warn',
     source_not_allowed: 'warn',
     clock_skew: 'warn',
     auto_closed: 'warn',
@@ -186,6 +189,10 @@ export function recordAnomalies(record: AttendanceRecord): Anomaly[] {
 
     if (record.flags?.includes('outside_geofence')) {
         out.push({ label: 'Punched away from the site', tone: 'warn' });
+    }
+
+    if (record.flags?.includes('off_network')) {
+        out.push({ label: 'Punched off the office network', tone: 'warn' });
     }
 
     if (record.flags?.includes('auto_closed')) {

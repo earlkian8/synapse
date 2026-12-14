@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\AttendanceKiosk;
+use App\Support\Attendance\OfficeNetworks;
 use App\Support\Tenancy;
 use Closure;
 use Illuminate\Http\Request;
@@ -62,6 +63,10 @@ class AuthenticateKiosk
         if ($kiosk->last_seen_at === null || $kiosk->last_seen_at->lt(now()->subSeconds(self::SEEN_EVERY_SECONDS))) {
             // A query, not a save: being seen is not an edit anybody made.
             AttendanceKiosk::query()->whereKey($kiosk->id)->update(['last_seen_at' => now()]);
+
+            // A kiosk stands on its site: the address it comes from is the
+            // site's office network (ADR 0119). Never at the cost of the kiosk.
+            rescue(fn () => app(OfficeNetworks::class)->learnFromDevice($kiosk->location, $request->ip(), 'kiosk', $kiosk->name));
         }
 
         $request->attributes->set(self::ATTRIBUTE, $kiosk);

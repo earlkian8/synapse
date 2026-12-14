@@ -190,7 +190,11 @@ function punchDetail(punch: Punch): string {
             ? `${punch.latitude.toFixed(4)}, ${punch.longitude?.toFixed(4)}`
             : null;
 
-  return [punch.note, place, punch.offline ? 'Sent after being offline' : null].filter(Boolean).join(' · ');
+  // The network it came through (ADR 0119), when a policy looked.
+  const network =
+    punch.on_network === true ? 'On the office network' : punch.on_network === false ? 'Off the office network' : null;
+
+  return [punch.note, place, network, punch.offline ? 'Sent after being offline' : null].filter(Boolean).join(' · ');
 }
 
 const styles = StyleSheet.create({

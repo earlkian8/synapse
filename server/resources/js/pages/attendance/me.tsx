@@ -41,8 +41,16 @@ function formatWorkDate(date: string | null): string {
  * and the recent record as a table.
  */
 export default function MyAttendance() {
-    const { employee, today, nextExpected, allowed, history, summary, can } =
-        usePage<MyAttendancePageProps>().props;
+    const {
+        employee,
+        today,
+        nextExpected,
+        allowed,
+        history,
+        summary,
+        network,
+        can,
+    } = usePage<MyAttendancePageProps>().props;
     const timeZone = useOrganizationTimeZone();
     const page = useClientPagination(history, '', 10);
 
@@ -101,6 +109,7 @@ export default function MyAttendance() {
                             allowed={allowed}
                             schedule={employee.schedule}
                             canClock={can.clock}
+                            network={network}
                         />
 
                         <TableCard title="Today's punches">

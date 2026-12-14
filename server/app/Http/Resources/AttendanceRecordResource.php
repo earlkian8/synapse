@@ -114,6 +114,12 @@ class AttendanceRecordResource extends JsonResource
                         : null,
                     'distance_meters' => $punch->distance_meters,
                     'within_geofence' => $punch->within_geofence,
+                    // The network it came through (ADR 0119): the address,
+                    // whether that was an office network (null: not checked)
+                    // and whose.
+                    'ip_address' => $punch->ip_address,
+                    'on_network' => $punch->on_network,
+                    'network_location' => $punch->relationLoaded('networkLocation') ? $punch->networkLocation?->name : null,
                     'kiosk' => $punch->relationLoaded('kiosk') ? $punch->kiosk?->name : null,
                     'qr_station' => $punch->relationLoaded('qrStation') ? $punch->qrStation?->name : null,
                     'offline' => $punch->device_punched_at !== null,

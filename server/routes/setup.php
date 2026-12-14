@@ -118,6 +118,7 @@ Route::middleware(['auth', 'verified'])
         Route::post('locations', [WorkLocationController::class, 'store'])->middleware('can:setup.locations.manage')->name('locations.store');
         Route::post('locations/{workLocation}', [WorkLocationController::class, 'update'])->middleware('can:setup.locations.manage')->name('locations.update');
         Route::put('locations/{workLocation}/people', [WorkLocationController::class, 'people'])->middleware('can:setup.locations.manage')->name('locations.people');
+        Route::put('locations/{workLocation}/network', [WorkLocationController::class, 'network'])->middleware('can:setup.locations.manage')->name('locations.network');
         Route::delete('locations/{workLocation}', [WorkLocationController::class, 'destroy'])->middleware('can:setup.locations.manage')->name('locations.destroy');
         Route::patch('locations/{workLocation}/restore', [WorkLocationController::class, 'restore'])->middleware('can:setup.locations.manage')->name('locations.restore');
         Route::delete('locations/{workLocation}/force', [WorkLocationController::class, 'forceDelete'])->middleware('can:setup.locations.manage')->name('locations.force-delete');

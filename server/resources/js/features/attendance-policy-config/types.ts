@@ -60,8 +60,14 @@ export type PolicySettings = {
     capture: {
         allowed_sources: PunchSource[];
         selfie_required: boolean;
+        /** What a punch not shown to be on site gets. */
         geofence: GeofenceMode;
-        web_ip_allowlist: string[];
+        /** What shows a punch was on site (ADR 0119): at least one. */
+        on_site_checks: OnSiteCheck[];
+        /** With both checks: either one is enough, or both must agree. */
+        on_site_match: OnSiteMatch;
+        /** A web punch must come through a site's office network. */
+        web_requires_network: boolean;
         /** How old a punch a phone queued offline may be (ADR 0040). */
         offline_window_hours: number;
         /** How far a sender's clock may be off before it is flagged. */
@@ -78,6 +84,8 @@ export type OvertimeBasis = 'none' | 'daily' | 'weekly' | 'daily_and_weekly';
 export type MissingClockOutAction =
     'flag' | 'auto_close_at_shift_end' | 'auto_close_after_minutes';
 export type GeofenceMode = 'off' | 'flag' | 'block';
+export type OnSiteCheck = 'location' | 'network';
+export type OnSiteMatch = 'any' | 'all';
 export type PunchSource = 'web' | 'mobile' | 'qr' | 'kiosk' | 'manual';
 
 /** A server-defined starting point (`AttendancePolicyPresets`). */

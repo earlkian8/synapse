@@ -12,11 +12,26 @@ namespace App\Support\Attendance;
  * assistant keeps the settings' own groups, which its edit tools name, in words
  * that agree with the editor's. Keep the two in step.
  *
- * Capture is summarised without its network ranges: the count is what anybody
- * asking needs, and the addresses are network configuration.
+ * Capture says how being on site is shown — the fence, the office network, or
+ * both (ADR 0119) — never which addresses: those are the sites', and they are
+ * network configuration.
  */
 final class PolicyDescription
 {
+    /**
+     * "shown by location", "shown by the office network", "shown by location or
+     * the office network".
+     */
+    private static function onSiteBy(AttendancePolicySettings $s): string
+    {
+        $words = array_map(
+            fn (string $check): string => $check === 'network' ? 'the office network' : 'location',
+            $s->onSiteChecks,
+        );
+
+        return 'shown by '.implode($s->onSiteMatch === 'all' ? ' and ' : ' or ', $words);
+    }
+
     /**
      * What each group is called, in the order the editor shows them.
      *
@@ -119,7 +134,8 @@ final class PolicyDescription
                 'block' => 'on site only',
                 default => null,
             },
-            $s->webIpAllowlist !== [] ? 'web punches from '.count($s->webIpAllowlist).' office '.(count($s->webIpAllowlist) === 1 ? 'network' : 'networks').' only' : null,
+            $s->geofence !== 'off' ? self::onSiteBy($s) : null,
+            $s->webRequiresNetwork ? 'web punches from the office network only' : null,
         ]));
 
         return [

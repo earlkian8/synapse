@@ -141,6 +141,7 @@ class AttendanceModule extends Module implements ContributesContext, ExplainsCon
         'not_clocked_in' => 'Not clocked in yet',
         'missing_clock_out' => 'Missing a clock-out',
         'outside_geofence' => 'Punched away from the site',
+        'off_network' => 'Punched off the office network',
         'auto_closed' => 'Clock-out written automatically',
         'absent' => 'Absent without leave',
         'clock_skew' => 'Stamped by a clock that was off',
@@ -258,6 +259,7 @@ class AttendanceModule extends Module implements ContributesContext, ExplainsCon
                 $recent,
             )),
             ($flags['outside_geofence'] ?? 0) > 0 ? 'Punched away from the work site on '.$flags['outside_geofence'].' day'.($flags['outside_geofence'] === 1 ? '' : 's') : null,
+            ($flags['off_network'] ?? 0) > 0 ? 'Punched off the office network on '.$flags['off_network'].' day'.($flags['off_network'] === 1 ? '' : 's') : null,
             ($flags['auto_closed'] ?? 0) > 0 ? 'Forgot to clock out on '.$flags['auto_closed'].' day'.($flags['auto_closed'] === 1 ? '' : 's').' (closed automatically by the policy)' : null,
             ($flags['missing_clock_out'] ?? 0) > 0 ? 'Still missing a clock-out on '.$flags['missing_clock_out'].' closed day'.($flags['missing_clock_out'] === 1 ? '' : 's') : null,
         ]);
@@ -285,7 +287,7 @@ class AttendanceModule extends Module implements ContributesContext, ExplainsCon
         - record_punch logs a clock punch for an employee: type is clock_in, clock_out, break_start or break_end. Punch order is validated (you can't clock out before clocking in). Punches are timed on the organisation's clock and filed under the shift they belong to — a night shift's clock-out after midnight closes the previous evening's day.
         - find_shifts answers "who works Saturday?" and "what is Ana's shift next week?" — it reads the roster (the plan), not the records (what happened). Pass `date` for one day, or `from` and `to` for a range; pass `employee` to narrow it to one person. Each shift says where it came from: a one-off roster override, a dated assignment, a department or company default, or the built-in Mon–Fri fallback.
         - set_roster_entry puts one person on different hours for one date — a swap, a Saturday call-in, or a day off. Either name a `schedule` to borrow for that day, or give `start` and `end` times, or set `rest_day` to true. It overwrites any existing override for that person and date.
-        - find_attendance_exceptions answers "who hasn't clocked in?", "who is missing a clock-out?", "who punched outside the office this week?". `kind` is not_clocked_in (today only: the shift has started and there is no clock-in, not on leave or a holiday), missing_clock_out, outside_geofence, auto_closed (the end-of-day job wrote the clock-out), absent (no punches and no leave — past days only, today's are not final), clock_skew, or all. Give `date`, or `from` and `to` (up to 31 days); it defaults to today.
+        - find_attendance_exceptions answers "who hasn't clocked in?", "who is missing a clock-out?", "who punched outside the office this week?". `kind` is not_clocked_in (today only: the shift has started and there is no clock-in, not on leave or a holiday), missing_clock_out, outside_geofence, off_network (not on the office network, ADR 0119), auto_closed (the end-of-day job wrote the clock-out), absent (no punches and no leave — past days only, today's are not final), clock_skew, or all. Give `date`, or `from` and `to` (up to 31 days); it defaults to today.
         - find_pending_sign_offs lists days awaiting a sign-off (overtime that needs approval). sign_off_attendance signs off one person's day, which grants the overtime it shows; sign_off_pending_attendance signs off every pending day (optionally one person's, or a date range); reapply_attendance_rules re-judges recorded days in a range (at most 62 days) by today's schedules and policies. All three wait for the user's confirmation, and nobody signs off their own day.
         - Pass `employee` as a name or employee number.
         TXT;
@@ -708,7 +710,7 @@ class AttendanceModule extends Module implements ContributesContext, ExplainsCon
             $out[] = ['missing_clock_out', $cell['first_in_at'] !== null ? 'In at '.OrganizationClock::local(CarbonImmutable::parse($cell['first_in_at']))->format('g:i A') : ''];
         }
 
-        foreach (['outside_geofence' => 'outside_geofence', 'auto_closed' => 'auto_closed', 'clock_skew' => 'clock_skew'] as $flag => $exception) {
+        foreach (['outside_geofence' => 'outside_geofence', 'off_network' => 'off_network', 'auto_closed' => 'auto_closed', 'clock_skew' => 'clock_skew'] as $flag => $exception) {
             if (in_array($flag, $flags, true)) {
                 $out[] = [$exception, ''];
             }

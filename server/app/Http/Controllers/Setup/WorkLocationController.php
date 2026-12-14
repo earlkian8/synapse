@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Setup;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Setup\WorkLocationNetworkRequest;
 use App\Http\Requests\Setup\WorkLocationPeopleRequest;
 use App\Http\Requests\Setup\WorkLocationRequest;
 use App\Models\WorkLocation;
@@ -62,6 +63,23 @@ class WorkLocationController extends Controller
         $this->workflow->setPeople($workLocation, $ids, $primary);
 
         return $this->respond(count($ids) === 1 ? '1 person is based here.' : count($ids).' people are based here.');
+    }
+
+    /**
+     * Set the site's office network (ADR 0119): the addresses and names it is
+     * given, the learned ones to forget, and how it learns.
+     */
+    public function network(WorkLocationNetworkRequest $request, WorkLocation $workLocation): RedirectResponse
+    {
+        $this->workflow->setNetwork(
+            $workLocation,
+            $request->entered(),
+            array_map('intval', $request->validated('forget')),
+            $request->boolean('learn_network_from_devices'),
+            $request->boolean('learn_network_from_punches'),
+        );
+
+        return $this->respond('Office network saved. Punches already made keep how they were judged.');
     }
 
     public function destroy(WorkLocation $workLocation): RedirectResponse

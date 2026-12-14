@@ -1,4 +1,4 @@
-import { Camera, Clock, MapPin, X } from 'lucide-react';
+import { Camera, Clock, MapPin, Wifi, WifiOff, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -7,7 +7,12 @@ import { cn } from '@/lib/utils';
 import { punch } from '../api';
 import { formatDuration, PUNCH_META } from '../constants';
 import { getCurrentPosition, useNow } from '../hooks/use-clock';
-import type { AttendanceRecord, MySchedule, PunchType } from '../types';
+import type {
+    AttendanceRecord,
+    MySchedule,
+    NetworkStatus,
+    PunchType,
+} from '../types';
 import { AttendanceStatusBadge } from './attendance-status-badge';
 
 type Props = {
@@ -16,6 +21,8 @@ type Props = {
     allowed: PunchType[];
     schedule: MySchedule;
     canClock: boolean;
+    /** Whether today's policy wants the office network, and whether this browser is on it (ADR 0119). */
+    network: NetworkStatus | null;
 };
 
 /** Accent classes for the big primary punch button, per punch type. */
@@ -32,6 +39,7 @@ export function ClockCard({
     allowed,
     schedule,
     canClock,
+    network,
 }: Props) {
     const now = useNow();
     // The clock the person keeps: their site's, when it keeps its own (ADR 0079).
@@ -169,6 +177,8 @@ export function ClockCard({
                             )}
                         </div>
 
+                        {network && <NetworkLine network={network} />}
+
                         <div className="flex gap-2">
                             <PrimaryButton
                                 type={nextExpected}
@@ -191,6 +201,31 @@ export function ClockCard({
                 )}
             </div>
         </div>
+    );
+}
+
+/**
+ * Whether this browser is on the office network, said before the punch
+ * rather than after a refusal (ADR 0119). Only shown when the policy asks.
+ */
+function NetworkLine({ network }: { network: NetworkStatus }) {
+    if (network.on_network === true) {
+        return (
+            <p className="inline-flex items-center gap-1.5 text-xs text-white/80">
+                <Wifi className="size-3.5 text-emerald-300" />
+                On the office network
+                {network.site ? ` at ${network.site}` : ''}
+            </p>
+        );
+    }
+
+    return (
+        <p className="flex items-start gap-1.5 rounded-lg bg-amber-400/20 px-2.5 py-2 text-xs text-white">
+            <WifiOff className="mt-px size-3.5 shrink-0" />
+            {network.on_network === false
+                ? 'You aren’t on the office network. Connect to the office Wi-Fi to clock in from here.'
+                : 'No office network is set up for your site yet, so a web punch can’t be checked. Ask HR.'}
+        </p>
     );
 }
 

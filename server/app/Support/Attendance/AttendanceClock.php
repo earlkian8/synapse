@@ -20,7 +20,6 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Symfony\Component\HttpFoundation\IpUtils;
 
 /**
  * The canonical punch engine. Every clock action — web self-service, the mobile
@@ -51,8 +50,9 @@ use Symfony\Component\HttpFoundation\IpUtils;
  *
  * **It enforces the day's policy on every punch** (ADR 0040). A person on the
  * web, the phone or a kiosk (ADR 0092), or HR entering for them, is held to it —
- * where they may punch from, from which address, with a photo, inside the
- * fence — and to the day's order ("you're already clocked in") ({@see capture()}).
+ * where they may punch from, with a photo, on site by the fence or the office
+ * network (ADR 0119) — and to the day's order ("you're already clocked in")
+ * ({@see capture()}).
  */
 class AttendanceClock
 {
@@ -97,16 +97,18 @@ class AttendanceClock
      *     what was recorded the first time, and records nothing.
      *  2. The work date and the day are found as for any punch.
      *  3. **The day's policy is enforced**: where they may punch from, how old a
-     *     queued punch may be, the day's order, the web address allowlist, the
-     *     photo, and — in `block` mode — the fence. A refused punch writes
-     *     nothing.
+     *     queued punch may be, the day's order, the office network for a web
+     *     punch, the photo, and — in `block` mode — being on site. A refused
+     *     punch writes nothing.
      *  4. **The punch is placed**: the nearest work location, the distance and
-     *     whether it was on site, kept on the punch whatever the policy says.
+     *     whether it was inside the fence; the address it came from and whether
+     *     that was an office network (ADR 0119). Kept on the punch whatever the
+     *     policy says.
      *  5. The punch is written and the day recomputed.
      *
      * Context keys, all optional: `source` (default `web`), `latitude`,
      * `longitude`, `accuracy`, `photo`, `note`, `recorded_by`, `punched_at`
-     * (default now), `ip` (a web punch's client address), `external_id`,
+     * (default now), `ip` (the address the punch came from), `external_id`,
      * `offline` (the time was stamped by a phone that was offline) and `sent_at`
      * (the phone's clock when it sent the punch, to measure its skew), and
      * `kiosk` (the {@see AttendanceKiosk} a `kiosk` punch was made at, which
@@ -160,9 +162,13 @@ class AttendanceClock
             }
 
             $this->assertAllowedAt($record, $type, $at, $rules->timezone);
-            $this->assertCaptureRules($policy, $source, $context);
 
-            $placement = $this->place($employee, $policy, $source, $context);
+            $locations = $this->fenceOf($employee, $source);
+            $network = $this->network($locations, $source, $context, $offline);
+
+            $this->assertCaptureRules($policy, $source, $context, $network);
+
+            $placement = $this->place($locations, $policy, $source, $context, $network);
 
             if (! $record->exists) {
                 $record->save();
@@ -180,6 +186,7 @@ class AttendanceClock
                 'longitude' => $context['longitude'] ?? null,
                 'accuracy' => $context['accuracy'] ?? null,
                 ...$placement,
+                ...$network,
                 'external_id' => $externalId,
                 'device_punched_at' => $offline ? $at : null,
                 'received_at' => $receivedAt,
@@ -188,6 +195,10 @@ class AttendanceClock
                 'note' => $context['note'] ?? null,
                 'recorded_by' => $context['recorded_by'] ?? null,
             ]);
+
+            // Two people punching from one address inside the fence teach the
+            // site its address, where it learns that way (ADR 0119).
+            app(OfficeNetworks::class)->learnFromPunch($punch);
 
             $this->refresh($record);
 
@@ -894,24 +905,29 @@ class AttendanceClock
     }
 
     /**
-     * The policy's rules about how a person punches (ADR 0040): a web punch from
-     * an allowed address, and a photo of the person where one is taken.
+     * The policy's rules about how a person punches (ADR 0040): a web punch
+     * from the office network, and a photo of the person where one is taken.
+     *
+     * The office network for the web is its own rule, whatever the policy says
+     * about being on site (ADR 0119): a laptop's browser rarely knows where it
+     * is, so the network is the only proof it has. It refuses even when the
+     * person's sites have no network yet — a rule somebody turned on to keep
+     * the web in the office does not quietly let it out.
      *
      * The phone app takes no photo (ADR 0117), so the policy's photo is asked
      * only of a kiosk and of a QR code scanned in a browser.
      *
      * @param  array<string, mixed>  $context
+     * @param  array{on_network: ?bool}  $network
      *
      * @throws AttendancePunchException
      */
-    private function assertCaptureRules(AttendancePolicySettings $policy, string $source, array $context): void
+    private function assertCaptureRules(AttendancePolicySettings $policy, string $source, array $context, array $network): void
     {
-        if ($source === 'web' && $policy->webIpAllowlist !== []) {
-            $ip = (string) ($context['ip'] ?? '');
-
-            if ($ip === '' || ! IpUtils::checkIp($ip, $policy->webIpAllowlist)) {
-                throw new AttendancePunchException('Web punches are only accepted from the office network. Punch from there, or from the mobile app.');
-            }
+        if ($source === 'web' && $policy->webRequiresNetwork && $network['on_network'] !== true) {
+            throw new AttendancePunchException($network['on_network'] === null
+                ? 'Web punches need the office network, and none is set up for your site yet. Punch from the mobile app, or ask HR to add the office network in Company Setup → Locations.'
+                : 'Web punches are only accepted from the office network. Punch from there, or from the mobile app.');
         }
 
         if ($source === 'qr' && ($context['client'] ?? 'app') === 'browser' && $policy->selfieRequired && blank($context['photo'] ?? null)) {
@@ -925,36 +941,89 @@ class AttendanceClock
     }
 
     /**
+     * The sites a punch is judged against: the person's fence
+     * ({@see WorkLocation::fenceFor()}), for the sources that are placed at
+     * all — the ones that report where they were, and a kiosk. HR's entry is
+     * placed nowhere.
+     *
+     * @return EloquentCollection<int, WorkLocation>
+     */
+    private function fenceOf(Employee $employee, string $source): EloquentCollection
+    {
+        return $source === 'kiosk' || in_array($source, AttendancePunch::LOCATED_SOURCES, true)
+            ? WorkLocation::fenceFor($employee)
+            : new EloquentCollection;
+    }
+
+    /**
+     * The network a punch came through (ADR 0119): its address, the network
+     * that is matched by, and — for a source a person punches from themselves
+     * — whether it was one of their sites' office networks
+     * ({@see OfficeNetworks::check()}). Null where none of their sites has
+     * one: nothing to check against.
+     *
+     * A punch the phone queued offline arrived from wherever the phone next
+     * found a connection, so it is not shown to be on the office network,
+     * whatever address it came from.
+     *
+     * @param  EloquentCollection<int, WorkLocation>  $locations
+     * @param  array<string, mixed>  $context
+     * @return array{ip_address: ?string, ip_network: ?string, on_network: ?bool, network_location_id: ?int}
+     */
+    private function network(EloquentCollection $locations, string $source, array $context, bool $offline): array
+    {
+        $ip = OfficeNetworks::plain(isset($context['ip']) ? (string) $context['ip'] : null);
+        $facts = [
+            'ip_address' => $ip,
+            'ip_network' => OfficeNetworks::key($ip),
+            'on_network' => null,
+            'network_location_id' => null,
+        ];
+
+        if (! in_array($source, AttendancePunch::LOCATED_SOURCES, true)) {
+            return $facts;
+        }
+
+        $verdict = app(OfficeNetworks::class)->check($locations, $offline ? null : $ip);
+
+        return $verdict === null ? $facts : [
+            ...$facts,
+            'on_network' => $verdict->onNetwork,
+            'network_location_id' => $verdict->location?->id,
+        ];
+    }
+
+    /**
      * Where a punch was: the nearest work location, the distance to it, and
-     * whether it counted as on site ({@see GeofenceCheck}). Only a web or phone
-     * punch reports a position; a kiosk's is where it stands
+     * whether it was inside the fence ({@see GeofenceCheck}). Only a web,
+     * phone or QR punch reports a position; a kiosk's is where it stands
      * ({@see placeAtKiosk()}); HR's entry is placed nowhere.
      *
      * The facts are kept whatever the policy's mode, so a reviewer can always
-     * see where somebody punched. The mode decides what they mean:
+     * see where somebody punched. Whether the punch was **on site** is the
+     * policy's verdict over the fence and the office network
+     * ({@see AttendancePolicySettings::onSite()}, ADR 0119), and the mode
+     * decides what that means:
      *
      *  - `off` — nothing is flagged or refused.
-     *  - `flag` — a punch not shown to be on site (outside, or with no position
-     *    at all) is accepted, and the evaluator flags the day.
-     *  - `block` — such a punch is refused, naming the nearest site and how far
-     *    off it was.
+     *  - `flag` — a punch not shown to be on site (outside, with no position
+     *    at all, off the office network) is accepted, and the evaluator flags
+     *    the day.
+     *  - `block` — such a punch is refused, saying what was missing: how far
+     *    from the nearest site it was, or that it was not on the office network.
      *
      * A company with no locations has nothing to check against, so nothing is.
      *
+     * @param  EloquentCollection<int, WorkLocation>  $locations  The person's fence.
      * @param  array<string, mixed>  $context
+     * @param  array{on_network: ?bool}  $network
      * @return array{work_location_id: ?int, distance_meters: ?int, within_geofence: ?bool}
      *
      * @throws AttendancePunchException
      */
-    private function place(Employee $employee, AttendancePolicySettings $policy, string $source, array $context): array
+    private function place(EloquentCollection $locations, AttendancePolicySettings $policy, string $source, array $context, array $network): array
     {
         $unplaced = ['work_location_id' => null, 'distance_meters' => null, 'within_geofence' => null];
-
-        if ($source !== 'kiosk' && ! in_array($source, AttendancePunch::LOCATED_SOURCES, true)) {
-            return $unplaced;
-        }
-
-        $locations = WorkLocation::fenceFor($employee);
 
         if ($locations->isEmpty()) {
             return $unplaced;
@@ -973,16 +1042,60 @@ class AttendanceClock
 
         $placement = $verdict !== null
             ? ['work_location_id' => $verdict->location->id, 'distance_meters' => $verdict->distanceMeters, 'within_geofence' => $verdict->inside]
-            // No position while the policy checks one: not shown to be on site.
-            : [...$unplaced, 'within_geofence' => $policy->geofence === 'off' ? null : false];
+            // No position while the policy checks one: not shown to be inside.
+            : [...$unplaced, 'within_geofence' => $policy->checksLocation() ? false : null];
 
-        if ($policy->geofence !== 'block' || $placement['within_geofence'] !== false) {
+        if ($policy->geofence !== 'block' || $policy->onSite($placement['within_geofence'], $network['on_network']) !== false) {
             return $placement;
         }
 
-        throw new AttendancePunchException($verdict === null
-            ? 'Your attendance policy needs to know you are on site. Turn on location and try again.'
-            : 'You are '.self::distance($verdict->distanceMeters).' from '.$verdict->location->name.'. Punches have to be made on site.');
+        throw new AttendancePunchException($this->offSite(
+            $policy,
+            $verdict,
+            $network['on_network'],
+            $locations,
+            (bool) ($context['offline'] ?? false),
+        ));
+    }
+
+    /**
+     * Why a punch was refused as off site, in words: what was missing — the
+     * fence, the office network, or both — and what to do about it.
+     *
+     * @param  EloquentCollection<int, WorkLocation>  $locations  The person's fence, its networks loaded.
+     */
+    private function offSite(AttendancePolicySettings $policy, ?GeofenceVerdict $verdict, ?bool $onNetwork, EloquentCollection $locations, bool $offline): string
+    {
+        $fenceMissed = $policy->checksLocation();
+        $networkMissed = $policy->checksNetwork() && $onNetwork === false;
+
+        if ($fenceMissed && $verdict !== null && $verdict->inside) {
+            $fenceMissed = false;
+        }
+
+        if (! $networkMissed) {
+            return $verdict === null
+                ? 'Your attendance policy needs to know you are on site. Turn on location and try again.'
+                : 'You are '.self::distance($verdict->distanceMeters).' from '.$verdict->location->name.'. Punches have to be made on site.';
+        }
+
+        if ($offline) {
+            return 'This punch was saved while the phone was offline, so it can’t be shown to be on the office network. Ask HR to enter it instead.';
+        }
+
+        $sites = $locations
+            ->filter(fn (WorkLocation $location): bool => $location->relationLoaded('networks') && $location->networks->isNotEmpty())
+            ->pluck('name')
+            ->values();
+        $network = $sites->count() === 1 ? "the office network at {$sites->first()}" : 'an office network';
+
+        if (! $fenceMissed) {
+            return "You aren’t connected to {$network}. Connect to the office Wi-Fi and try again.";
+        }
+
+        return $verdict === null
+            ? "Your attendance policy needs to know you are on site. Connect to {$network}, or turn on location, and try again."
+            : 'You are '.self::distance($verdict->distanceMeters).' from '.$verdict->location->name." and not connected to {$network}. Punches have to be made on site.";
     }
 
     /**

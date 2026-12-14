@@ -119,12 +119,14 @@ class AttendancePolicyRequest extends FormRequest
             "{$prefix}.capture.allowed_sources.*" => ['string', Rule::in(AttendancePunch::CAPTURE_SOURCES)],
             "{$prefix}.capture.selfie_required" => ['required', 'boolean'],
             "{$prefix}.capture.geofence" => ['required', Rule::in(AttendancePolicySettings::GEOFENCE_MODES)],
-            "{$prefix}.capture.web_ip_allowlist" => ['nullable', 'array', 'max:50'],
-            "{$prefix}.capture.web_ip_allowlist.*" => ['string', 'max:64', function (string $attribute, mixed $value, \Closure $fail): void {
-                if (! self::isAddressOrRange((string) $value)) {
-                    $fail('Each allowed address must be an IP address, or a range such as 203.0.113.0/24.');
-                }
-            }],
+            // What shows a punch was on site, and whether a web punch needs the
+            // office network (ADR 0119). The networks themselves are the sites'.
+            // Optional so a client that predates them still posts a valid
+            // document; the defaults fill them.
+            "{$prefix}.capture.on_site_checks" => ['sometimes', 'array', 'min:1'],
+            "{$prefix}.capture.on_site_checks.*" => ['string', 'distinct', Rule::in(AttendancePolicySettings::ON_SITE_CHECKS)],
+            "{$prefix}.capture.on_site_match" => ['sometimes', Rule::in(AttendancePolicySettings::ON_SITE_MATCHES)],
+            "{$prefix}.capture.web_requires_network" => ['sometimes', 'boolean'],
             // Optional so a client that predates them (the setup wizard's saved
             // draft) still posts a valid document; the defaults fill them.
             "{$prefix}.capture.offline_window_hours" => ['sometimes', 'integer', 'min:1', 'max:720'],
@@ -221,27 +223,8 @@ class AttendancePolicyRequest extends FormRequest
         return [
             'name.unique' => 'There is already a policy with that name.',
             'settings.capture.allowed_sources.min' => 'Allow at least one way to punch.',
+            'settings.capture.on_site_checks.min' => 'Choose at least one way to tell somebody is on site.',
             'settings.night.end.different' => 'The night window has to end at a different time from when it starts.',
         ];
-    }
-
-    /**
-     * An IP address, or a CIDR range of one.
-     */
-    private static function isAddressOrRange(string $value): bool
-    {
-        [$address, $bits] = array_pad(explode('/', trim($value), 2), 2, null);
-
-        if (filter_var($address, FILTER_VALIDATE_IP) === false) {
-            return false;
-        }
-
-        if ($bits === null) {
-            return true;
-        }
-
-        $max = filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false ? 128 : 32;
-
-        return ctype_digit($bits) && (int) $bits <= $max;
     }
 }

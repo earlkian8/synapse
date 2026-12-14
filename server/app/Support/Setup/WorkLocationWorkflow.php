@@ -6,6 +6,7 @@ use App\Http\Requests\Setup\WorkLocationPeopleRequest;
 use App\Http\Requests\Setup\WorkLocationRequest;
 use App\Models\AttendancePunch;
 use App\Models\WorkLocation;
+use App\Models\WorkLocationNetwork;
 use App\Support\ActivityLogger;
 use Illuminate\Support\Facades\DB;
 
@@ -118,6 +119,62 @@ class WorkLocationWorkflow
         $this->log('updated', "Stopped basing {$count} ".str('person')->plural($count)." at \"{$location->name}\"{$channel}", $location, [
             'employees' => $count,
         ]);
+    }
+
+    /**
+     * Set a site's office network, whole (ADR 0119) — the Locations screen's
+     * network dialog. The addresses and names given here replace the ones it
+     * was given before; the learned addresses named in `$forget` are
+     * forgotten (one a device still reports comes back the next time it is
+     * seen, unless the site stops learning from devices); and the site says
+     * whether it learns from its devices and from agreeing punches.
+     *
+     * A punch already judged keeps its verdict.
+     *
+     * @param  list<array{kind: string, value: string, label: ?string}>  $entered
+     * @param  list<int>  $forget  Ids of learned addresses.
+     */
+    public function setNetwork(WorkLocation $location, array $entered, array $forget, bool $learnFromDevices, bool $learnFromPunches, string $channel = ''): void
+    {
+        DB::transaction(function () use ($location, $entered, $forget, $learnFromDevices, $learnFromPunches): void {
+            $kept = collect($entered)->map(fn (array $network): string => $network['kind'].'|'.$network['value'])->all();
+
+            $location->networks()
+                ->whereIn('kind', WorkLocationNetwork::ENTERED_KINDS)
+                ->get()
+                ->reject(fn (WorkLocationNetwork $network): bool => in_array($network->kind.'|'.$network->value, $kept, true))
+                ->each(fn (WorkLocationNetwork $network) => $network->delete());
+
+            foreach ($entered as $network) {
+                $row = $location->networks()->firstOrNew(['kind' => $network['kind'], 'value' => $network['value']]);
+                $row->label = $network['label'];
+                $row->created_by ??= auth()->id();
+                $row->save();
+            }
+
+            if ($forget !== []) {
+                $location->networks()->where('kind', 'learned')->whereIn('id', $forget)->delete();
+            }
+
+            $location->update([
+                'learn_network_from_devices' => $learnFromDevices,
+                'learn_network_from_punches' => $learnFromPunches,
+            ]);
+        });
+
+        $addresses = count(array_filter($entered, fn (array $network): bool => $network['kind'] === 'address'));
+        $names = count($entered) - $addresses;
+        $learning = array_filter([$learnFromDevices ? 'its devices' : null, $learnFromPunches ? 'agreeing punches' : null]);
+
+        $this->log('updated', "Set the office network of \"{$location->name}\" ({$addresses} ".str('address')->plural($addresses).", {$names} ".str('name')->plural($names)
+            .($learning !== [] ? '; learning from '.implode(' and ', $learning) : '; not learning').')'
+            .$channel, $location, [
+                'addresses' => $addresses,
+                'hostnames' => $names,
+                'forgotten' => count($forget),
+                'learn_from_devices' => $learnFromDevices,
+                'learn_from_punches' => $learnFromPunches,
+            ]);
     }
 
     /**

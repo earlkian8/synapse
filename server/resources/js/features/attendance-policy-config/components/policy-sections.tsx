@@ -19,7 +19,12 @@ import {
     SOURCE_LABELS,
     topicSummaries,
 } from '../constants';
-import type { PolicySettings, PunchSource, RoundingMode } from '../types';
+import type {
+    OnSiteCheck,
+    PolicySettings,
+    PunchSource,
+    RoundingMode,
+} from '../types';
 import {
     DurationBlank,
     NumberBlank,
@@ -75,7 +80,9 @@ const TOPIC_ERRORS: Record<RuleTopicKey, string[]> = {
         'settings.capture.allowed_sources',
         'settings.capture.selfie_required',
         'settings.capture.geofence',
-        'settings.capture.web_ip_allowlist',
+        'settings.capture.on_site_checks',
+        'settings.capture.on_site_match',
+        'settings.capture.web_requires_network',
         'settings.reminders.',
         'settings.missing_clock_out.',
     ],
@@ -260,7 +267,6 @@ export function PolicySections({
                                 s={s}
                                 onChange={onChange}
                                 error={error}
-                                errors={errors}
                                 sources={sources}
                             />
                         )}
@@ -798,9 +804,8 @@ function ClockingRules({
     s,
     onChange,
     error,
-    errors,
     sources,
-}: RulesProps & { errors: Record<string, string>; sources: PunchSource[] }) {
+}: RulesProps & { sources: PunchSource[] }) {
     const capture = s.capture;
     const allowed = capture.allowed_sources;
     const toggle = (source: PunchSource, on: boolean) =>
@@ -816,9 +821,13 @@ function ClockingRules({
         allowed.includes('qr') &&
         !allowed.includes('mobile') &&
         !allowed.includes('web');
-    const [networks, setNetworks] = useState(
-        capture.web_ip_allowlist.length > 0,
-    );
+    const checks = capture.on_site_checks;
+    const toggleCheck = (check: OnSiteCheck, on: boolean) =>
+        onChange('capture', {
+            on_site_checks: on
+                ? [...checks, check]
+                : checks.filter((item) => item !== check),
+        });
 
     return (
         <>
@@ -828,9 +837,10 @@ function ClockingRules({
                 </legend>
                 <div className="grid gap-2 sm:grid-cols-2">
                     {sources.map((source) => (
-                        <SourceCard
+                        <CheckCard
                             key={source}
-                            source={source}
+                            label={SOURCE_LABELS[source]}
+                            description={SOURCE_DESCRIPTIONS[source]}
                             checked={allowed.includes(source)}
                             onCheckedChange={(on) => toggle(source, on)}
                         />
@@ -871,48 +881,88 @@ function ClockingRules({
                 options={[
                     {
                         value: 'off',
-                        label: 'Anywhere — location isn’t checked',
+                        label: 'Anywhere — nobody checks where they are',
                     },
                     {
                         value: 'flag',
-                        label: 'Anywhere, but flag punches made away from your sites',
+                        label: 'Anywhere, but flag punches not shown to be on site',
                         hint: 'A flagged day waits on the attendance board for someone to approve it.',
                     },
                     {
                         value: 'block',
-                        label: 'Only at your sites — punches from elsewhere are refused',
-                        hint: 'Phones, QR stations and kiosks must be inside a site. Punches that share no location are refused too.',
+                        label: 'Only on site — punches not shown to be on site are refused',
+                        hint: 'Phones and QR scans must be shown to be on site, and kiosks must stand on the person’s own site.',
                     },
                 ]}
             />
             {capture.geofence !== 'off' && (
-                <p className="-mt-1 pb-3.5 pl-[1.8rem] text-[0.8125rem] text-muted-foreground">
-                    Sites and their boundaries are set in Company Setup →
-                    Locations.
-                </p>
+                <fieldset className="-mt-1 pb-3.5 pl-[1.8rem]">
+                    <legend className="mb-2 text-[0.9375rem] font-medium">
+                        A punch is on site when…
+                    </legend>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                        <CheckCard
+                            label="The phone is inside a site’s fence"
+                            description="Its location, from GPS. Weak indoors, and on laptops."
+                            checked={checks.includes('location')}
+                            onCheckedChange={(on) =>
+                                toggleCheck('location', on)
+                            }
+                        />
+                        <CheckCard
+                            label="It comes through the office network"
+                            description="The site’s internet connection — the office Wi-Fi. Not mobile data."
+                            checked={checks.includes('network')}
+                            onCheckedChange={(on) => toggleCheck('network', on)}
+                        />
+                    </div>
+                    <InputError
+                        message={error('capture', 'on_site_checks')}
+                        className="mt-1.5"
+                    />
+                    {checks.length > 1 && (
+                        <div className="mt-3">
+                            <Options
+                                question="With both…"
+                                value={capture.on_site_match}
+                                onChange={(on_site_match) =>
+                                    onChange('capture', { on_site_match })
+                                }
+                                options={[
+                                    {
+                                        value: 'any',
+                                        label: 'either one is enough',
+                                        hint: 'Someone on mobile data inside the fence, or on the office Wi-Fi with a weak GPS signal indoors, is on site.',
+                                    },
+                                    {
+                                        value: 'all',
+                                        label: 'both have to agree',
+                                        hint: 'The strictest. A phone on mobile data is never on site.',
+                                    },
+                                ]}
+                            />
+                        </div>
+                    )}
+                    <p className="mt-2 text-[0.8125rem] text-muted-foreground">
+                        Each site’s fence and office network are set in Company
+                        Setup → Locations.
+                        {checks.includes('network') &&
+                            ' A site can learn its network’s address by itself, so it keeps working when your internet provider changes it.'}
+                    </p>
+                </fieldset>
             )}
 
             {allowed.includes('web') && (
                 <Rule
-                    checked={networks}
-                    onCheckedChange={(on) => {
-                        setNetworks(on);
-
-                        if (!on) {
-                            onChange('capture', { web_ip_allowlist: [] });
-                        }
-                    }}
-                    sentence="Accept web punches only from your office network."
+                    checked={capture.web_requires_network}
+                    onCheckedChange={(web_requires_network) =>
+                        onChange('capture', { web_requires_network })
+                    }
+                    sentence="Accept web punches only from the office network."
+                    hint="A laptop’s browser rarely knows where it is, so its connection is the proof. Each site’s office network is set in Company Setup → Locations."
                     offHint="A browser on any network can clock in."
-                >
-                    <NetworkList
-                        value={capture.web_ip_allowlist}
-                        onChange={(web_ip_allowlist) =>
-                            onChange('capture', { web_ip_allowlist })
-                        }
-                        errors={errors}
-                    />
-                </Rule>
+                    error={error('capture', 'web_requires_network')}
+                />
             )}
 
             <ThresholdRule
@@ -975,12 +1025,15 @@ function ClockingRules({
     );
 }
 
-function SourceCard({
-    source,
+/** One of several things a rule can tick: a way to punch, a proof of being on site. */
+function CheckCard({
+    label,
+    description,
     checked,
     onCheckedChange,
 }: {
-    source: PunchSource;
+    label: ReactNode;
+    description: ReactNode;
     checked: boolean;
     onCheckedChange: (checked: boolean) => void;
 }) {
@@ -1003,63 +1056,12 @@ function SourceCard({
                 className="mt-0.5 data-[state=checked]:border-[#0a8b91] data-[state=checked]:bg-[#0a8b91]"
             />
             <span className="min-w-0">
-                <span className="block text-sm font-medium">
-                    {SOURCE_LABELS[source]}
-                </span>
+                <span className="block text-sm font-medium">{label}</span>
                 <span className="block text-[0.8125rem] leading-snug text-muted-foreground">
-                    {SOURCE_DESCRIPTIONS[source]}
+                    {description}
                 </span>
             </span>
         </label>
-    );
-}
-
-/** Office networks a web punch may come from — one address or range per line. */
-function NetworkList({
-    value,
-    onChange,
-    errors,
-}: {
-    value: string[];
-    onChange: (value: string[]) => void;
-    errors: Record<string, string>;
-}) {
-    const id = useId();
-    const [text, setText] = useState(value.join('\n'));
-    const messages = Object.entries(errors)
-        .filter(([key]) => key.startsWith('settings.capture.web_ip_allowlist'))
-        .map(([, message]) => message);
-
-    return (
-        <div>
-            <label htmlFor={id} className="mb-1.5 block text-sm">
-                Your office’s internet addresses
-            </label>
-            <textarea
-                id={id}
-                rows={3}
-                value={text}
-                onChange={(event) => {
-                    setText(event.target.value);
-                    onChange(
-                        event.target.value
-                            .split(/[\n,]/)
-                            .map((line) => line.trim())
-                            .filter(Boolean),
-                    );
-                }}
-                placeholder={'203.0.113.10\n198.51.100.0/24'}
-                className="flex w-full max-w-sm rounded-md border border-input bg-transparent px-3 py-2 font-mono text-xs shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-            />
-            <p className="mt-1.5 text-[0.8125rem] text-muted-foreground">
-                One per line. Ask your IT team, or search “what is my IP” from
-                the office.{' '}
-                {value.length === 0 && 'Until you add one, any network works.'}
-            </p>
-            {messages.slice(0, 1).map((message) => (
-                <InputError key={message} message={message} />
-            ))}
-        </div>
     );
 }
 

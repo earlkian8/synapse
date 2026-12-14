@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Collection as SupportCollection;
 
@@ -25,6 +26,11 @@ use Illuminate\Support\Collection as SupportCollection;
  * sit between the department and the organisation in the precedence chains
  * ({@see ShiftResolver}, {@see PolicyResolver}), read from somebody's primary
  * location.
+ *
+ * A site can also be known by its internet connection (ADR 0119): the office
+ * networks a punch can come through to count as on site
+ * ({@see WorkLocationNetwork}), learned from its own kiosk and QR screen unless
+ * told not to.
  *
  * Archived rather than hard-deleted, like the other Company Setup catalogues,
  * so a punch that names one still says where it was.
@@ -44,6 +50,15 @@ class WorkLocation extends Model
     /** The most corners a shape may have. */
     public const MAX_POLYGON_POINTS = 50;
 
+    /**
+     * A new site learns its office network from its own devices, and not from
+     * punches, until told otherwise (ADR 0119) — as the columns default.
+     */
+    protected $attributes = [
+        'learn_network_from_devices' => true,
+        'learn_network_from_punches' => false,
+    ];
+
     protected $fillable = [
         'organization_id',
         'name',
@@ -54,6 +69,8 @@ class WorkLocation extends Model
         'fence_type',
         'polygon',
         'timezone',
+        'learn_network_from_devices',
+        'learn_network_from_punches',
         'default_work_schedule_id',
         'attendance_policy_id',
         'is_active',
@@ -67,6 +84,8 @@ class WorkLocation extends Model
             'radius_meters' => 'integer',
             'polygon' => 'array',
             'is_active' => 'boolean',
+            'learn_network_from_devices' => 'boolean',
+            'learn_network_from_punches' => 'boolean',
         ];
     }
 
@@ -82,6 +101,17 @@ class WorkLocation extends Model
         return $this->belongsToMany(Employee::class, 'employee_work_locations')
             ->withPivot('is_primary')
             ->withTimestamps();
+    }
+
+    /**
+     * The internet connections its people punch through (ADR 0119): addresses
+     * given by hand, dynamic DNS names, and addresses it learned.
+     *
+     * @return HasMany<WorkLocationNetwork, $this>
+     */
+    public function networks(): HasMany
+    {
+        return $this->hasMany(WorkLocationNetwork::class);
     }
 
     /**

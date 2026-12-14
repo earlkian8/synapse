@@ -10,6 +10,7 @@ import {
     ShieldAlert,
     Trash2,
     Users,
+    Wifi,
 } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -40,6 +41,7 @@ import { locationRoutes } from '../routes';
 import type { LocationsPageProps, WorkLocation } from '../types';
 import { SitesMap } from './fence-map';
 import { LocationFormModal } from './location-form-modal';
+import { LocationNetworkDialog } from './location-network-dialog';
 import { LocationPeopleDialog } from './location-people-dialog';
 
 type ConfirmConfig = {
@@ -65,6 +67,8 @@ export function LocationsManager({
     archivedLocations,
     options,
     checkingPolicies,
+    networkPolicies,
+    connection,
     can,
     heading,
 }: Props) {
@@ -73,6 +77,10 @@ export function LocationsManager({
         location: WorkLocation | null;
     }>({ open: false, location: null });
     const [people, setPeople] = useState<{
+        open: boolean;
+        location: WorkLocation | null;
+    }>({ open: false, location: null });
+    const [network, setNetwork] = useState<{
         open: boolean;
         location: WorkLocation | null;
     }>({ open: false, location: null });
@@ -99,6 +107,17 @@ export function LocationsManager({
     const noSiteYet =
         checkingPolicies.length > 0 &&
         !locations.some((location) => location.is_active);
+    // A policy wants the office network, but no active site has one to check
+    // against (ADR 0119).
+    const noNetworkYet =
+        !noSiteYet &&
+        networkPolicies.length > 0 &&
+        !locations.some(
+            (location) =>
+                location.is_active &&
+                (location.networks ?? []).some((item) => item.trusted),
+        );
+    const webOnly = networkPolicies.filter((policy) => policy.mode === 'web');
 
     return (
         <>
@@ -150,6 +169,23 @@ export function LocationsManager({
                 </div>
             )}
 
+            {noNetworkYet && (
+                <div className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
+                    <Wifi className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <p>
+                        {networkPolicies
+                            .map((policy) => `“${policy.name}”`)
+                            .join(', ')}{' '}
+                        {networkPolicies.length === 1 ? 'checks' : 'check'} the
+                        office network, but no site has one yet.{' '}
+                        {webOnly.length > 0 &&
+                            `Until one does, web punches under ${webOnly.map((policy) => `“${policy.name}”`).join(', ')} are refused. `}
+                        Open a site’s menu and choose Office network to add its
+                        address, or let it learn the address.
+                    </p>
+                </div>
+            )}
+
             {locations.length === 0 ? (
                 <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-sidebar-border/70 bg-card/50 px-5 py-8 dark:border-sidebar-border">
                     <p className="max-w-xl text-sm text-muted-foreground">
@@ -189,6 +225,7 @@ export function LocationsManager({
                                     <TableHead>Site</TableHead>
                                     <TableHead>Fence</TableHead>
                                     <TableHead>Clock</TableHead>
+                                    <TableHead>Network</TableHead>
                                     <TableHead className="text-right">
                                         People
                                     </TableHead>
@@ -220,6 +257,9 @@ export function LocationsManager({
                                         }
                                         onPeople={() =>
                                             setPeople({ open: true, location })
+                                        }
+                                        onNetwork={() =>
+                                            setNetwork({ open: true, location })
                                         }
                                         onArchive={() =>
                                             askConfirm({
@@ -313,6 +353,15 @@ export function LocationsManager({
                 organizationTimezone={options.organizationTimezone}
             />
 
+            <LocationNetworkDialog
+                location={network.location}
+                open={network.open}
+                onOpenChange={(open) =>
+                    setNetwork((prev) => ({ ...prev, open }))
+                }
+                connection={connection}
+            />
+
             <LocationPeopleDialog
                 location={people.location}
                 open={people.open}
@@ -348,6 +397,7 @@ function LocationRow({
     onSelect,
     onEdit,
     onPeople,
+    onNetwork,
     onArchive,
 }: {
     location: WorkLocation;
@@ -357,6 +407,7 @@ function LocationRow({
     onSelect: () => void;
     onEdit: () => void;
     onPeople: () => void;
+    onNetwork: () => void;
     onArchive: () => void;
 }) {
     const defaults = [
@@ -413,6 +464,9 @@ function LocationRow({
                     </span>
                 )}
             </TableCell>
+            <TableCell className="whitespace-nowrap">
+                <NetworkSummary location={location} />
+            </TableCell>
             <TableCell className="text-right tabular-nums">
                 {location.employees_count}
             </TableCell>
@@ -434,6 +488,10 @@ function LocationRow({
                                 <Users className="size-4" />
                                 People based here
                             </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={onNetwork}>
+                                <Wifi className="size-4" />
+                                Office network
+                            </DropdownMenuItem>
                             <DropdownMenuItem onSelect={onEdit}>
                                 <Pencil className="size-4" />
                                 Edit
@@ -451,5 +509,43 @@ function LocationRow({
                 </TableCell>
             )}
         </TableRow>
+    );
+}
+
+/**
+ * A site's office network in a cell (ADR 0119): what it was given and what it
+ * learned that still counts — "2 addresses · 1 learned" — or that it is only
+ * listening for one.
+ */
+function NetworkSummary({ location }: { location: WorkLocation }) {
+    const networks = location.networks ?? [];
+    const count = (kind: string) =>
+        networks.filter((item) => item.kind === kind && item.trusted).length;
+    const addresses = count('address');
+    const names = count('hostname');
+    const learned = count('learned');
+    const parts = [
+        addresses > 0 &&
+            `${addresses} ${addresses === 1 ? 'address' : 'addresses'}`,
+        names > 0 && `${names} ${names === 1 ? 'name' : 'names'}`,
+        learned > 0 && `${learned} learned`,
+    ].filter(Boolean);
+    const learning =
+        location.learn_network_from_devices ||
+        location.learn_network_from_punches;
+
+    if (parts.length === 0) {
+        return (
+            <span className="text-sm text-muted-foreground">
+                {learning ? 'Learning' : '—'}
+            </span>
+        );
+    }
+
+    return (
+        <span className="inline-flex items-center gap-1.5 text-sm">
+            <Wifi className="size-3.5 text-[#0a8b91] dark:text-[#0ABFBF]" />
+            {parts.join(' · ')}
+        </span>
     );
 }

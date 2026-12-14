@@ -120,8 +120,10 @@ class AttendanceController extends Controller
             'employee.department:id,name',
             'employee.position:id,title',
             'punches.recorder:id,first_name,middle_name,last_name,suffix',
-            // Where each punch was (ADR 0040), and the kiosk it was made at (ADR 0092).
+            // Where each punch was (ADR 0040), the office network it came
+            // through (ADR 0119), and the kiosk it was made at (ADR 0092).
             'punches.location:id,name,radius_meters,fence_type',
+            'punches.networkLocation:id,name,deleted_at',
             'punches.kiosk:id,name,deleted_at',
             'punches.qrStation:id,name,deleted_at',
             'replacedPunches',

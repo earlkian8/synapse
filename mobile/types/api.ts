@@ -107,6 +107,8 @@ export type Punch = {
   location?: { name: string; radius_meters: number; fence_type?: 'circle' | 'polygon' } | null;
   distance_meters?: number | null;
   within_geofence?: boolean | null;
+  /** Whether it came through an office network (ADR 0119); null when not checked. */
+  on_network?: boolean | null;
   /** The phone saved it offline and sent it later. */
   offline?: boolean;
 };
@@ -150,7 +152,17 @@ export type TodayResponse = {
    * How today's policy lets them punch from the app (ADR 0040, 0103): with the
    * clock button, by scanning a QR station, or both. Absent on a punch's answer.
    */
-  capture?: { mobile: boolean; qr: boolean; selfie_required: boolean };
+  capture?: {
+    mobile: boolean;
+    qr: boolean;
+    selfie_required: boolean;
+    /**
+     * Whether today's policy looks at the office network (ADR 0119), and whether
+     * this phone is on it now — null when the policy doesn't look; `on_network`
+     * null when no site has a network yet.
+     */
+    network?: { on_network: boolean | null; site: string | null } | null;
+  };
 };
 
 /** A QR station's code, scanned and accepted (ADR 0103). */

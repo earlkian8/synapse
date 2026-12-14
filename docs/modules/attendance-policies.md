@@ -122,8 +122,10 @@ are whole minutes; "off" is `null`.
 | **Reminders** | `clock_in_after_minutes` | off | Remind somebody who has not clocked in this many minutes into their shift (5–240), once per shift (ADR 0041). |
 | **Capture** | `allowed_sources` | all four | `web`, `mobile`, `kiosk`, `manual` — at least one. A punch from another source is refused (ADR 0040). A policy saved listing only the retired `biometric` reads as allowing every way (ADR 0054). The kiosk came back with ADR 0092; its migration added `kiosk` to every policy that allowed all three ways there were. |
 | | `selfie_required` | false | A mobile or kiosk punch without a photo is refused ("A photo with every app and kiosk punch"; ADR 0092). |
-| | `geofence` | `off` | `off` records where a web or mobile punch was; `flag` accepts one outside every fence and flags `outside_geofence`; `block` refuses it, naming the nearest site and the distance. See [Work Locations](./work-locations.md). |
-| | `web_ip_allowlist` | [] | IP addresses or CIDR ranges (up to 50). Empty allows any network. A web punch from elsewhere is refused; behind a proxy, set `TRUSTED_PROXIES`. |
+| | `geofence` | `off` | The on-site mode. `off` records where a web or mobile punch was and whether it came through an office network; `flag` accepts one that isn't on site and flags `outside_geofence` and/or `off_network`; `block` refuses it, naming the nearest site and the distance, or the network it needed. See [Work Locations](./work-locations.md). |
+| | `on_site_checks` | `[location]` | What shows a punch was on site (ADR 0119): `location` (inside a site's fence), `network` (through one of the person's sites' office networks), or both. At least one. A check that can't be applied (no fence drawn, no network set up) is skipped. |
+| | `on_site_match` | `any` | With both checks: `any` — either one is enough; `all` — both must hold. |
+| | `web_requires_network` | false | A web punch is accepted only from one of the person's sites' office networks. Refused, too, when none of them has a network yet. Behind a proxy, set `TRUSTED_PROXIES`. Replaces `web_ip_allowlist`, whose addresses the migration moved to the sites (a policy still carrying the old key with addresses reads as true). |
 | | `offline_window_hours` | 72 | How old a punch a phone queued offline may be when it arrives (1–720). Older is refused; HR enters it instead. |
 | | `max_clock_skew_minutes` | 10 | A phone's clock further off than this is accepted and flagged `clock_skew` (1–1440). |
 
@@ -173,7 +175,7 @@ forgiven. In order:
 7. **Thresholds** — on a working day only: absent (too late, too short), then half day.
 8. **Status and flags.** An open day is `incomplete`; otherwise late, then undertime, then
    present. The capture flags come from the punches (ADR 0040): `outside_geofence`,
-   `source_not_allowed` (a stricter policy re-applied to punches already recorded),
+   `off_network` (ADR 0119), `source_not_allowed` (a stricter policy re-applied to punches already recorded),
    `clock_skew` and `auto_closed`; and
    `missing_clock_out` on a day the end-of-day job closed while still open. Each of them
    but `missing_clock_out` puts the day to pending sign-off.

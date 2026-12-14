@@ -6,6 +6,7 @@ import {
     SplitSquareHorizontal,
     TimerOff,
     UserX,
+    WifiOff,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useMemo } from 'react';
@@ -117,6 +118,14 @@ export function ExceptionsTable({
                 tone: 'text-rose-600 bg-rose-500/10 dark:text-rose-400',
                 records: flagged('outside_geofence'),
                 detail: () => 'Not shown to be on site',
+            },
+            {
+                key: 'off-network',
+                title: 'Off the office network',
+                icon: WifiOff,
+                tone: 'text-rose-600 bg-rose-500/10 dark:text-rose-400',
+                records: flagged('off_network'),
+                detail: () => 'Not on an office network',
             },
             {
                 key: 'auto-closed',

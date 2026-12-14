@@ -160,12 +160,15 @@ three more hold the plan (see [scheduling tables](../database/scheduling-tables.
   `biometric`, and keeps it), the `attendance_kiosk_id` it was made at (ADR 0092), GPS
   (`latitude / longitude / accuracy`), an optional `photo` selfie, a `note`, and
   `recorded_by` (null when self-punched). What capture established (ADR 0040): the
-  nearest `work_location_id`, `distance_meters`, `within_geofence`; the phone's own
+  nearest `work_location_id`, `distance_meters`, `within_geofence`; the address it came
+  from (`ip_address`, `ip_network`), whether that is an office network (`on_network`)
+  and whose (`network_location_id`, ADR 0119); the phone's own
   `external_id` for a queued punch; `device_punched_at` (the phone's time for an offline
   punch), `received_at` and
   `clock_skew_seconds`. Soft-deleted when an edit replaces it.
-- **`work_locations`** / **`employee_work_locations`** — sites and their fences, and who
-  is based where ([Work Locations](./work-locations.md)).
+- **`work_locations`** / **`work_location_networks`** / **`employee_work_locations`** —
+  sites, their fences and office networks, and who is based where
+  ([Work Locations](./work-locations.md)).
 - **`work_schedule_days`**, **`employee_schedule_assignments`** and
   **`shift_roster_entries`** — a template's cycle, who works it over which dates, and the
   one-off overrides (ADR 0037).
@@ -239,12 +242,17 @@ under the same phone client id, resolve the work date, find the day (or build it
 the policy allows the
 source, an offline punch is inside its window, the transition is valid **at the instant
 given** (no double clock-in, no clock-out before clock-in, breaks only while clocked
-in — counting punches recorded after it), and the capture rules hold (the web IP
-allowlist, the mobile or kiosk photo). Then it **places** the punch — the nearest site, the
-distance and the fence verdict, refusing a person under a `block` geofence; a kiosk punch
-is placed at the kiosk's site (`placeAtKiosk()`, ADR 0092) — and only
-then saves the day, writes
-the punch and recomputes. **A refused punch writes nothing**, and keeps no photo either.
+in — counting punches recorded after it), and the capture rules hold (a web punch
+from the office network when the policy requires it, the kiosk or browser-QR photo).
+Before those, it judges the address the punch came from against the office networks
+of the person's sites (`OfficeNetworks::check()`, ADR 0119). Then it **places** the
+punch — the nearest site, the distance and the fence verdict — and refuses a person
+under a `block` geofence whose punch isn't on site by the policy's `on_site_checks` and
+`on_site_match` (`AttendancePolicySettings::onSite()`). The refusal names what was
+missing: the fence, the office network, or both. A kiosk punch is placed at the
+kiosk's site (`placeAtKiosk()`, ADR 0092). Only then does it save the day, write the
+punch (with its network columns) and recompute. After the write,
+`OfficeNetworks::learnFromPunch()` may learn the site's address from agreeing punches. **A refused punch writes nothing**, and keeps no photo either.
 **A policy's photo is asked only where a camera works** (ADR 0117): a kiosk, and a QR
 code scanned in a browser. A phone punch, and a QR punch from the app, are not refused
 for having none; `QrScans::punch()` passes the ticket's `client` (`app | browser`) to
@@ -319,7 +327,7 @@ never flagged absent.
 
 `approval_status` means *needs sign-off* and is derived on every evaluation: `pending`
 while the day carries a review flag (`unapproved_overtime`, `outside_geofence`,
-`source_not_allowed`, `clock_skew`, `auto_closed`),
+`off_network`, `source_not_allowed`, `clock_skew`, `auto_closed`),
 `approved` once signed off, null otherwise. **Sign off** (`attendance.manage`) grants the
 day's overtime as it stands (`signed_off_overtime_minutes`); the evaluator reads it back
 as `DayContext::grantedOvertimeMinutes` on every evaluation, so it survives a recompute

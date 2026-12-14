@@ -8,6 +8,7 @@ use App\Models\AttendancePunch;
 use App\Models\Employee;
 use App\Models\User;
 use App\Models\WorkLocation;
+use App\Models\WorkLocationNetwork;
 use App\Models\WorkSchedule;
 use App\Services\Assistant\Contracts\ContributesTopicContext;
 use App\Services\Assistant\Contracts\ExplainsConsequences;
@@ -37,6 +38,10 @@ use Illuminate\Support\Str;
  * - **Creating a site, and moving its pin.** A fence is a point on a map; a
  *   point the model made up, under a policy that blocks punches off site, would
  *   refuse everybody's punches. The map is where a site is placed and checked.
+ * - **Its office network** (ADR 0119). An address is network configuration,
+ *   and one the model got wrong would refuse everybody's punches as surely as
+ *   a wrong pin. Read-outs say what the site has and how it learns, never the
+ *   addresses.
  * - **Permanent deletion.**
  *
  * Editing a site and archiving one wait for the user's Confirm (ADR 0049), and
@@ -249,6 +254,9 @@ class LocationsModule extends Module implements ContributesTopicContext, Explain
             $checking !== [] && $sites->where('is_active', true)->isEmpty()
                 ? 'Warning: those policies check a fence, but there is no active site, so nothing is being checked yet.'
                 : null,
+            $this->wantsNetwork() && ! WorkLocationNetwork::query()->trusted()->whereIn('work_location_id', $sites->where('is_active', true)->pluck('id'))->exists()
+                ? 'Warning: a policy checks the office network, but no active site has one yet (Company Setup → Locations → Office network).'
+                : null,
         ]);
     }
 
@@ -351,6 +359,7 @@ class LocationsModule extends Module implements ContributesTopicContext, Explain
         $punches = AttendancePunch::query()->where('work_location_id', $location->id)->where('punched_at', '>=', $since);
         $placed = (clone $punches)->count();
         $outside = (clone $punches)->where('within_geofence', false)->count();
+        $onNetwork = AttendancePunch::query()->where('network_location_id', $location->id)->where('punched_at', '>=', $since)->count();
 
         $card = $this->locationCard($location, 'insight', 'info', $location->is_active ? 'Active' : 'Inactive');
         $card['meta'] = array_values(array_filter([
@@ -366,7 +375,8 @@ class LocationsModule extends Module implements ContributesTopicContext, Explain
                     .($people->count() > self::MAX_LISTED ? ' and '.($people->count() - self::MAX_LISTED).' more' : ''),
             'Default schedule: '.($location->defaultSchedule?->name ?? 'none'),
             'Attendance policy: '.($location->policy?->name ?? 'none'),
-            'Last '.self::PUNCH_DAYS." days: {$placed} ".Str::plural('punch', $placed)." placed nearest this site, {$outside} of them outside the fence",
+            $this->networkLine($location),
+            'Last '.self::PUNCH_DAYS." days: {$placed} ".Str::plural('punch', $placed)." placed nearest this site, {$outside} of them outside the fence; {$onNetwork} came through its office network",
         ]));
 
         return ToolResult::found("Read {$location->name}", null, [$card]);
@@ -631,7 +641,8 @@ class LocationsModule extends Module implements ContributesTopicContext, Explain
     }
 
     /**
-     * The policies that check where people punch, with their mode.
+     * The policies that check where people punch, with their mode and how
+     * being on site is shown (ADR 0119).
      *
      * @return list<string>
      */
@@ -640,10 +651,54 @@ class LocationsModule extends Module implements ContributesTopicContext, Explain
         return AttendancePolicy::query()
             ->orderBy('name')
             ->get(['id', 'name', 'settings'])
-            ->filter(fn (AttendancePolicy $p): bool => $p->settings()->geofence !== 'off')
-            ->map(fn (AttendancePolicy $p): string => "{$p->name} (".($p->settings()->geofence === 'block' ? 'refuses' : 'flags').' punches off site)')
+            ->filter(fn (AttendancePolicy $p): bool => $p->settings()->geofence !== 'off' || $p->settings()->webRequiresNetwork)
+            ->map(function (AttendancePolicy $p): string {
+                $s = $p->settings();
+                $by = implode($s->onSiteMatch === 'all' ? ' and ' : ' or ', array_map(fn (string $check): string => $check === 'network' ? 'office network' : 'fence', $s->onSiteChecks));
+
+                return $p->name.' ('.implode('; ', array_filter([
+                    $s->geofence !== 'off' ? ($s->geofence === 'block' ? 'refuses' : 'flags').' punches off site'.($s->checksNetwork() ? ", judged by {$by}" : '') : null,
+                    $s->webRequiresNetwork ? 'web punches only from the office network' : null,
+                ])).')';
+            })
             ->values()
             ->all();
+    }
+
+    /**
+     * Whether any policy looks at the office network (ADR 0119).
+     */
+    private function wantsNetwork(): bool
+    {
+        return AttendancePolicy::query()
+            ->get(['id', 'settings'])
+            ->contains(fn (AttendancePolicy $p): bool => $p->settings()->checksNetwork() || $p->settings()->webRequiresNetwork);
+    }
+
+    /**
+     * A site's office network in words (ADR 0119): how many addresses and
+     * names it was given, how many it learned and still trusts, and how it
+     * learns — never the addresses.
+     */
+    private function networkLine(WorkLocation $location): string
+    {
+        $networks = $location->networks()->get();
+        $given = $networks->where('kind', 'address')->count();
+        $names = $networks->where('kind', 'hostname')->count();
+        $learned = $networks->where('kind', 'learned')->filter(fn (WorkLocationNetwork $n): bool => $n->isTrusted())->count();
+        $learning = array_filter([
+            $location->learn_network_from_devices ? 'its kiosks and QR screens' : null,
+            $location->learn_network_from_punches ? 'two people punching inside the fence' : null,
+        ]);
+
+        $parts = array_filter([
+            $given > 0 ? $given.' '.Str::plural('address', $given).' given' : null,
+            $names > 0 ? $names.' dynamic DNS '.Str::plural('name', $names) : null,
+            $learned > 0 ? $learned.' learned '.Str::plural('address', $learned).' in use' : null,
+        ]);
+
+        return 'Office network: '.($parts === [] ? 'none yet' : implode(', ', $parts))
+            .'; '.($learning === [] ? 'learns nothing by itself' : 'learns its address from '.implode(' and ', $learning));
     }
 
     private function people(int $count): string

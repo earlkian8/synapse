@@ -44,6 +44,8 @@ const GLYPHS = {
   timer: { ios: 'timer', android: 'timer' },
   location: { ios: 'location.fill', android: 'location_on' },
   locationSlash: { ios: 'location.slash', android: 'location_off' },
+  wifi: { ios: 'wifi', android: 'wifi' },
+  wifiSlash: { ios: 'wifi.slash', android: 'wifi_off' },
   camera: { ios: 'camera.fill', android: 'photo_camera' },
   /** Scanning a QR station's code (ADR 0103). */
   qr: { ios: 'qrcode.viewfinder', android: 'qr_code_scanner' },

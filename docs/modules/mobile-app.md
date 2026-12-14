@@ -91,7 +91,10 @@ every `useQuery` screen refetches against the new company's tenant context.
   around the live time and the running time on the clock, then a state-driven primary
   button (Time In → Break → Time Out) driven by the server's `allowed` /
   `next_expected`, today's in/out/worked, and the shift. Confirming a punch is a sheet
-  (the location), and a recorded punch lands with a full-screen check. Captures real
+  (the location, and — when a site has an office network — whether the phone is on it,
+  from `GET /attendance/today`'s `capture.network`; ADR 0119), and a recorded punch
+  lands with a full-screen check. The day detail says, for each punch, whether it came
+  through the office network. Captures real
   GPS (`expo-location`), submitted as multipart to `POST /attendance/punch` through
   the canonical `AttendanceClock`. **The app takes no photo** (ADR 0117): the
   selfie, on the Clock screen and after a QR scan, was removed, and the day detail no

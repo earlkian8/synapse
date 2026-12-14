@@ -386,10 +386,10 @@ final class SystemGuide
         ],
         'locations' => [
             'title' => 'Locations', 'menu' => 'Company Setup', 'path' => '/setup/locations', 'any' => ['setup.locations.view'],
-            'about' => 'Work sites, their geofence for clocking in — a circle, or a shape drawn corner by corner — the clock each keeps, and who is based where.',
-            'tasks' => ['Add and edit sites', 'Draw a site\'s fence as a shape', 'Give a site its own time zone', 'Base people at a site'],
+            'about' => 'Work sites, their geofence for clocking in — a circle, or a shape drawn corner by corner — their office network (addresses, a dynamic DNS name, or addresses learned from the site\'s kiosks, QR screens and agreeing punches), the clock each keeps, and who is based where.',
+            'tasks' => ['Add and edit sites', 'Draw a site\'s fence as a shape', 'Give a site its office network', 'Give a site its own time zone', 'Base people at a site'],
             'assistant' => 'Read, update, base and unbase people, archive and restore.',
-            'keywords' => ['location', 'site', 'branch', 'office', 'geofence', 'polygon', 'time zone', 'timezone'],
+            'keywords' => ['location', 'site', 'branch', 'office', 'geofence', 'polygon', 'time zone', 'timezone', 'office network', 'wifi', 'intranet', 'ip address'],
         ],
         'leave-types' => [
             'title' => 'Leave Types', 'menu' => 'Company Setup', 'path' => '/setup/leave-types', 'any' => ['setup.leave-types.view'],

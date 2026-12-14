@@ -6,6 +6,8 @@ import {
     MapPinCheck,
     MapPinX,
     StickyNote,
+    Wifi,
+    WifiOff,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useOrganizationTimeZone } from '@/hooks/use-organization-time-zone';
@@ -128,8 +130,9 @@ function PunchRow({
 }
 
 /**
- * What capture learned about a punch (ADR 0040): whether it was on site, what
- * sent it, and whether a phone queued it offline. One quiet line, and only
+ * What capture learned about a punch (ADR 0040): whether it was on site — by
+ * the fence, and by the office network (ADR 0119) — what sent it, and whether
+ * a phone queued it offline. One quiet line, and only
  * when there is something to say — most web punches at a company without
  * locations have nothing here.
  */
@@ -198,7 +201,30 @@ function Capture({
             : null;
     })();
 
-    if (!place && !punch.offline) {
+    // The network it came through (ADR 0119), when a policy looked.
+    const network = (() => {
+        if (punch.on_network === true) {
+            return {
+                icon: Wifi,
+                tone: 'text-emerald-600 dark:text-emerald-400',
+                text: `On the office network${punch.network_location ? ` at ${punch.network_location}` : ''}`,
+            };
+        }
+
+        if (punch.on_network === false) {
+            return {
+                icon: WifiOff,
+                tone: 'text-rose-600 dark:text-rose-400',
+                text: punch.offline
+                    ? 'Network not shown: sent after being offline'
+                    : 'Off the office network',
+            };
+        }
+
+        return null;
+    })();
+
+    if (!place && !network && !punch.offline) {
         return null;
     }
 
@@ -210,6 +236,22 @@ function Capture({
                 >
                     <place.icon className="size-3 shrink-0" />
                     {place.text}
+                </span>
+            )}
+            {network && (
+                <span
+                    className={cn(
+                        'inline-flex items-center gap-1',
+                        network.tone,
+                    )}
+                    title={
+                        punch.ip_address
+                            ? `Came from ${punch.ip_address}`
+                            : undefined
+                    }
+                >
+                    <network.icon className="size-3 shrink-0" />
+                    {network.text}
                 </span>
             )}
             {punch.offline && (

@@ -47,7 +47,7 @@ day's punches (never trusted from the client).
 | `scheduled_start_at` / `scheduled_end_at` | timestamp, nullable | The shift as UTC instants, worked out in the organisation's zone; the end is the next morning when it is at or before the start. What lateness and undertime are measured against. |
 | `rules` | json, nullable | The `DayRules` snapshot the day is judged by: `version`, `grace_minutes`, `required_minutes`, `is_working_day`, `work_schedule_id`, `schedule_name`, `holiday_type`, `holiday_name`, and — from `version: 2` (ADR 0037) — `type`, `segments`, `core_start_at` / `core_end_at`, `unpaid_break_minutes` and `source`; from `version: 3` (ADR 0038) — `policy`: `{id, name, source, settings_version, settings}`, the complete attendance policy the day is judged by; from `version: 4` (ADR 0079) — `timezone`, the clock the day was judged on (null = the organisation's). Changes only when HR re-applies the current schedule and policy. Null on rows from before ADR 0036 until they are recomputed; a `version: 1` snapshot still reads as a fixed shift, and a `version: 1` or `2` one is judged by the built-in fallback policy. |
 | `status` | string | `present \| late \| undertime \| half_day \| absent \| on_leave \| day_off \| holiday \| incomplete`. `half_day` (ADR 0038) is very late or very short by the policy's thresholds; a threshold can also make a punched day `absent`. |
-| `flags` | json, nullable | Everything more specific than the status (ADR 0038): `late`, `undertime`, `half_day`, `late_absent`, `below_minimum`, `break_deducted`, `break_exceeded`, `unapproved_overtime`, `rest_day_worked`, `holiday_worked`; and from approved requests (ADR 0039) `official_business`, `remote_work`; from capture (ADR 0040) `outside_geofence`, `source_not_allowed`, `clock_skew` (and, on days judged before ADR 0054, `device_sequence_anomaly`); from the end-of-day job (ADR 0041) `auto_closed`, and `missing_clock_out` on a day it closed still open. |
+| `flags` | json, nullable | Everything more specific than the status (ADR 0038): `late`, `undertime`, `half_day`, `late_absent`, `below_minimum`, `break_deducted`, `break_exceeded`, `unapproved_overtime`, `rest_day_worked`, `holiday_worked`; and from approved requests (ADR 0039) `official_business`, `remote_work`; from capture (ADR 0040) `outside_geofence`, `source_not_allowed`, `clock_skew`, and `off_network` (ADR 0119) (and, on days judged before ADR 0054, `device_sequence_anomaly`); from the end-of-day job (ADR 0041) `auto_closed`, and `missing_clock_out` on a day it closed still open. |
 | `first_in_at` / `last_out_at` | timestamp, nullable | Derived from the punches. |
 | `worked_minutes` | uint | On-the-clock minutes judged by the policy: breaks excluded (but the paid part of a punched one counted, and an unpunched unpaid one deducted), clock-ins and clock-outs rounded, early minutes clipped when the policy does not count them. |
 | `break_minutes` | uint | Total break time — punched, or the unpunched one the policy deducted. |
@@ -62,7 +62,7 @@ day's punches (never trusted from the client).
 | `holiday_minutes` | uint | Worked minutes on a `regular` or `special_non_working` holiday. A tag. |
 | `is_manual` | boolean | True when entered/edited by HR. |
 | `remarks` | text, nullable | |
-| `approval_status` | string, nullable | *Needs sign-off* (ADR 0039), derived on every evaluation: `pending` while the day carries a review flag (`unapproved_overtime`, `outside_geofence`, `source_not_allowed`, `clock_skew`, `auto_closed`), `approved` once signed off, null otherwise. |
+| `approval_status` | string, nullable | *Needs sign-off* (ADR 0039), derived on every evaluation: `pending` while the day carries a review flag (`unapproved_overtime`, `outside_geofence`, `off_network`, `source_not_allowed`, `clock_skew`, `auto_closed`), `approved` once signed off, null otherwise. |
 | `approved_by` | FK → users, nullable | Who signed the day off. |
 | `approved_at` | timestamp, nullable | |
 | `signed_off_overtime_minutes` | uint, nullable | The overtime the sign-off granted — the day's overtime at that moment. Read back by the evaluator, so it survives a recompute. |
@@ -123,12 +123,17 @@ mobile app's punches are fully auditable.
 | `work_location_id` | FK → work_locations, nullable | The nearest site of the employee's fence (null on delete). |
 | `distance_meters` | uint, nullable | From that site's centre. |
 | `within_geofence` | boolean, nullable | `distance − accuracy ≤ radius`. Null when not checked: no site to check against, or HR's entry. False, too, for a web or mobile punch with no position while the policy checks. A kiosk punch is placed at the kiosk's site: true at one of the person's sites (distance 0), false elsewhere or when the kiosk has no site (ADR 0092). |
+| `ip_address` | string(45), nullable | The address the punch reached the server from (ADR 0119). For a QR punch, the scanning device's. Null for HR's entry and the end-of-day job. |
+| `ip_network` | string(64), nullable | What office networks are matched on: the IPv4 address, or an IPv6 address's /64. Agreeing punches are counted on it. |
+| `on_network` | boolean, nullable | Whether it came through an office network of one of the person's sites. Null when none of them has one; false for a punch a phone queued offline. Kept whatever the policy checks. |
+| `network_location_id` | FK → work_locations, nullable | Whose office network it came through. Null on delete. |
 | `photo` | string, nullable | Selfie or kiosk-camera path (private `uploads` disk; ADR 0087). |
 | `note` | string, nullable | |
 | `recorded_by` | FK → users, nullable | Null when the employee self-punched. |
 | timestamps, `deleted_at` | | Soft-deleted when an HR edit replaces it, so the day keeps what it said before. |
 
-**Indexes:** `(employee_id, punched_at)`; `(employee_id, external_id)`.
+**Indexes:** `(employee_id, punched_at)`; `(employee_id, external_id)`;
+`(work_location_id, ip_network, received_at)` for learning from agreeing punches.
 
 ## `attendance_kiosks`
 
@@ -241,9 +246,34 @@ the shift and policy precedence chains. See [Work Locations](../modules/work-loc
 | `default_work_schedule_id` | FK → work_schedules, nullable | The shift for people based here, between department and organisation (null on delete). |
 | `attendance_policy_id` | FK → attendance_policies, nullable | Likewise for the policy (null on delete). |
 | `is_active` | boolean | Default true. An inactive site checks nothing and sits in neither chain. |
+| `learn_network_from_devices` | boolean | Default true. Its kiosks and QR screens teach it its office network's address (ADR 0119). |
+| `learn_network_from_punches` | boolean | Default false. Two people punching from one address inside the fence teach it. |
 | timestamps, `deleted_at` | | Archived; a site any punch names cannot be force-deleted. |
 
 **Index:** `(organization_id, is_active)`.
+
+## `work_location_networks`
+
+A site's office network (ADR 0119), created by
+`2026_12_14_000000_create_work_location_networks`, which also added the learning
+switches above and the punch's network columns.
+`2026_12_14_010000_move_policy_networks_to_sites` filled it from the policies' old
+`capture.web_ip_allowlist`. See [Work Locations](../modules/work-locations.md).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | bigint (PK) | |
+| `organization_id` | FK → organizations | Tenant. |
+| `work_location_id` | FK → work_locations | Cascade on delete. |
+| `kind` | string(10) | `address` (an IP or CIDR range, typed), `hostname` (a dynamic DNS name, typed) or `learned`. |
+| `value` | string(255) | The canonical address, range or name. A learned IPv6 address is its /64. Ranges wider than /16 (IPv4) or /32 (IPv6) are refused. |
+| `label` | string(120), nullable | What HR called it. |
+| `learned_from` | string(12), nullable | For a learned row: `kiosk`, `qr_station` or `punches`. |
+| `last_seen_at` | timestamp, nullable | When a learned address was last seen. Trusted for 72 hours after it; deleted after 30 days. |
+| `created_by` | FK → users, nullable | Who typed it. Null on delete. |
+| timestamps | | |
+
+**Indexes:** unique `(work_location_id, kind, value)`; `organization_id`.
 
 ## `employee_work_locations`
 

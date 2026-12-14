@@ -153,6 +153,14 @@ export function topicSummaries(
         s.capture.selfie_required && 'photo',
         s.capture.geofence === 'flag' && 'flagged off site',
         s.capture.geofence === 'block' && 'on site only',
+        s.capture.geofence !== 'off' &&
+            s.capture.on_site_checks.includes('network') &&
+            (s.capture.on_site_checks.length === 1
+                ? 'by the office network'
+                : s.capture.on_site_match === 'all'
+                  ? 'by location and network'
+                  : 'by location or network'),
+        s.capture.web_requires_network && 'web on the office network',
     ]
         .filter(Boolean)
         .join(', ');

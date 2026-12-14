@@ -203,8 +203,12 @@ class AttendanceCalculator
     /**
      * What the punches' capture says about the day (ADR 0040, ADR 0041):
      *
-     *  - `outside_geofence` — a punch was not shown to be on site, while the
-     *    policy checks where people punch.
+     *  - `outside_geofence` and `off_network` — a punch was not shown to be on
+     *    site, while the policy checks where people punch; the flag names what
+     *    it missed: the fence, the office network (ADR 0119), or both. A punch
+     *    the policy's other check vouched for under `any` is on site, and
+     *    flags nothing. A kiosk stands at a site, so its punch is judged by its
+     *    site alone (ADR 0092).
      *  - `source_not_allowed` — a punch came from a source the day's policy
      *    does not allow. Capture refuses such a punch, so this only arises when
      *    a stricter policy is re-applied to punches already recorded.
@@ -219,8 +223,20 @@ class AttendanceCalculator
     {
         $policy = $rules->policy;
         $flags = [];
-        if ($policy->geofence !== 'off' && $punches->contains(fn (AttendancePunch $punch): bool => $punch->within_geofence === false)) {
+        $offSite = $policy->geofence === 'off'
+            ? collect()
+            : $punches->filter(fn (AttendancePunch $punch): bool => $punch->source === 'kiosk'
+                ? $punch->within_geofence === false
+                : $policy->onSite($punch->within_geofence, $punch->on_network) === false);
+
+        if ($offSite->contains(fn (AttendancePunch $punch): bool => $punch->within_geofence === false
+            && ($punch->source === 'kiosk' || $policy->checksLocation()))) {
             $flags[] = 'outside_geofence';
+        }
+
+        if ($offSite->contains(fn (AttendancePunch $punch): bool => $punch->source !== 'kiosk'
+            && $policy->checksNetwork() && $punch->on_network === false)) {
+            $flags[] = 'off_network';
         }
 
         if ($punches->contains(fn (AttendancePunch $punch): bool => in_array($punch->source, AttendancePunch::CAPTURE_SOURCES, true)
