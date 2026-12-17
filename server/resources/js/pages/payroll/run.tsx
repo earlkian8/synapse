@@ -2,6 +2,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import {
     Ban,
     BadgeCheck,
+    CalendarClock,
     ChevronDown,
     Download,
     FileArchive,
@@ -1012,6 +1013,26 @@ function ExportMenu({ run }: { run: RunDetail }) {
                     <FileArchive className="size-4" />,
                     'Every payslip as PDF',
                     'One ZIP, a PDF per person',
+                )}
+                {run.kind !== 'thirteenth_month' && (
+                    <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel>
+                            Daily time records
+                        </DropdownMenuLabel>
+                        {item(
+                            payrollRoutes.runTimeRecords(run.hashid, 'pdf'),
+                            <CalendarClock className="size-4" />,
+                            'Every DTR as PDF, for signing',
+                            'A page per person, for the run’s dates',
+                        )}
+                        {item(
+                            payrollRoutes.runTimeRecords(run.hashid, 'xlsx'),
+                            <FileSpreadsheet className="size-4" />,
+                            'Every DTR as Excel',
+                            'A summary, then a sheet per person',
+                        )}
+                    </>
                 )}
             </DropdownMenuContent>
         </DropdownMenu>

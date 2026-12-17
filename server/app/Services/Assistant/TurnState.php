@@ -49,6 +49,8 @@ final class TurnState
         /** Where a held call's outcome will be written back. */
         public readonly ?int $conversationId = null,
         string $mode = self::BALANCED,
+        /** The user told the assistant to do something, not only remarked on a record (ADR 0121). */
+        public readonly bool $instructed = true,
     ) {
         $this->mode = in_array($mode, self::MODES, true) ? $mode : self::BALANCED;
     }

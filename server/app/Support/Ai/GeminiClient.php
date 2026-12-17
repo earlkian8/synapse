@@ -71,7 +71,7 @@ class GeminiClient
             throw new RuntimeException('The assistant is not configured. Set GEMINI_API_KEY in your environment.');
         }
 
-        $payload = ['contents' => $contents];
+        $payload = ['contents' => $this->objectShaped($contents)];
         $generation = $this->generationConfig();
 
         if ($generation !== []) {
@@ -98,6 +98,33 @@ class GeminiClient
         }
 
         return $decoded;
+    }
+
+    /**
+     * A function call with no arguments decodes to an empty PHP array, which
+     * json_encode writes as a list ("args": []); echoed back in the history,
+     * Gemini rejects the whole request with a 400 ("Proto field is not
+     * repeating"). The same holds for an empty function response. Both are
+     * objects in the API, so an empty one is sent as {}.
+     *
+     * @param  array<int, array<string, mixed>>  $contents
+     * @return array<int, array<string, mixed>>
+     */
+    private function objectShaped(array $contents): array
+    {
+        foreach ($contents as $i => $content) {
+            foreach ($content['parts'] ?? [] as $j => $part) {
+                if (isset($part['functionCall']) && array_key_exists('args', $part['functionCall']) && $part['functionCall']['args'] === []) {
+                    $contents[$i]['parts'][$j]['functionCall']['args'] = new \stdClass;
+                }
+
+                if (isset($part['functionResponse']) && ($part['functionResponse']['response'] ?? null) === []) {
+                    $contents[$i]['parts'][$j]['functionResponse']['response'] = new \stdClass;
+                }
+            }
+        }
+
+        return $contents;
     }
 
     /**

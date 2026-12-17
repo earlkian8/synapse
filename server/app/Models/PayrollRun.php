@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\HasHashid;
+use App\Support\Payroll\PayrollPeriods;
 use App\Support\Payroll\PayrollRules;
 use App\Support\Payroll\PayrollWorkflow;
 use Illuminate\Database\Eloquent\Builder;
@@ -152,16 +153,7 @@ class PayrollRun extends Model
      */
     public function periodLabel(): string
     {
-        $start = $this->period_start;
-        $end = $this->period_end;
-
-        if ($start->isSameMonth($end)) {
-            return $start->format('M j').' – '.$end->format('j, Y');
-        }
-
-        return $start->isSameYear($end)
-            ? $start->format('M j').' – '.$end->format('M j, Y')
-            : $start->format('M j, Y').' – '.$end->format('M j, Y');
+        return PayrollPeriods::label($this->period_start->toImmutable(), $this->period_end->toImmutable());
     }
 
     // ── Scopes ───────────────────────────────────────────────────────────────

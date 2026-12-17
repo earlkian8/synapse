@@ -124,6 +124,7 @@ class Assistant
         $fence = PromptFence::fresh();
         $turn = new TurnState(
             asking: RequestIntent::isQuestion($message),
+            instructed: RequestIntent::isInstruction($message),
             attachments: $fileParts !== [],
             conversationId: $conversationId,
             mode: $mode,
@@ -516,6 +517,12 @@ class Assistant
 
         if ($turn->asking) {
             return 'You asked a question, so I will not change anything without your OK.';
+        }
+
+        // A remark is not a request: "Ana's leave looks fine" may mean "approve
+        // it", but only the user can say so (ADR 0121). Every mode, Auto included.
+        if (! $turn->instructed) {
+            return 'You did not ask for this change, so it waits for your OK.';
         }
 
         if ($turn->attachments && $turn->mode !== TurnState::AUTO) {

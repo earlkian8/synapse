@@ -1,4 +1,4 @@
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { deviceId } from '@/lib/device-id';
 import type { Coords } from '@/lib/location';
 import type {
@@ -53,9 +53,18 @@ export const attendanceApi = {
 
     // The app takes no photo (ADR 0117); only a punch queued by an older version
     // still carries one, and a photo on a weak signal takes longer to upload.
-    return api.post<TodayResponse & { duplicate?: boolean }>('/attendance/punch', form, {
+    const result = await api.post<TodayResponse & { duplicate?: boolean }>('/attendance/punch', form, {
       timeoutMs: photoUri ? 60_000 : 30_000,
     });
+
+    // Recorded means SYNAPSE answered with the day it recorded the punch on.
+    // Any other answer is not proof, so the punch is kept and sent again (its
+    // id makes a second send record it once).
+    if (!result || typeof result !== 'object' || !result.data) {
+      throw new ApiError(0, 'SYNAPSE’s answer couldn’t be read, so the punch may not have been recorded.');
+    }
+
+    return result;
   },
 
   /**

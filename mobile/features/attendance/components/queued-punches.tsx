@@ -1,4 +1,3 @@
-import * as Haptics from 'expo-haptics';
 import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/button';
@@ -14,10 +13,10 @@ import { formatAgo, formatTime } from '@/lib/format';
 import { useTheme } from '@/theme/theme';
 
 /**
- * The punches saved on this phone and not yet sent (ADR 0040). The card says
- * why the last try didn't get through, and every punch can be taken off the
- * phone (ADR 0116): a punch that can't be sent must not keep somebody from
- * punching again.
+ * The punches saved on this phone and not yet sent (ADR 0040) — not recorded
+ * until they are. The card says why the last try didn't get through, and every
+ * punch can be taken off the phone (ADR 0116): a punch that can't be sent must
+ * not keep somebody from punching again.
  */
 export function QueuedPunches({ punches, timeZone }: { punches: QueuedPunch[]; timeZone?: string | null }) {
   const { spacing, status } = useTheme();
@@ -26,19 +25,17 @@ export function QueuedPunches({ punches, timeZone }: { punches: QueuedPunch[]; t
   const { sending, failure } = usePunchQueueStatus();
   const one = punches.length === 1;
 
-  // Send what is waiting now, and say how it went. A refusal, or a punch sent
-  // without its selfie, is told by the queue runner, whoever sent the punch.
+  // Send what is waiting now, and say when it didn't get through. A punch that
+  // did, was refused, or went without its selfie is told by the queue runner,
+  // whoever sent it.
   const send = async () => {
     const result = await punchQueue.flush();
 
     if (result.failure) {
       toast.show(
-        `${result.failure.reason} ${result.waiting === 1 ? 'Your punch is' : `${result.waiting} punches are`} still saved on this phone and will be sent automatically.`,
+        `${result.failure.reason} ${result.waiting === 1 ? 'Your punch is' : `${result.waiting} punches are`} still not recorded. ${result.waiting === 1 ? 'It stays' : 'They stay'} saved on this phone and will be sent automatically.`,
         'error',
       );
-    } else if (result.sent > 0) {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      toast.show(result.sent === 1 ? 'Punch sent.' : `${result.sent} punches sent.`, 'success');
     }
   };
 
@@ -74,12 +71,12 @@ export function QueuedPunches({ punches, timeZone }: { punches: QueuedPunch[]; t
         <ToneWell icon="offline" color={status.late} />
         <View style={styles.flex}>
           <AppText variant="headline">
-            {punches.length} {one ? 'punch' : 'punches'} waiting to send
+            {punches.length} {one ? 'punch' : 'punches'} not sent yet
           </AppText>
           <AppText variant="footnote" tone="secondary">
             {failure
-              ? `Last try at ${formatTime(failure.at, timeZone)}: ${failure.reason} It keeps trying.`
-              : `Saved on this phone with the time you made ${one ? 'it' : 'them'}, and sent as soon as there’s a connection.`}
+              ? `Not recorded yet. Last try at ${formatTime(failure.at, timeZone)}: ${failure.reason} It keeps trying.`
+              : `Saved on this phone with the time you made ${one ? 'it' : 'them'}. Not recorded until ${one ? 'it reaches' : 'they reach'} SYNAPSE, which happens as soon as there’s a connection.`}
           </AppText>
         </View>
         <Button

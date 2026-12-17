@@ -1,5 +1,6 @@
 import { router, useForm } from '@inertiajs/react';
 import {
+    CalendarClock,
     ChevronLeft,
     ChevronRight,
     FileDown,
@@ -237,6 +238,25 @@ export function PayslipDialog({
                                 Recompute
                             </Button>
                         )}
+                        {payslip.employee_id !== null &&
+                            payslip.run.kind !== 'thirteenth_month' && (
+                                <Button variant="outline" size="sm" asChild>
+                                    <a
+                                        href={payrollRoutes.timeRecord(
+                                            payslip.employee_id,
+                                            'pdf',
+                                            payslip.period_start,
+                                            payslip.period_end,
+                                        )}
+                                        target="_blank"
+                                        rel="noopener"
+                                        title="The daily time record behind this payslip"
+                                    >
+                                        <CalendarClock className="size-4" />
+                                        DTR
+                                    </a>
+                                </Button>
+                            )}
                         <Button variant="outline" size="sm" asChild>
                             <a href={payrollRoutes.payslipPdf(payslip.hashid)}>
                                 <FileDown className="size-4" />

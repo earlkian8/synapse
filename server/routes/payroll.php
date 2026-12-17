@@ -6,6 +6,7 @@ use App\Http\Controllers\Payroll\PayrollController;
 use App\Http\Controllers\Payroll\PayrollRunController;
 use App\Http\Controllers\Payroll\PayslipController;
 use App\Http\Controllers\Payroll\RemittanceController;
+use App\Http\Controllers\Payroll\TimeRecordController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -14,7 +15,8 @@ use Illuminate\Support\Facades\Route;
 | released to the people it pays, or voided. HR sees with `payroll.view`,
 | changes drafts and pay setup with `payroll.manage`, and approves, releases and
 | voids with `payroll.approve`; everyone reads their own released payslips with
-| `payroll.view-own`. Runs and payslips are addressed by hashid. Literal
+| `payroll.view-own`. HR also reads everybody's daily time records (ADR 0122)
+| with `payroll.view`. Runs and payslips are addressed by hashid. Literal
 | segments are declared before the wildcards.
 */
 Route::middleware(['auth', 'verified'])
@@ -67,8 +69,14 @@ Route::middleware(['auth', 'verified'])
             Route::get('runs/{payrollRun}/payslips.zip', [PayrollRunController::class, 'payslips'])->middleware('throttle:10,1')->name('runs.payslips');
             Route::get('payslips/{payslip}/payslip.pdf', [PayslipController::class, 'pdf'])->name('payslips.pdf');
             Route::get('people', [PayProfileController::class, 'index'])->name('people.index');
+            Route::get('runs/{payrollRun}/time-records.{format}', [TimeRecordController::class, 'run'])->whereIn('format', ['pdf', 'xlsx'])->middleware('throttle:10,1')->name('runs.time-records');
             Route::get('remittances', [RemittanceController::class, 'index'])->name('remittances.index');
             Route::get('remittances/{month}.xlsx', [RemittanceController::class, 'workbook'])->where('month', '\d{4}-(0[1-9]|1[0-2])')->name('remittances.workbook');
             Route::get('remittances/{month}/{agency}.csv', [RemittanceController::class, 'csv'])->where('month', '\d{4}-(0[1-9]|1[0-2])')->whereIn('agency', ['sss', 'philhealth', 'pagibig', 'tax'])->name('remittances.csv');
+
+            // Daily time records (ADR 0122): on screen, and as PDF or Excel.
+            Route::get('time-records', [TimeRecordController::class, 'index'])->name('time-records.index');
+            Route::get('time-records/export.{format}', [TimeRecordController::class, 'export'])->whereIn('format', ['pdf', 'xlsx'])->middleware('throttle:20,1')->name('time-records.export');
+            Route::get('time-records/{employee}.{format}', [TimeRecordController::class, 'employee'])->whereNumber('employee')->whereIn('format', ['pdf', 'xlsx'])->middleware('throttle:60,1')->name('time-records.employee');
         });
     });

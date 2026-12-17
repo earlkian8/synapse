@@ -102,6 +102,17 @@ async function parseError(response: Response): Promise<ApiError> {
  */
 const DEFAULT_TIMEOUT_MS = 30_000;
 
+/** Status 0: no answer came back in time. */
+export const NO_ANSWER = 'SYNAPSE took too long to answer.';
+
+/**
+ * Status 0: something answered in SYNAPSE's place — a Wi-Fi sign-in page, an
+ * office proxy — with a page rather than SYNAPSE's JSON. The request never
+ * reached SYNAPSE, so it is no success.
+ */
+export const NOT_SYNAPSE =
+  'Something other than SYNAPSE answered, such as a Wi-Fi sign-in page. Sign in to the Wi-Fi in a browser, or switch to mobile data.';
+
 export type RequestOptions = { timeoutMs?: number };
 
 async function request<T>(method: string, path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
@@ -143,11 +154,20 @@ async function request<T>(method: string, path: string, body?: unknown, options:
       return undefined as T;
     }
 
-    return (await response.json()) as T;
+    try {
+      return (await response.json()) as T;
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw error;
+      }
+
+      // A page where SYNAPSE's JSON should be: something else answered.
+      throw new ApiError(0, NOT_SYNAPSE);
+    }
   } catch (error) {
     // Status 0: no answer came back — to the caller, the same as no connection.
     if (controller.signal.aborted && !(error instanceof ApiError)) {
-      throw new ApiError(0, 'The server took too long to answer.');
+      throw new ApiError(0, NO_ANSWER);
     }
 
     throw error;

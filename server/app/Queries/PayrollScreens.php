@@ -2,6 +2,7 @@
 
 namespace App\Queries;
 
+use App\Models\AttendanceRecord;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\EmployeeLoan;
@@ -20,6 +21,7 @@ use App\Support\Payroll\PayrollRoster;
 use App\Support\Payroll\PayrollRules;
 use App\Support\Payroll\PayslipPresenter;
 use App\Support\Payroll\Remittances;
+use App\Support\Payroll\TimeRecords;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -31,7 +33,8 @@ use Illuminate\Support\Facades\DB;
  * What each screen of Payroll (ADR 0118) is shown, and to whom:
  *
  *  - HR (`payroll.view`): every run, every payslip whole with what HR should
- *    know about it, each person's pay items and loans, and the remittances;
+ *    know about it, each person's pay items and loans, the remittances, and
+ *    everybody's daily time records (ADR 0122);
  *  - the person (`payroll.view-own`): their own payslips, once released — the
  *    pay and the days behind it, never HR's working.
  */
@@ -44,7 +47,10 @@ class PayrollScreens
         'void' => ['void'],
     ];
 
-    public function __construct(private readonly PayrollRoster $roster) {}
+    public function __construct(
+        private readonly PayrollRoster $roster,
+        private readonly TimeRecords $timeRecords,
+    ) {}
 
     /**
      * @return array<string, mixed>
@@ -284,6 +290,82 @@ class PayrollScreens
     }
 
     /**
+     * Daily time records for a period (ADR 0122): a row per person with the
+     * period's sums, and — when one is asked for — that person's every day.
+     * Dates that are missing, the wrong way round or longer than a pay period
+     * fall back to the pay schedule's current period.
+     *
+     * @return array<string, mixed>
+     */
+    public function timeRecords(Request $request): array
+    {
+        $rules = PayrollSetting::rules();
+        $periods = new PayrollPeriods($rules);
+        $today = CarbonImmutable::parse(OrganizationClock::today());
+        [$from, $to] = $this->timeRecordPeriod($request, $periods, $today);
+        $search = $request->string('search')->toString();
+        $department = $request->integer('department') ?: null;
+
+        $people = $this->timeRecords->people($from, $to, $department, $search)
+            ->paginate($this->perPage($request))
+            ->withQueryString();
+
+        $cards = $this->timeRecords->for(collect($people->items()), $from, $to);
+
+        $selected = $request->filled('employee')
+            ? Employee::query()->find($request->integer('employee'))
+            : null;
+
+        // What wants a look across everybody in view, from the saved days
+        // alone: lateness, missing clock-outs and overtime are only ever on one.
+        $ids = $this->timeRecords->people($from, $to, $department, $search)->reorder()->select('employees.id');
+        $days = AttendanceRecord::query()
+            ->whereIn('employee_id', $ids)
+            ->whereBetween('work_date', [$from, $to]);
+
+        [$curStart, $curEnd] = $periods->containing($today);
+        [$prevStart, $prevEnd] = $periods->before($today);
+        $month = $today->startOfMonth();
+        $lastMonth = $month->subMonth();
+
+        return [
+            'period' => ['from' => $from, 'to' => $to, 'label' => TimeRecords::periodLabel($from, $to)],
+            'presets' => [
+                ['key' => 'current', 'label' => 'This pay period', 'from' => $curStart->toDateString(), 'to' => $curEnd->toDateString()],
+                ['key' => 'previous', 'label' => 'Last pay period', 'from' => $prevStart->toDateString(), 'to' => $prevEnd->toDateString()],
+                ['key' => 'month', 'label' => $month->format('F'), 'from' => $month->toDateString(), 'to' => $month->endOfMonth()->toDateString()],
+                ['key' => 'last_month', 'label' => $lastMonth->format('F'), 'from' => $lastMonth->toDateString(), 'to' => $lastMonth->endOfMonth()->toDateString()],
+            ],
+            'people' => [
+                'data' => array_map(fn (array $card): array => [
+                    'employee' => $card['employee'],
+                    'schedule' => $card['schedule'],
+                    'totals' => $card['totals'],
+                    // The period at a glance: a status per day for the row's strip.
+                    'statuses' => array_map(fn (array $day): ?string => $day['is_future'] ? null : $day['status'], $card['days']),
+                ], $cards),
+                'meta' => $this->meta($people),
+            ],
+            'stats' => [
+                'people' => $people->total(),
+                'late' => (clone $days)->where('late_minutes', '>', 0)->count(),
+                // Today's open days are still going, not missed clock-outs.
+                'incomplete' => (clone $days)->where('status', 'incomplete')
+                    ->where('work_date', '<', $today->toDateString())->count(),
+                'unapproved_overtime_minutes' => (int) (clone $days)
+                    ->whereColumn('overtime_minutes', '>', 'approved_overtime_minutes')
+                    ->sum(DB::raw('overtime_minutes - approved_overtime_minutes')),
+            ],
+            'filters' => ['search' => $search, 'department' => $department],
+            'departments' => Department::query()->orderBy('name')->get(['id', 'name']),
+            'selected' => $selected ? $this->timeRecords->forEmployee($selected, $from, $to) : null,
+            'max_days' => TimeRecords::MAX_DAYS,
+            'max_people' => TimeRecords::MAX_PEOPLE_PER_FILE,
+            'can' => $this->can($request->user()),
+        ];
+    }
+
+    /**
      * Somebody's own released payslips, newest first.
      *
      * @return array<string, mixed>
@@ -498,6 +580,32 @@ class PayrollScreens
             'settings' => $user->can('setup.payroll.view'),
             'edit_employees' => $user->can('employees.update'),
         ];
+    }
+
+    /**
+     * The dates asked for, when they make a period a DTR can cover; otherwise
+     * the pay schedule's current period.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function timeRecordPeriod(Request $request, PayrollPeriods $periods, CarbonImmutable $today): array
+    {
+        // A real calendar date, never one rolled over ("2026-02-31").
+        $date = function (string $key) use ($request): ?CarbonImmutable {
+            $value = $request->string($key)->toString();
+            $parsed = preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1 ? CarbonImmutable::createFromFormat('!Y-m-d', $value) : null;
+
+            return $parsed instanceof CarbonImmutable && $parsed->format('Y-m-d') === $value ? $parsed : null;
+        };
+
+        $from = $date('from');
+        $to = $date('to');
+
+        if ($from === null || $to === null || $to->lt($from) || $from->diffInDays($to) + 1 > TimeRecords::MAX_DAYS) {
+            [$from, $to] = $periods->containing($today);
+        }
+
+        return [$from->toDateString(), $to->toDateString()];
     }
 
     private function month(string $value): CarbonImmutable

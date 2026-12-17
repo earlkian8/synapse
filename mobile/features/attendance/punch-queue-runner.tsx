@@ -1,3 +1,4 @@
+import * as Haptics from 'expo-haptics';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
@@ -14,11 +15,12 @@ const RETRY_MS = 30_000;
 /**
  * Sends punches queued while offline (ADR 0040): now, every half minute, and
  * whenever the app comes back to the foreground — so a punch made in a dead spot
- * arrives without anybody having to remember it. A punch the server refuses (too
- * old, out of order) is dropped and the person told, since only HR entering the
- * time can put it right. One sent without its selfie is told too (ADR 0116). Both
- * are told here, whoever sent the punch — this runner, or the Clock screen's Send
- * button.
+ * arrives without anybody having to remember it. A punch that gets through is
+ * announced as recorded, so nobody is left wondering whether it went. A punch the
+ * server refuses (too old, out of order) is dropped and the person told, since
+ * only HR entering the time can put it right. One sent without its selfie is told
+ * too (ADR 0116). All are told here, whoever sent the punch — this runner, or the
+ * Clock screen's Send button.
  */
 export function PunchQueueRunner() {
   const { user, organization } = useAuth();
@@ -28,13 +30,29 @@ export function PunchQueueRunner() {
   useEffect(
     () =>
       punchQueue.onNotice((notices) => {
-        for (const { kind, punch, message } of notices) {
-          const punchAt = `${PUNCH_META[punch.type].label} at ${formatTime(punch.punched_at, timeZone)}`;
+        const punchAt = (punch: (typeof notices)[number]['punch']) =>
+          `${PUNCH_META[punch.type].label} at ${formatTime(punch.punched_at, timeZone)}`;
+        const sent = notices.filter((notice) => notice.kind === 'sent');
+
+        if (sent.length > 0) {
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          toast.show(
+            sent.length === 1
+              ? `${punchAt(sent[0].punch)} was sent and is recorded.`
+              : `${sent.length} punches saved on this phone were sent and are recorded.`,
+            'success',
+          );
+        }
+
+        for (const { kind, punch: queued, message } of notices) {
+          if (kind === 'sent') {
+            continue;
+          }
 
           if (kind === 'refused') {
-            toast.show(`${punchAt} couldn’t be recorded: ${message}`, 'error');
+            toast.show(`${punchAt(queued)} couldn’t be recorded: ${message}`, 'error');
           } else {
-            toast.show(`${punchAt} was recorded without its selfie. ${message}`, 'info');
+            toast.show(`${punchAt(queued)} was recorded without its selfie. ${message}`, 'info');
           }
         }
       }),

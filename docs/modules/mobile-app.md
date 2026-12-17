@@ -104,6 +104,17 @@ every `useQuery` screen refetches against the new company's tenant context.
   (`features/attendance/punch-queue.ts`, in AsyncStorage) with the phone's time and a
   client id, and the button moves on as if it had been recorded. A card says how many
   are waiting, with **Send**, and the Clock tab carries a badge.
+  **A punch is recorded only when SYNAPSE says so** (ADR 0123). The green check and
+  the success buzz come only from a punch SYNAPSE answered with the recorded punch.
+  A punch kept on the phone gets an amber overlay, "Clock in not sent yet", with the
+  phone's time and "saved on this phone, not recorded yet", and an error toast that
+  says why it was not sent. These all keep the punch, to send later: no answer, a
+  timeout ("SYNAPSE took too long to answer"), a 5xx, a 408 or 429 (SYNAPSE asked
+  the phone to wait), and a 2xx that is not SYNAPSE's JSON, such as a Wi-Fi sign-in
+  page (`lib/api.ts` `NOT_SYNAPSE`), or JSON without the punch (`attendance/api.ts`).
+  A 4xx refusal is shown and not kept. When the queue later sends a punch, the
+  runner (`punch-queue-runner.tsx`) says so with a toast and a buzz: "Clock in at
+  8:02 AM was sent and is recorded."
   **A waiting punch can't trap anybody** (ADR 0116,
   `features/attendance/components/queued-punches.tsx`):
   - **Each waiting punch is listed** with its time, and **Remove** takes it off the

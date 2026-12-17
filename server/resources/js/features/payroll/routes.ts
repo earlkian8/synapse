@@ -43,6 +43,26 @@ export const payrollRoutes = {
     remittanceCsv: (month: string, agency: string) =>
         `/payroll/remittances/${month}/${agency}.csv`,
 
+    // Daily time records (ADR 0122).
+    timeRecords: '/payroll/time-records',
+    timeRecordsExport: (
+        format: 'pdf' | 'xlsx',
+        params: {
+            from: string;
+            to: string;
+            department?: number | null;
+            search?: string;
+        },
+    ) => `/payroll/time-records/export.${format}?${query(params)}`,
+    timeRecord: (
+        employeeId: number,
+        format: 'pdf' | 'xlsx',
+        from: string,
+        to: string,
+    ) => `/payroll/time-records/${employeeId}.${format}?${query({ from, to })}`,
+    runTimeRecords: (hashid: string, format: 'pdf' | 'xlsx') =>
+        `/payroll/runs/${hashid}/time-records.${format}`,
+
     // One's own.
     me: '/payroll/me',
     myPayslip: (hashid: string) => `/payroll/me/${hashid}`,
@@ -56,3 +76,15 @@ export const payrollRoutes = {
 
     employee: (id: number) => `/employees/${id}`,
 } as const;
+
+/** A query string from the values that are set. */
+function query(params: Record<string, string | number | null | undefined>) {
+    return new URLSearchParams(
+        Object.entries(params)
+            .filter(
+                ([, value]) =>
+                    value !== null && value !== undefined && value !== '',
+            )
+            .map(([key, value]) => [key, String(value)]),
+    ).toString();
+}

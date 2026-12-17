@@ -179,8 +179,8 @@ remembered in the browser as `synapse.assistant.mode`):
 | Mode | A write waits for Confirm when… |
 | --- | --- |
 | **Manual** | always. |
-| **Balanced** (default) | the tool is in its module's `confirmTools()`, the turn was a question, or the turn carried an attachment. |
-| **Auto** | the tool is in its module's `confirmTools()`, or the turn was a question. |
+| **Balanced** (default) | the tool is in its module's `confirmTools()`, the turn was a question or a remark rather than an instruction, or the turn carried an attachment. |
+| **Auto** | the tool is in its module's `confirmTools()`, or the turn was a question or a remark rather than an instruction. |
 
 In every mode `confirmTools()` hold — deleting, archiving, hiring, rejecting,
 launching, submitting, granting access, sending a notification, filing a document on a
@@ -188,7 +188,11 @@ launching, submitting, granting access, sending a notification, filing a documen
 does a write proposed on a question (`RequestIntent::isQuestion()`: greetings and
 politeness are stripped first; "can you / could you" + a verb that changes something is
 an instruction, while a request to read — "show me…", "can you check…", "give me…" — is
-a question whatever its punctuation; English and Filipino). The mode grants nothing; every tool is still
+a question whatever its punctuation; English and Filipino), and so does a write proposed on a
+remark that is not an instruction (`RequestIntent::isInstruction()`, ADR 0121): "Grace's
+interview went great" or "Ana's leave looks fine" may hint at a change, but only an
+imperative, a "paki-" request, "let's / I want you to" + a verb that changes something, or
+a plain yes ("Yes, go ahead", "sige po") lets the write run. The mode grants nothing; every tool is still
 permission-checked. Auto's trade-off — a document written to steer the model could
 cause a non-consequential write the user may make — is stated on the switch.
 

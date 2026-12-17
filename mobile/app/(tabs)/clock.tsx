@@ -139,18 +139,27 @@ export default function ClockScreen() {
 
     const done = pendingType;
     const at = formatTime(punch.punched_at, timeZone);
-    const recorded = (savedOffline: boolean) => {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    // Only SYNAPSE's answer makes a punch recorded. A punch kept on the phone
+    // gets its own "not sent yet" moment, held longer so it is read, and never
+    // the success check (the toast that comes with it buzzes as an error).
+    const answered = (savedOffline: boolean) => {
+      if (!savedOffline) {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
+
       setPendingType(null);
       setJustPunched({ type: done, at, queued: savedOffline });
-      setTimeout(() => setJustPunched(null), 1800);
+      setTimeout(() => setJustPunched(null), savedOffline ? 3200 : 1800);
     };
 
     // Behind anything still waiting, so the server gets them in the order made.
     if (punchQueue.items().length > 0) {
       await punchQueue.add(punch);
-      recorded(true);
-      toast.show(`${PUNCH_META[done].label} saved. It will be sent after the punches waiting before it.`, 'info');
+      answered(true);
+      toast.show(
+        `${PUNCH_META[done].label} at ${at} is saved on this phone, not recorded yet. It will be sent after the punches waiting before it.`,
+        'info',
+      );
       void punchQueue.flush();
       setSubmitting(false);
 
@@ -166,14 +175,18 @@ export default function ClockScreen() {
         clientId: punch.client_id,
       });
 
-      recorded(false);
+      answered(false);
       await today.reload();
     } catch (error) {
       if (isOffline(error)) {
-        // It didn't get through: keep it, with the time it was made, and send it later.
+        // It didn't get through: keep it, with the time it was made, and send it
+        // later — and say plainly that it isn't recorded yet.
         await punchQueue.add(punch);
-        recorded(true);
-        toast.show(`${describeFailure(error)} ${PUNCH_META[done].label} at ${at} is saved on this phone and will be sent automatically.`, 'info');
+        answered(true);
+        toast.show(
+          `${PUNCH_META[done].label} not recorded yet. ${describeFailure(error)} It is saved on this phone with the time ${at}, and will be sent automatically.`,
+          'error',
+        );
       } else {
         const message = error instanceof ApiError ? error.message : 'Could not record your punch.';
         toast.show(message, 'error');

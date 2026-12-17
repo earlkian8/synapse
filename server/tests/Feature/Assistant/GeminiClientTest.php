@@ -139,3 +139,19 @@ test('an overloaded model is not retried when the retry could not finish in time
 
     Http::assertSentCount(1);
 });
+
+test('a function call with no arguments is echoed back with args as an object, not a list', function () {
+    Http::fake(['*' => Http::response(geminiReply())]);
+
+    (new GeminiClient('key', 'gemini-3.5-flash'))->generate([
+        ['role' => 'user', 'parts' => [['text' => 'show the employees']]],
+        ['role' => 'model', 'parts' => [['functionCall' => ['name' => 'list_employees', 'args' => []]]]],
+        ['role' => 'user', 'parts' => [['functionResponse' => ['name' => 'list_employees', 'response' => []]]]],
+    ]);
+
+    $body = Http::recorded()->first()[0]->body();
+
+    expect($body)->toContain('"args":{}')
+        ->and($body)->toContain('"response":{}')
+        ->and($body)->not->toContain('"args":[]');
+});

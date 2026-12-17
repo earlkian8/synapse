@@ -37,11 +37,11 @@ export type QueuedPunch = {
 };
 
 /**
- * Something the person should hear about a queued punch, whoever sent it: it was
- * refused (only HR entering the time can put it right), or it went without its
- * selfie.
+ * Something the person should hear about a queued punch, whoever sent it: it
+ * reached SYNAPSE and is recorded now, it went without its selfie, or it was
+ * refused (only HR entering the time can put it right).
  */
-export type PunchNotice = { kind: 'refused' | 'sent_without_photo'; punch: QueuedPunch; message: string };
+export type PunchNotice = { kind: 'sent' | 'refused' | 'sent_without_photo'; punch: QueuedPunch; message: string };
 
 /** Why the last try to send stopped, in the person's words. */
 export type SendFailure = { at: string; reason: string };
@@ -105,12 +105,19 @@ export function newPunchId(): string {
 }
 
 /**
- * Whether a failed request never reached the server, or the server failed on its
- * side (as opposed to answering no). Only these are queued and tried again; a
- * refusal is shown, not retried.
+ * Whether a failed request never reached the server, the server failed on its
+ * side, or it asked the phone to wait (too many tries, a timeout) — as opposed
+ * to answering no. Only these are queued and tried again; a refusal is shown,
+ * not retried.
  */
 export function isOffline(error: unknown): boolean {
-  return !(error instanceof ApiError) || error.status === 0 || error.status >= 500;
+  return (
+    !(error instanceof ApiError) ||
+    error.status === 0 ||
+    error.status === 408 ||
+    error.status === 429 ||
+    error.status >= 500
+  );
 }
 
 /** What went wrong with a request that {@link isOffline}, said so the person can act on it. */
@@ -119,8 +126,17 @@ export function describeFailure(error: unknown): string {
     return `SYNAPSE ran into a problem on its side (error ${error.status}).`;
   }
 
-  if (error instanceof ApiError && error.status === 0) {
+  if (error instanceof ApiError && error.status === 429) {
+    return 'SYNAPSE asked the phone to wait a moment before trying again.';
+  }
+
+  if (error instanceof ApiError && error.status === 408) {
     return 'SYNAPSE took too long to answer.';
+  }
+
+  // No answer, or something other than SYNAPSE answered: the request says which.
+  if (error instanceof ApiError && error.status === 0) {
+    return error.message;
   }
 
   // A development build says what the phone reported, to tell a dead network from a file it couldn't read.
@@ -304,9 +320,11 @@ async function send(): Promise<FlushResult> {
       const withoutPhoto = await deliver(punch);
       sent++;
 
-      if (withoutPhoto) {
-        notices.push({ kind: 'sent_without_photo', punch, message: withoutPhoto });
-      }
+      notices.push(
+        withoutPhoto
+          ? { kind: 'sent_without_photo', punch, message: withoutPhoto }
+          : { kind: 'sent', punch, message: '' },
+      );
     } catch (error) {
       if (isOffline(error)) {
         failure = { at: new Date().toISOString(), reason: describeFailure(error) };

@@ -439,3 +439,118 @@ export type SettingsPageProps = {
     leave_types: { code: string; name: string; is_active: boolean }[];
     can: { manage: boolean };
 };
+
+// ── Daily time records (ADR 0122) ───────────────────────────────────────────
+
+export type DayStatus =
+    | 'present'
+    | 'late'
+    | 'undertime'
+    | 'half_day'
+    | 'absent'
+    | 'on_leave'
+    | 'day_off'
+    | 'holiday'
+    | 'incomplete';
+
+/** A time in a DTR column: the clock face, and the day it falls on. */
+export type DtrTime = {
+    /** "08:05", on the day's clock. */
+    at: string;
+    /** +1 for a time on the next calendar day (a night shift's clock-out). */
+    day_offset: number;
+    /** Minutes from the work date's midnight. */
+    minute: number;
+};
+
+export type DtrDay = {
+    date: string;
+    day: number;
+    weekday: string;
+    status: DayStatus | null;
+    is_future: boolean;
+    /** Today, clocked in and not out yet. */
+    is_open: boolean;
+    times: {
+        am_in: DtrTime | null;
+        am_out: DtrTime | null;
+        pm_in: DtrTime | null;
+        pm_out: DtrTime | null;
+    };
+    /** Stretches on the clock, in minutes from midnight; an open one has no end. */
+    sessions: [number, number | null][];
+    /** The scheduled shift's segments, in minutes from midnight. */
+    shift: [number, number][];
+    worked_minutes: number;
+    late_minutes: number;
+    undertime_minutes: number;
+    overtime_minutes: number;
+    approved_overtime_minutes: number;
+    remarks: string;
+    timezone: string | null;
+};
+
+export type DtrTotals = {
+    days_present: number;
+    absences: number;
+    leave_days: number;
+    rest_days: number;
+    holidays: number;
+    incomplete_days: number;
+    late_days: number;
+    worked_minutes: number;
+    late_minutes: number;
+    undertime_minutes: number;
+    overtime_minutes: number;
+    approved_overtime_minutes: number;
+};
+
+export type DtrPerson = {
+    id: number;
+    name: string;
+    employee_no: string | null;
+    department: string | null;
+    position: string | null;
+    initials: string;
+    photo: string | null;
+};
+
+export type TimeRecordCard = {
+    employee: DtrPerson;
+    schedule: string | null;
+    timezone: string | null;
+    days: DtrDay[];
+    totals: DtrTotals;
+};
+
+export type TimeRecordRow = {
+    employee: DtrPerson;
+    schedule: string | null;
+    totals: DtrTotals;
+    statuses: (DayStatus | null)[];
+};
+
+export type TimeRecordPreset = {
+    key: 'current' | 'previous' | 'month' | 'last_month';
+    label: string;
+    from: string;
+    to: string;
+};
+
+export type TimeRecordsPageProps = {
+    period: { from: string; to: string; label: string };
+    presets: TimeRecordPreset[];
+    people: Paged<TimeRecordRow>;
+    stats: {
+        people: number;
+        late: number;
+        incomplete: number;
+        unapproved_overtime_minutes: number;
+    };
+    filters: { search: string; department: number | null };
+    departments: { id: number; name: string }[];
+    selected: TimeRecordCard | null;
+    max_days: number;
+    max_people: number;
+    can: PayrollCan;
+};

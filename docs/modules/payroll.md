@@ -15,8 +15,8 @@ this doc is the *how*. Everything is tenant-scoped (ADR 0005). The tables are in
 
 ## Sections
 
-The header's sections (`PayrollNav`) are **My payslips ‖ Pay runs · Pay & loans ·
-Remittances**. Somebody who may only see their own pay sees *My payslips* alone, and
+The header's sections (`PayrollNav`) are **My payslips ‖ Pay runs · DTR · Pay &
+loans · Remittances**. Somebody who may only see their own pay sees *My payslips* alone, and
 `/payroll` sends them there. Everyone else lands on *Pay runs*.
 
 ## Surfaces
@@ -63,7 +63,46 @@ Remittances**. Somebody who may only see their own pay sees *My payslips* alone,
     - *Approved:* reopen, release, void.
     - *Released:* void (with a reason).
   - **Export:** *Excel workbook*, *PDF, for signing*, *CSV*, *Bank file*, and
-    *Every payslip as PDF* (one ZIP, a PDF per person).
+    *Every payslip as PDF* (one ZIP, a PDF per person). A regular or final-pay run
+    adds **Daily time records**, as PDF or Excel, for the people it pays over its
+    dates. The payslip dialog has a **DTR** button for that person's record.
+- **`/payroll/time-records`**: *DTR*, the daily time record
+  ([ADR 0122](../decisions/0122-a-dtr-is-printed-from-the-days-payroll-pays.md)).
+  - **Period:** the current and previous pay periods, this month and last month as
+    presets, or any dates up to 62 days. With no dates it opens on the current pay
+    period.
+  - Stat tiles count people with a record, late arrivals, days without a clock-out
+    and overtime awaiting approval.
+  - Search and a department filter lead to a table of everyone employed in the
+    period. Each row has a mark for each day (present, late, absent, leave, rest
+    day, holiday), the days present, worked hours, late, undertime and overtime,
+    and PDF and Excel links.
+  - A row (`?employee=`) opens the **DTR dialog**: the person's regular hours and
+    totals, then a line per day with the morning arrival and departure, the
+    afternoon arrival and departure, worked, late, undertime and overtime, the
+    remarks, and a strip that draws the sessions worked over the shift. Previous
+    and next move through the table, and the footer downloads Excel or *PDF, for
+    signing*.
+  - **Download all** gives everyone in the table (search and department applied)
+    as one PDF, a page per person, or one workbook, a summary sheet and a sheet per
+    person. It is limited to 150 people a file.
+
+  How a day is laid out: the punches are paired into sessions. The split point is
+  the middle of the shift's lunch gap (the middle of the shift when it has none,
+  noon on a day without a shift). The gap nearest it is lunch: the session before
+  it gives the morning arrival and departure, the session after it the afternoon.
+  A single session across the split is a morning arrival and an afternoon
+  departure, and a day worked only in the morning or only in the afternoon fills
+  that half. Any other gap is listed in the remarks as a break. Worked, late,
+  undertime and overtime are the attendance record's own figures, the same ones
+  payroll pays, and a time after midnight is marked *+1*. Today, clocked in and
+  not out yet, reads *Still clocked in* and is not counted as a day without a
+  clock-out.
+
+  The **PDF** is portrait A4 under the letterhead, one page per person, with the
+  totals, the certification, and lines for the employee and the company signatory
+  (Civil Service Form 48 is its model). The **workbook** keeps times and durations
+  as real Excel values (`h:mm AM/PM`, `[h]:mm`), so they can be summed.
 - **`/payroll/people`**: *Pay & loans*. Stat tiles count people on the payroll, people
   with no salary set, people with no bank account, and loans being repaid. Search
   and a department filter lead to a table of each person's basis, rate, how many
@@ -169,17 +208,27 @@ the rules it is given, and has its own test file.
   **`PayrollSpreadsheets`** writes the register, bank and remittance files.
   **`PayrollDocuments`** renders the payslip PDF, the run's ZIP and the landscape
   register PDF under the company letterhead (`DocumentRenderer`).
+  `PayrollDocuments::timeRecords` renders the DTR PDF
+  (`resources/views/documents/time-record.blade.php`), and
+  `PayrollSpreadsheets::timeRecordsXlsx` the DTR workbook.
+  **`TimeRecords`** builds the DTR cards that the screen, the dialog, the PDF and
+  the workbook all read: the people employed in a period, and for each one the days
+  (times, sessions, shift, figures, remarks) and totals. Its splitting of a day is
+  pure and has its own test file.
   **`PayslipPresenter`** is one payslip, the same for web, PDF and the app.
   **`Remittances`** is a month's agency lists from released runs.
 - Controllers in `app/Http/Controllers/Payroll/` (`PayrollController`,
   `PayrollRunController`, `PayslipController`, `PayProfileController`,
-  `RemittanceController`, `MyPayslipController`), `Setup\PayrollSettingsController`,
+  `RemittanceController`, `MyPayslipController`, `TimeRecordController`),
+  `Setup\PayrollSettingsController`,
   `Api\PayslipController`, and `Public\SignedPayslipController` (the app's signed
   PDF link). All are thin. FormRequests are in `app/Http/Requests/Payroll/`, and
   every id is confined to the workspace. Screens are built by `App\Queries\PayrollScreens`.
 - `routes/payroll.php` declares literal segments before wildcards. Runs and payslips
   are addressed by **hashid**. Generation and recompute are throttled, as is the
-  ZIP.
+  ZIP. The DTR downloads are `time-records/export.{pdf|xlsx}`,
+  `time-records/{employee}.{pdf|xlsx}` and `runs/{run}/time-records.{pdf|xlsx}`,
+  all throttled and validated by `TimeRecordsRequest`.
 
 ## The app
 
@@ -193,7 +242,7 @@ signed URL (`api.documents.payslip`) that the app opens in the browser. Files:
 
 | Permission | Grants |
 |---|---|
-| `payroll.view` | Runs, registers, payslips, *Pay & loans*, remittances, exports |
+| `payroll.view` | Runs, registers, payslips, *DTR*, *Pay & loans*, remittances, exports |
 | `payroll.manage` | Generate, recompute, adjust drafts, add and remove people; pay items and loans |
 | `payroll.approve` | Approve, reopen, release, void |
 | `payroll.view-own` | One's own released payslips, web and app |
@@ -214,6 +263,8 @@ a draft, so the demo has released payslips and a draft to work on.
 ## Out of scope
 
 - **The assistant does not read payroll** (ADR 0118).
+- **A person's own DTR.** `payroll.view-own` does not open the DTR; people see their
+  days under Attendance.
 - Year-end annualisation for people who stay, BIR 2316, the minimum-wage earner's
   exemption, de minimis ceilings, and benefits. See
   [not-yet-built](../not-yet-built.md).

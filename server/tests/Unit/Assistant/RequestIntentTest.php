@@ -47,3 +47,36 @@ test('questions are questions', function (string $message) {
 test('an empty message is not a question', function () {
     expect(RequestIntent::isQuestion('   '))->toBeFalse();
 });
+
+test('instructions, agreements and polite requests are instructions', function (string $message) {
+    expect(RequestIntent::isInstruction($message))->toBeTrue();
+})->with([
+    'Approve the vacation leave of Ana Reyes.',
+    'please approve Maria\'s leave',
+    'hey can you put this person in cybersecurity analyst',
+    'Paki-approve po yung leave ni Maria',
+    'Pakiapprove na yung sick leave ni Carlo Mendoza.',
+    'Clock in Juan Dela Cruz.',
+    'Okay, now submit it as approved.',
+    'let\'s move Grace to Offer',
+    'I want you to close the Accountant posting',
+    'yes',
+    'Yes, go ahead.',
+    'sige po',
+]);
+
+test('remarks that only hint at a change are not instructions (ADR 0121)', function (string $message) {
+    expect(RequestIntent::isInstruction($message))->toBeFalse();
+})->with([
+    'Grace Uy did well in the interview.',
+    'Ana\'s leave request looks fine to me.',
+    'The Software Engineer posting has enough applicants now.',
+    'Carlo\'s sick leave is probably legitimate.',
+    'We may not need the Accountant posting anymore.',
+    'Grace Uy accepted our verbal offer on the phone.',
+    'The audit log is getting really long.',
+    'yesterday was busy',
+    'what is Maria\'s phone?',
+    'show me who is late today',
+    '   ',
+]);

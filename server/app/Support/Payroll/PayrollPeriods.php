@@ -49,6 +49,21 @@ final readonly class PayrollPeriods
         return $this->containing($this->containing($day)[0]->subDay());
     }
 
+    /**
+     * A period as Payroll writes it: "Dec 1 – 15, 2026", "Nov 26 – Dec 10,
+     * 2026", "Dec 16, 2026 – Jan 15, 2027".
+     */
+    public static function label(CarbonImmutable $start, CarbonImmutable $end): string
+    {
+        if ($start->isSameMonth($end)) {
+            return $start->format('M j').' – '.$end->format('j, Y');
+        }
+
+        return $start->isSameYear($end)
+            ? $start->format('M j').' – '.$end->format('M j, Y')
+            : $start->format('M j, Y').' – '.$end->format('M j, Y');
+    }
+
     /** The day a run over a period is paid. */
     public function payDate(CarbonImmutable $end): CarbonImmutable
     {

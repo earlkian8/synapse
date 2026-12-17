@@ -139,6 +139,27 @@ test('auto mode still holds a write proposed on a question', function () {
     expect(Applicant::count())->toBe(0);
 });
 
+test('a remark that only hints at a change holds the write, in every mode (ADR 0121)', function (string $mode) {
+    loopRecruiter();
+    loopAnalystPosting();
+    fakeAssistantModel([[loopAddAna()], [['text' => 'Added.']]]);
+
+    $turn = app(Assistant::class)->handle(auth()->user(), 'Ana Cruz would be a good fit for cybersecurity analyst.', mode: $mode);
+
+    expect(Applicant::count())->toBe(0)
+        ->and(collect($turn['actions'])->where('kind', 'confirm'))->toHaveCount(1);
+})->with(['balanced', 'auto']);
+
+test('a plain instruction still runs at once in balanced mode', function () {
+    loopRecruiter();
+    loopAnalystPosting();
+    fakeAssistantModel([[loopAddAna()], [['text' => 'Added.']]]);
+
+    app(Assistant::class)->handle(auth()->user(), 'add Ana Cruz to cybersecurity analyst');
+
+    expect(Applicant::count())->toBe(1);
+});
+
 test('a turn makes at most five changes', function () {
     actingAsUserWith(['recruitment.view', 'recruitment.create']);
     loopAnalystPosting();

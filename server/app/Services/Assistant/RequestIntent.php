@@ -79,6 +79,9 @@ final class RequestIntent
         'assistant', 'synapse', 'just', 'quickly',
     ];
 
+    /** A whole reply that agrees to what the assistant proposed. */
+    private const AGREEMENT = '/^(?:yes|yep|yeah|sure|go\s+ahead|do\s+it|proceed|sige|oo|opo|confirmed?)\b(?:[\s,]+(?:please|pls|po|na|then|do\s+it|go\s+ahead|proceed))*[\s.!]*$/u';
+
     /** "can you …", "could you …" — a request phrased as a question. */
     private const MODAL = '/^(?:can|could|would|will|pwede|pwedeng)\s+(?:you|u|mo|ba)?\s*(?:please\s+|pls\s+|kindly\s+)?(\S+)/u';
 
@@ -111,6 +114,40 @@ final class RequestIntent
 
         return Str::startsWith($text, self::QUESTION_OPENERS)
             || Str::contains($text, ['tell me', 'how is', 'how are', 'how many', 'how much', 'what is', 'what are', 'kumusta', 'ilan ', 'sino ', 'ano ']);
+    }
+
+    /**
+     * Whether the message tells the assistant to do something: it opens with an
+     * action verb (also after "can you…", "let's…", "I want you to…" or the
+     * Filipino "paki-"), or it agrees to a step the assistant proposed ("yes",
+     * "go ahead", "sige"). A remark such as "Grace did well in the interview"
+     * or "Ana's leave looks fine" is neither a question nor an instruction: it
+     * hints at a change without asking for one, so a write proposed on it waits
+     * for the user's OK (ADR 0121).
+     */
+    public static function isInstruction(string $message): bool
+    {
+        $text = self::stripPreamble(Str::lower(trim($message)));
+
+        if ($text === '' || self::isQuestion($message)) {
+            return false;
+        }
+
+        if (preg_match('/^paki[\s-]?\p{L}/u', $text) === 1) {
+            return true;
+        }
+
+        if (preg_match(self::AGREEMENT, $text) === 1) {
+            return true;
+        }
+
+        if (preg_match('/^(?:let\'?s|lets|i\s+(?:want|need|would\s+like)\s+(?:you\s+)?to)\s+(\S+)/u', $text, $lead) === 1) {
+            return self::isImperative($lead[1]);
+        }
+
+        $verb = preg_match(self::MODAL, $text, $modal) === 1 ? $modal[1] : Str::before($text, ' ');
+
+        return self::isImperative($verb);
     }
 
     private static function isRead(string $word): bool
